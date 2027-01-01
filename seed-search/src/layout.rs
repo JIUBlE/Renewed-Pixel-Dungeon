@@ -71,8 +71,11 @@ impl LayoutRun{
     /// Assign guaranteed loot and floor feeling using the original floor stream.
     /// A food draw consumes its own category deck and no floor RNG.
     pub fn supplies(&mut self,state:&mut RunState,depth:u32)->(Feeling,Vec<Supply>){
+        self.supplies_at(floor_seed(self.seed,depth,0),state,depth)
+    }
+    pub(super) fn supplies_at(&mut self,floor:u64,state:&mut RunState,depth:u32)->(Feeling,Vec<Supply>){
         let region=depth/5;let f=depth%5;assert!(f!=0&&depth<=24&&depth==self.next_depth);
-        let mut rng=Rng::game(floor_seed(self.seed,depth,0));let mut items=Vec::with_capacity(10);
+        let mut rng=Rng::game(floor);let mut items=Vec::with_capacity(10);
         if region==4{items.push(Supply::Torch);items.push(Supply::Torch);}
         items.push(Supply::Food(state.category(FOOD,&mut rng,depth)));
         let left=2+(region*2)-self.pos;
@@ -100,19 +103,24 @@ impl LayoutRun{
     }
     /// Full original room-type order, including entrance/exit and quest rooms.
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
+        self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling)
+    }
+    pub(super) fn rooms_at(&mut self,floor:u64,depth:u32,feeling:Feeling)->Vec<&'static str>{
         self.pending_quest=None;
         assert_eq!(depth,self.next_depth);self.next_depth=if depth%5==4{depth+2}else{depth+1};
-        let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor_seed(self.seed,depth,0)^ROOM_SELECTION);
+        let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor^ROOM_SELECTION);
         let mut out=Vec::with_capacity(20);
         let e=weighted(if depth<=2{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(ENTRY[region*4+e]);rng.float();
         let e=weighted(if depth==1{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(EXIT[region*4+e]);rng.float();
         let large=feeling==Feeling::Large;
         let mut standards=if large{[6,6,7,8,9][region]}else{match region{0=>4+weighted(&[1.,3.,1.],&mut rng),1=>5+weighted(&[1.,1.],&mut rng),2=>6+weighted(&[2.,1.],&mut rng),3=>6+weighted(&[1.,3.,1.],&mut rng),_=>8+weighted(&[2.,1.],&mut rng)}};
         if large{standards=(standards*3+1)/2;}
-        let mut weights=[0.;35];weights[region*5..region*5+5].copy_from_slice(match region{0|2=>&[16.,8.,8.,4.,4.],_=>&[10.,10.,10.,5.,5.]});
-        weights[25..].copy_from_slice(if depth==1{&[1.,0.,1.,0.,1.,0.,1.,1.,0.,0.]}else{&[1.;10]});
+        let regional=match region{0|2=>[16.,8.,8.,4.,4.],_=>[10.,10.,10.,5.,5.]};
+        let common=if depth==1{[1.,0.,1.,0.,1.,0.,1.,1.,0.,0.]}else{[1.;10]};
+        let mut weights=[0.;15];weights[..5].copy_from_slice(&regional);weights[5..].copy_from_slice(&common);
         while standards>0{
-            let i=weighted(&weights,&mut rng);
+            let k=weighted(&weights,&mut rng);
+            let i=if k<5{region*5+k}else{20+k};
             rng.float(); // constructor's category sample
             let mut sizes=SIZE[i];for k in standards.min(3)..3{sizes[k]=0.;}
             if sizes.iter().sum::<f32>()==0.{continue}
@@ -145,7 +153,7 @@ impl LayoutRun{
         for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret.remove(i);self.secret.push(r);out.push(r);}
         if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
             self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
-            self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed(self.seed,depth,0)^QUEST)));
+            self.pending_quest=Some(("Wandmaker",Rng::game(floor^QUEST)));
         }
         if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{
             self.smith=true;out.push("BlacksmithRoom");

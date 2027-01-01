@@ -37,8 +37,11 @@ fn higher(state:&mut RunState,cat:usize,rng:&mut Rng,depth:u32)->Item{
 }
 impl RunState{
     pub fn room_with_supply(&mut self,seed:u64,depth:u32,ordinal:usize,name:&str,supplies:&mut Vec<Supply>)->Result<RoomLoot,String>{
-        if let Some(items)=self.room(seed,depth,ordinal,name){return Ok(RoomLoot{items:Some(items),carrier_extras:Vec::new()})}
-        let mut rng=Rng::game(floor_seed(seed,depth,0)^ROOM^STEP.wrapping_mul(ordinal as u64+1));
+        self.room_with_supply_at(floor_seed(seed,depth,0),depth,ordinal,name,supplies)
+    }
+    pub(super) fn room_with_supply_at(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str,supplies:&mut Vec<Supply>)->Result<RoomLoot,String>{
+        if let Some(items)=self.room_at(floor,depth,ordinal,name){return Ok(RoomLoot{items:Some(items),carrier_extras:Vec::new()})}
+        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();let mut carrier_extras=Vec::new();
         match name{
             "PlantsRoom"=>{

@@ -35,6 +35,20 @@ jobs:
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 10000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 3 any 10000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 10000 "$(nproc)"
+      - name: Check out verified pre-streaming Rust baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 2f8f937655b24dbe07a521f57ff828b2a96ce00a
+          path: .seed-benchmark-baseline
+          persist-credentials: false
+      - name: Same-runner throughput comparison over 100000 candidates
+        run: |
+          echo "BASELINE"
+          cargo run --release --locked --manifest-path .seed-benchmark-baseline/seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 100000 "$(nproc)"
+          cargo run --release --locked --manifest-path .seed-benchmark-baseline/seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 100000 "$(nproc)"
+          echo "OPTIMIZED"
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 100000 "$(nproc)"
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 100000 "$(nproc)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

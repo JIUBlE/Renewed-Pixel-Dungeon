@@ -24,28 +24,29 @@ impl WorldPlan{
         macro_rules! emit{($name:expr,$ord:expr,$items:expr,$extra:expr)=>{
             if visit(SourceRecord{name:$name,ordinal:$ord,items:$items,extra:$extra}){return Ok(Some(true))}
         }}
-        let (feeling,mut supplies)=self.layout.supplies(&mut self.state,depth);
+        let floor=floor_seed(self.seed,depth,0);
+        let (feeling,mut supplies)=self.layout.supplies_at(floor,&mut self.state,depth);
         if audit{emit!("Supply",-1,Some(supplies.iter().map(|s|s.fields()).collect()),feeling.name().into());}
-        let (natural,n)=self.state.natural(self.seed,depth,feeling==Feeling::Large);
+        let (natural,n)=self.state.natural_at(floor,depth,feeling==Feeling::Large);
         if audit{emit!("Natural",-1,Some(natural.iter().flatten().copied().map(fields).collect()),"-".into());}
         for (i,primary) in natural.into_iter().flatten().enumerate().take(n){
-            let (kind,items)=self.state.container(self.seed,depth,i,primary);
+            let (kind,items)=self.state.container_at(floor,depth,i,primary);
             emit!("NaturalContainer",i as i32,Some(items.into_iter().flatten().map(fields).collect()),kind.into());
         }
-        let rooms=self.layout.rooms(depth,feeling);
+        let rooms=self.layout.rooms_at(floor,depth,feeling);
         if let Some((quest,rng))=self.layout.take_regional_quest(){
             let (items,extra)=self.state.regional_quest(quest,rng,depth);
             emit!(quest,-1,Some(items),extra.into());
         }
         if depth<=4{
-            let (items,extra)=match self.state.ghost(self.seed,depth,&mut self.ghost){
+            let (items,extra)=match self.state.ghost_at(floor,depth,&mut self.ghost){
                 Some((items,a,b))=>(items.into_iter().map(fields).collect(),if audit{Cow::Owned(format!("{a},{b}"))}else{Cow::Borrowed("-")}),
                 None=>(Vec::new(),Cow::Borrowed("-,-"))
             };
             emit!("Ghost",-1,Some(items),extra);
         }
         for (ordinal,&room) in rooms.iter().enumerate(){
-            let loot=self.state.room_with_supply(self.seed,depth,ordinal,room,&mut supplies)?;
+            let loot=self.state.room_with_supply_at(floor,depth,ordinal,room,&mut supplies)?;
             if audit||room!="PlantsRoom"{emit!(room,ordinal as i32,loot.items,"-".into());}
             if !loot.carrier_extras.is_empty(){emit!("RoomCarrier",-1,Some(loot.carrier_extras),if audit{ordinal.to_string().into()}else{"-".into()});}
         }

@@ -35,8 +35,10 @@ impl RunState {
         properties_at_depth(ItemId{category:cat,slot},rng,depth)
     }
     pub fn natural(&mut self,seed:u64,depth:u32,large:bool)->([Option<Item>;7],usize){
+        self.natural_at(floor_seed(seed,depth,0),depth,large)
+    }
+    fn natural_at(&mut self,floor:u64,depth:u32,large:bool)->([Option<Item>;7],usize){
         assert!((1..=24).contains(&depth)&&depth%5!=0);
-        let floor=floor_seed(seed,depth,0);
         let n=count(floor)+if large{2}else{0};
         let mut result=[None;7];
         for (i,slot) in result[..n].iter_mut().enumerate(){
@@ -47,7 +49,10 @@ impl RunState {
     /// Carrier selection precedes all geometry. Returns the primary (possibly
     /// enhanced) and an optional additional item, never rolls unrelated draws.
     pub fn container(&mut self,seed:u64,depth:u32,ordinal:usize,primary:Item)->(&'static str,[Option<Item>;2]){
-        let mut rng=Rng::game(floor_seed(seed,depth,0)^CONTAINER^STEP.wrapping_mul(ordinal as u64+1));
+        self.container_at(floor_seed(seed,depth,0),depth,ordinal,primary)
+    }
+    fn container_at(&mut self,floor:u64,depth:u32,ordinal:usize,primary:Item)->(&'static str,[Option<Item>;2]){
+        let mut rng=Rng::game(floor^CONTAINER^STEP.wrapping_mul(ordinal as u64+1));
         let mut kind=match rng.bounded(20){
             0=>"SKELETON",
             1..=4=>{rng.float();"CHEST"},
@@ -82,7 +87,10 @@ impl RunState {
     }
     /// Quest state is a carried boolean, independent of Java's oracle output.
     pub fn ghost(&mut self,seed:u64,depth:u32,spawned:&mut bool)->Option<([Item;2],&'static str,&'static str)> {
-        let mut rng=Rng::game(floor_seed(seed,depth,0)^QUEST);
+        self.ghost_at(floor_seed(seed,depth,0),depth,spawned)
+    }
+    fn ghost_at(&mut self,floor:u64,depth:u32,spawned:&mut bool)->Option<([Item;2],&'static str,&'static str)> {
+        let mut rng=Rng::game(floor^QUEST);
         if *spawned||depth==1||rng.bounded(5-depth)!=0{return None}
         *spawned=true;
         let weights=[0.0,10.0,6.0,3.0,1.0];
@@ -101,7 +109,10 @@ impl RunState {
     /// Independent source rules where the room type is already known. Unknown
     /// sources return None; a whole-floor search must not treat these as empty.
     pub fn room(&mut self,seed:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<ItemRecord>> {
-        let mut rng=Rng::game(floor_seed(seed,depth,0)^ROOM^STEP.wrapping_mul(ordinal as u64+1));
+        self.room_at(floor_seed(seed,depth,0),depth,ordinal,name)
+    }
+    fn room_at(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<ItemRecord>> {
+        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();
         match name {
             "GrassyGraveRoom"|"SecretSummoningRoom"=>items.push(fields(self.random_general(&mut rng,depth))),
