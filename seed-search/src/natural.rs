@@ -117,7 +117,7 @@ fn effect(rng:&mut Rng,armor:bool)->(bool,&'static str) {
     } else {return (false,"-")};
     (roll<0.3,list[rng.bounded(list.len() as u32) as usize])
 }
-fn properties(id:ItemId,rng:&mut Rng)->Item {
+fn properties_at_depth(id:ItemId,rng:&mut Rng,depth:u32)->Item {
     let mut item=Item{id,level:0,cursed:false,effect:"-",gold:0,quantity:1};
     match id.category {
         WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR=>{
@@ -137,11 +137,12 @@ fn properties(id:ItemId,rng:&mut Rng)->Item {
             }
             item.cursed=rng.float()<0.3;
         },
-        GOLD=>{item.gold=40+rng.bounded(41) as u16;item.quantity=item.gold;},
+        GOLD=>{let low=30+depth*10;item.gold=(low+rng.bounded(low+1)) as u16;item.quantity=item.gold;},
         _=>{},
     }
     item
 }
+fn properties(id:ItemId,rng:&mut Rng)->Item { properties_at_depth(id,rng,1) }
 /// Fixed stack output, no Vec/alloc. First-floor natural primary drops only.
 pub fn predict(seed:u64)->([Option<Item>;5],usize) {
     let floor=floor_seed(seed,1,0);
@@ -263,3 +264,9 @@ mod tests {
         println!("PASS: {compared} real first-floor natural primary item records across {seeds} seeds");
     }
 }
+
+/// Multi-source engine. This shares the first-floor optimized implementation but
+/// preserves its existing API. Java fixture states are used only by the test in
+/// source_audit, not by the generation routines.
+#[path="source.rs"]
+pub mod source;

@@ -103,6 +103,28 @@ public abstract class RegularLevel extends Level {
 	private List<Item> naturalLoot;
     private List<com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan> naturalContainers;
 	private ArrayList<Room> contentRooms;
+    /** Observer for disposable headless content audits only, never used by gameplay. */
+    @FunctionalInterface public interface SourceAudit {
+        void record(String source, int ordinal, boolean large, com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before,
+                    com.shatteredpixel.shatteredpixeldungeon.items.RunDeck after, List<Item> items, String extra);
+    }
+    private SourceAudit sourceAudit;
+    private com.shatteredpixel.shatteredpixeldungeon.items.RunDeck auditDeck() {
+        return sourceAudit == null ? null : Generator.inspectActiveContentDeck();
+    }
+    private void auditSource(String source, int ordinal, com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before,
+                             List<Item> items, String extra) {
+        if (sourceAudit != null) sourceAudit.record(source, ordinal, feeling == Feeling.LARGE,
+                before, auditDeck(), items, extra);
+    }
+
+    public final List<Item> auditContentSources(SourceAudit observer) {
+        if (observer == null || sourceAudit != null) throw new IllegalArgumentException("invalid source observer");
+        sourceAudit = observer;
+        try { return auditContentOnly(); }
+        finally { sourceAudit = null; }
+    }
+
 
 	final void prepareRoomContent(long floorSeed) {
 		if (contentRooms != null) throw new IllegalStateException("Room plan already prepared");
@@ -110,12 +132,29 @@ public abstract class RegularLevel extends Level {
 				com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.roomSelectionSeed(floorSeed),
 				this::initRooms);
         if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
+            com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
             com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
                     floorSeed ^ 0x51554553544C4F33L, () -> { prepareQuestContent(); return null; });
+            if (sourceAudit != null && this instanceof SewerLevel) {
+                if (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost.Quest.auditPendingPlacement()) {
+                    Object enchant = com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost.Quest.enchant;
+                    Object glyph = com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost.Quest.glyph;
+                    auditSource("Ghost", -1, before, java.util.Arrays.asList(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost.Quest.weapon,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost.Quest.armor),
+                            (enchant == null ? "-" : enchant.getClass().getSimpleName()) + "," +
+                            (glyph == null ? "-" : glyph.getClass().getSimpleName()));
+                } else auditSource("Ghost", -1, before, java.util.Collections.emptyList(), "-,-");
+            }
         }
 		for (int ordinal = 0; ordinal < contentRooms.size(); ordinal++) {
+            com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
 			contentRooms.get(ordinal).prepareContent(this,
 					com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.rewardSeed(floorSeed, ordinal));
+            if (sourceAudit != null) {
+                Room room = contentRooms.get(ordinal);
+                auditSource(room.getClass().getSimpleName(), ordinal, before, room.auditPreparedContent(), "-");
+            }
 		}
 	}
 
@@ -144,14 +183,23 @@ public abstract class RegularLevel extends Level {
 
 	final void prepareNaturalLoot(long floorSeed) {
 		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
+        com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
 		naturalLoot = Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
                 ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.natural(floorSeed, feeling == Feeling.LARGE, Generator::random)
                 : NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);
+        auditSource("Natural", -1, before, naturalLoot, "-");
         if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
             naturalContainers = new ArrayList<>();
-            for (int i = 0; i < naturalLoot.size(); i++)
-                naturalContainers.add(com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan.prepare(
-                        floorSeed, i, Dungeon.depth, naturalLoot.get(i)));
+            for (int i = 0; i < naturalLoot.size(); i++) {
+                com.shatteredpixel.shatteredpixeldungeon.items.RunDeck previous = auditDeck();
+                com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan plan =
+                    com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan.prepare(
+                            floorSeed, i, Dungeon.depth, naturalLoot.get(i));
+                naturalContainers.add(plan);
+                if (sourceAudit != null && plan != null)
+                    auditSource("NaturalContainer", i, previous, plan.items,
+                            plan.carrier == null ? plan.heap.name() : plan.carrier.getSimpleName());
+            }
         }
 	}
 

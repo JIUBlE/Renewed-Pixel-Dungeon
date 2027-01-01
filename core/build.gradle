@@ -37,3 +37,12 @@ tasks.register('seedNaturalReference', JavaExec) {
     args file("${buildDir}/seed-natural-v5.tsv").absolutePath,
             project.findProperty('naturalCount') ?: '10000'
 }
+
+tasks.register('seedSourceReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedSourceReference')
+    workingDir = file('src/main/assets')
+    args file("${buildDir}/seed-source-v5.tsv").absolutePath,
+            project.findProperty('sourceCount') ?: '10000'
+}

@@ -1,0 +1,41 @@
+name: Renewed v5 sewer content source parity
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths:
+      - 'seed-search/**'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/Generator.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/**'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/mobs/npcs/Ghost.java'
+      - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedSourceReference.java'
+      - 'core/build.gradle'
+      - '.github/workflows/renewed-source-v5.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile independent Rust source engine
+        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml
+      - name: Generate 10000 real Java four-floor content source traces
+        run: sh ./gradlew --no-daemon --stacktrace :core:seedSourceReference
+      - name: Compare independent source item and deck state
+        run: RENEWED_SOURCE_VECTORS="$PWD/core/build/seed-source-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_sewer_sources -- --ignored --nocapture
+      - name: Preserve source traces for discrepancies
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renewed-v5-sewer-source-oracle
+          path: core/build/seed-source-v5.tsv
+          if-no-files-found: ignore
+          retention-days: 7

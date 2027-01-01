@@ -1,0 +1,243 @@
+//! Exact v5 source primitives for sewer floors 1..=4, base no-trinket profile.
+//! Room selection and intervening unmigrated room draws remain separate tasks.
+use super::*;
+use std::fmt::Write;
+const ROOM:u64=0x524f4f4d4c4f4f32;
+const QUEST:u64=0x51554553544c4f33;
+const CONTAINER:u64=0x434f4e5441494e33;
+
+pub struct RunState { general:General, decks:Decks }
+impl RunState {
+    pub fn new(seed:u64)->Self { Self{general:General::new(seed),decks:Decks::new(seed)} }
+    /// Exactly match the general draw, including the source-local RNG consumption
+    /// of scroll/potion exotic checks (always false for this profile).
+    fn random_general(&mut self,rng:&mut Rng,depth:u32)->Item {
+        let cat=self.general.draw(rng);
+        let id=resolve(cat,&mut self.decks,rng);
+        if id.category==POTION||id.category==SCROLL {rng.float();}
+        properties_at_depth(id,rng,depth)
+    }
+    fn category(&mut self,cat:usize,rng:&mut Rng,depth:u32)->Item {
+        let id=resolve(cat,&mut self.decks,rng);
+        if id.category==POTION||id.category==SCROLL {rng.float();}
+        properties_at_depth(id,rng,depth)
+    }
+    fn defaults(&mut self,cat:usize,rng:&mut Rng,depth:u32)->Item {
+        if cat==ARTIFACT||cat==ARMOR||cat==GOLD{return self.category(cat,rng,depth)}
+        let tier=|r:&mut Rng|weighted(&[0.0,75.0,20.0,4.0,1.0],r);
+        let cat=match cat {WEAPON=>WEP_T1+tier(rng),MISSILE=>MIS_T1+tier(rng),c=>c};
+        let table=TABLES[cat];
+        let slot=if let Some(b)=table.secondary {
+            let mut weights=[0.0;32];
+            for(i,(&a,&b))in table.primary.iter().zip(b).enumerate(){weights[i]=a+b;}
+            weighted(&weights[..table.primary.len()],rng)
+        }else{weighted(table.primary,rng)};
+        properties_at_depth(ItemId{category:cat,slot},rng,depth)
+    }
+    pub fn natural(&mut self,seed:u64,depth:u32,large:bool)->([Option<Item>;7],usize){
+        assert!((1..=4).contains(&depth));
+        let floor=floor_seed(seed,depth,0);
+        let n=count(floor)+if large{2}else{0};
+        let mut result=[None;7];
+        for (i,slot) in result[..n].iter_mut().enumerate(){
+            *slot=Some(self.random_general(&mut item_rng(floor,i),depth));
+        }
+        (result,n)
+    }
+    /// Carrier selection precedes all geometry. Returns the primary (possibly
+    /// enhanced) and an optional additional item, never rolls unrelated draws.
+    pub fn container(&mut self,seed:u64,depth:u32,ordinal:usize,primary:Item)->(&'static str,[Option<Item>;2]){
+        let mut rng=Rng::game(floor_seed(seed,depth,0)^CONTAINER^STEP.wrapping_mul(ordinal as u64+1));
+        let mut kind=match rng.bounded(20){
+            0=>"SKELETON",
+            1..=4=>{rng.float();"CHEST"},
+            5=>if depth>1{"Mimic"}else{"CHEST"},
+            _=>"HEAP"
+        };
+        if kind!="Mimic" {
+            let upgradable=equipment(primary.id.category)&&primary.id.category!=ARTIFACT;
+            if (primary.id.category==ARTIFACT && rng.bounded(2)==0)
+             || (upgradable && rng.bounded(4-u32::from(primary.level))==0) {
+                kind=if depth>1 && rng.float()<0.1 {"GoldenMimic"}else{"LOCKED_CHEST"};
+            }
+        }
+        let mut out=[Some(primary),None];
+        if kind=="Mimic"||kind=="GoldenMimic" {
+            let cat=[GOLD,MISSILE,ARMOR,WEAPON,RING][rng.bounded(5) as usize];
+            out[1]=Some(if cat==GOLD{gold(&mut rng,depth)}else{self.category(cat,&mut rng,depth)});
+            if kind=="GoldenMimic" {
+                for item in out.iter_mut().flatten() {
+                    if equipment(item.id.category){
+                        if item.cursed {item.effect="-";}
+                        item.cursed=false;
+                        if item.id.category!=ARTIFACT && item.level==0 && rng.bounded(2)==0 {item.level=1;}
+                    }
+                }
+            }
+        }
+        (kind,out)
+    }
+    /// Quest state is a carried boolean, independent of Java's oracle output.
+    pub fn ghost(&mut self,seed:u64,depth:u32,spawned:&mut bool)->Option<([Item;2],&'static str,&'static str)> {
+        let mut rng=Rng::game(floor_seed(seed,depth,0)^QUEST);
+        if *spawned||depth==1||rng.bounded(5-depth)!=0{return None}
+        *spawned=true;
+        let weights=[0.0,10.0,6.0,3.0,1.0];
+        let armor=ItemId{category:ARMOR,slot:weighted(&weights,&mut rng)};
+        let tier=weighted(&weights,&mut rng);
+        let mut weapon=self.category(WEP_T1+tier,&mut rng,depth);
+        let roll=rng.float();
+        let lvl=if roll<0.5{0}else if roll<0.8{1}else if roll<0.95{2}else{3};
+        weapon.level=lvl;weapon.cursed=false;weapon.effect="-";
+        let mut armor=plain(armor);armor.level=lvl;
+        let enchant=good_effect(&mut rng,false);
+        let glyph=good_effect(&mut rng,true);
+        let (enchant,glyph)=if rng.float()>0.2{("-","-")}else{(enchant,glyph)};
+        Some(([weapon,armor],enchant,glyph))
+    }
+    /// Independent source rules where the room type is already known. Unknown
+    /// sources return None; a whole-floor search must not treat these as empty.
+    pub fn room(&mut self,seed:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<String>> {
+        let mut rng=Rng::game(floor_seed(seed,depth,0)^ROOM^STEP.wrapping_mul(ordinal as u64+1));
+        let mut items=Vec::new();
+        match name {
+            "GrassyGraveRoom"|"SecretSummoningRoom"=>items.push(fields(self.random_general(&mut rng,depth))),
+            "SecretHoardRoom"=>{
+                let total=(0..8).map(|_|gold(&mut rng,depth).quantity).sum();
+                items.push(fixed("Gold",total));
+            }
+            "SecretRunestoneRoom"=>{
+                for _ in 0..2 {items.push(fields(self.defaults(STONE,&mut rng,depth)));}
+                items.push(fixed("StoneOfEnchantment",1));
+            }
+            "SecretArtilleryRoom"=>{
+                items.push(fixed("Bomb$DoubleBomb",1));
+                for _ in 0..2 {items.push(fields(self.defaults(MISSILE,&mut rng,depth)));}
+            }
+            "SecretLarderRoom"=>items.push(fixed("ChargrilledMeat",1)),
+            "SecretLibraryRoom"|"SecretLaboratoryRoom"=>{
+                let potion=name=="SecretLaboratoryRoom";
+                // Same class-name sort and removal-without-replacement as Java.
+                let (cat,mut weights)=if potion {
+                    for _ in 0..2{items.push(fixed("EnergyCrystal",3+rng.bounded(3) as u16));}
+                    (POTION,vec![0.,1.,2.,3.,3.,3.,4.,4.,4.,4.,4.,6.])
+                }else{(SCROLL,vec![0.,1.,2.,3.,3.,3.,4.,4.,4.,4.,4.,6.])};
+                let n=2+rng.bounded(2);
+                let mut order:Vec<usize>=(0..weights.len()).filter(|&i|weights[i]>0.).collect();
+                order.sort_unstable_by_key(|&i|TABLES[cat].names[i]);
+                let mut sorted:Vec<f32>=order.iter().map(|&i|weights[i]).collect();
+                for _ in 0..n{
+                    let k=weighted(&sorted,&mut rng);
+                    sorted[k]=0.;
+                    let slot=order[k];
+                    rng.float(); // experimental profile has no Exotic Crystals
+                    items.push(fields(plain(ItemId{category:cat,slot})));
+                }
+                weights.clear();
+            }
+            _=>return None
+        }
+        Some(items)
+    }
+    // This parser is only a bridge for the source-component fixture.
+    fn from_fixture(seed:u64,s:&str)->Self {
+        let mut parts=s.split(';');
+        let (first,values)=parts.next().unwrap().split_once(':').unwrap();
+        let weights:Vec<u8>=values.split(',').map(|w|w.parse().unwrap()).collect();
+        let weights:[u8;N]=weights.try_into().unwrap();
+        let mut result=Self{general:General{first:first=="1",total:weights.iter().map(|&w|u16::from(w)).sum(),weights},decks:Decks::new(seed)};
+        for part in parts {
+            let f:Vec<_>=part.split(':').collect();
+            let cat:usize=f[0].parse().unwrap();
+            let weights:Vec<f32>=f[3].split(',').map(|w|w.parse().unwrap()).collect();
+            result.decks.cards[cat]=Some(Cards::from_snapshot(&weights,f[1]=="1",category_seed(seed,cat),f[2].parse().unwrap()));
+        }
+        result
+    }
+    fn fixture(&self)->String {
+        fn write_weights(s:&mut String,w:&[u8]){for (i,x) in w.iter().enumerate(){if i>0{s.push(',')}write!(s,"{x}").unwrap();}}
+        let mut s=format!("{}:",self.general.first as u8);
+        write_weights(&mut s,&self.general.weights);
+        for cat in 0..N {
+            if let Some(state)=&self.decks.cards[cat]{
+                let (alternate,drawn,weights)=state.snapshot();
+                write!(s,";{cat}:{}:{drawn}:",alternate as u8).unwrap();write_weights(&mut s,weights);
+            }
+        }
+        s
+    }
+}
+fn equipment(cat:usize)->bool{matches!(cat,WEP_T1..=WEP_T5|ARMOR|MIS_T1..=MIS_T5|WAND|RING|ARTIFACT)}
+fn plain(id:ItemId)->Item{Item{id,level:0,cursed:false,effect:"-",gold:0,quantity:1}}
+fn gold(rng:&mut Rng,depth:u32)->Item{properties_at_depth(ItemId{category:GOLD,slot:0},rng,depth)}
+fn good_effect(rng:&mut Rng,armor:bool)->&'static str{
+    let kind=weighted(&[50.,40.,10.],rng);
+    let list=if armor{[ARMOR_COMMON,ARMOR_UNCOMMON,ARMOR_RARE][kind]}else{[WEAPON_COMMON,WEAPON_UNCOMMON,WEAPON_RARE][kind]};
+    list[rng.bounded(list.len() as u32) as usize]
+}
+fn fields(i:Item)->String {
+    format!("{},{},{},{},{},{}",i.name(),i.level,i.cursed as u8,i.effect,i.gold,i.quantity)
+}
+fn fixed(name:&str,quantity:u16)->String{
+    format!("{name},0,0,-,{},{}",if name=="Gold"{quantity}else{0},quantity)
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use std::collections::BTreeMap;
+    #[test]
+    #[ignore="requires real-game source fixture"]
+    fn java_sewer_sources(){
+        use std::io::BufRead;
+        let file=std::fs::File::open(std::env::var("RENEWED_SOURCE_VECTORS").unwrap()).unwrap();
+        let mut lines=std::io::BufReader::new(file).lines();
+        assert_eq!(lines.next().unwrap().unwrap(),"seed\tdepth\tlarge\tsource\tordinal\tbefore\tafter\titems\textra");
+        let mut counts=BTreeMap::new();
+        let mut skipped=BTreeMap::new();
+        let mut seed_count=0;
+        let mut previous_seed=None;
+        let mut current_natural=[None;7];
+        let mut ghost=false;
+        let mut floors=0;
+        for row in lines{
+            let row=row.unwrap();
+            let f:Vec<_>=row.split('\t').collect();
+            assert_eq!(f.len(),9);
+            let seed:u64=f[0].parse().unwrap();
+            let depth:u32=f[1].parse().unwrap();
+            let source=f[3];
+            let ordinal:i32=f[4].parse().unwrap();
+            if Some(seed)!=previous_seed {previous_seed=Some(seed);seed_count+=1;ghost=false;}
+            let mut state=RunState::from_fixture(seed,f[5]);
+            let (pred,extra)=match source {
+                "Natural"=>{
+                    let (items,_)=state.natural(seed,depth,f[2]=="1");
+                    current_natural=items;floors+=1;
+                    (items.into_iter().flatten().map(fields).collect::<Vec<_>>(),"-".to_string())
+                }
+                "NaturalContainer"=>{
+                    let (kind,items)=state.container(seed,depth,ordinal as usize,current_natural[ordinal as usize].unwrap());
+                    (items.into_iter().flatten().map(fields).collect(),kind.to_string())
+                }
+                "Ghost"=>match state.ghost(seed,depth,&mut ghost){
+                    Some((items,enchant,glyph))=>(items.into_iter().map(fields).collect(),format!("{enchant},{glyph}")),
+                    None=>(Vec::new(),"-,-".to_string())
+                }
+                name=>match state.room(seed,depth,ordinal as usize,name){
+                    Some(items)=>(items,"-".to_string()),
+                    None=>{*skipped.entry(name.to_string()).or_insert(0usize)+=1;continue}
+                }
+            };
+            assert_eq!(pred.join(";"),f[7],"seed {seed} depth {depth} {source} {ordinal} item mismatch");
+            assert_eq!(extra,f[8],"seed {seed} depth {depth} {source} {ordinal} metadata mismatch");
+            assert_eq!(state.fixture(),f[6],"seed {seed} depth {depth} {source} {ordinal} after-deck mismatch");
+            *counts.entry(source.to_string()).or_insert(0usize)+=1;
+        }
+        assert_eq!(seed_count,10000);
+        assert_eq!(floors,40000);
+        assert_eq!(counts["Ghost"],40000);
+        println!("PASS: {seed_count} seeds, {floors} source-planned floors; independent item, metadata and post-deck checks: {counts:?}");
+        println!("NOT IMPLEMENTED (room identities from Java fixture; no seed-only whole-floor claim): {skipped:?}");
+    }
+}

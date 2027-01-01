@@ -320,6 +320,11 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 		plannedContent = null;
 	}
 
+    /** Read-only list for a disposable content audit; null marks an unmigrated source. */
+    public final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auditPreparedContent() {
+        return plannedContent;
+    }
+
 	protected final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> plannedContent() {
 		return plannedContent;
 	}

@@ -303,6 +303,7 @@ public class Ghost extends NPC {
 		
         // Transient placement flag: saved state only contains an already constructed floor.
         private static boolean pendingPlacement;
+        public static boolean auditPendingPlacement() { return pendingPlacement; }
 
         public static void prepareContent() {
             pendingPlacement = false;

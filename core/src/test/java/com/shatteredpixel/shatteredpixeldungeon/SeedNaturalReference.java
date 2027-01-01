@@ -20,18 +20,18 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Real v5 first-floor natural values. No Rust code or generated predictions are used. */
 public final class SeedNaturalReference {
-    private static String effect(Item item) {
+    static String effect(Item item) {
         Object fx=item instanceof Armor ? ((Armor)item).glyph : item instanceof Weapon ? ((Weapon)item).enchantment : null;
         return fx==null?"-":fx.getClass().getSimpleName();
     }
-    private static String type(Item i) {
+    static String type(Item i) {
         String name=i.getClass().getName();
         return name.substring(name.lastIndexOf('.')+1);
     }
-    private static String fields(Item i) {
+    static String fields(Item i) {
         return type(i)+"\t"+i.level()+"\t"+(i.cursed?1:0)+"\t"+effect(i)+"\t"+(i instanceof Gold?i.quantity():0);
     }
-    private static void fresh(long seed) {
+    static void fresh(long seed) {
         Dungeon.level=null;
         Dungeon.seed=seed;
         GamesInProgress.selectedClass=HeroClass.WARRIOR;

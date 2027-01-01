@@ -26,6 +26,18 @@ impl Cards {
         result.load(if alternate { secondary.expect("alternate cards") } else { primary });
         result
     }
+    /// Restore a detached audit checkpoint; the hot-path generator never parses fixtures.
+    pub(crate) fn from_snapshot(weights: &[f32], alternate: bool, seed: u64, drawn: u32) -> Self {
+        let mut out=Self::new(weights,None,false,seed);
+        out.alternate=alternate;
+        out.drawn=drawn;
+        out.rng.advance(drawn.checked_mul(2).expect("draw counter"));
+        out
+    }
+    pub(crate) fn snapshot(&self) -> (bool,u32,&[u8]) {
+        (self.alternate,self.drawn,&self.weights[..self.len])
+    }
+
     fn load(&mut self, weights: &[f32]) {
         assert_eq!(weights.len(), self.len);
         self.total=0;

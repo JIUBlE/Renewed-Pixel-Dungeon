@@ -699,6 +699,12 @@ public class Generator {
                 ? contentDeck.sharing(Category.ARTIFACT.ordinal(), snapshotDeck()) : contentDeck;
     }
 
+    /** Audit-only read of the active content deck, with no RNG consumption. */
+    public static RunDeck inspectActiveContentDeck() {
+        if (contentScope == null) throw new IllegalStateException("content deck not active");
+        return snapshotDeck();
+    }
+
     public static boolean contentDeckInitialized() { return contentDeck != null; }
 
     public static final class ContentScope implements AutoCloseable {
