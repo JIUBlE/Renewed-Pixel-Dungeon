@@ -1,0 +1,253 @@
+//! v5 exact first-floor natural-primary prediction; no map or game objects.
+//! Assumes the base no-trinket starting profile. Room/quest rewards are not
+//! searched by this module, and later floors require their preceding draws.
+use crate::{catalog::*, deck::Cards, prefilter::floor_seed, rng::Rng};
+
+const GENERAL: u64=0x47454e4552414c35;
+const DECK: u64=0x4445434b53454535;
+const ALT: u64=0x414c5445524e4135;
+const ITEM: u64=0x4e41544954454d35;
+const NATURAL: u64=0x4e41545552414c31;
+const STEP: u64=0x9e3779b97f4a7c15;
+const CATEGORIES: [usize;10]=[WEAPON,ARMOR,MISSILE,WAND,RING,ARTIFACT,POTION,SEED,SCROLL,STONE];
+// GOLD is the last positive general category.
+#[inline]
+fn category_seed(seed:u64,cat:usize)->u64 { seed^DECK^STEP.wrapping_mul(cat as u64+1) }
+#[inline]
+fn item_rng(floor:u64,i:usize)->Rng { Rng::game(floor^ITEM^STEP.wrapping_mul(i as u64+1)) }
+#[inline]
+fn count(floor:u64)->usize {
+    let n=Rng::game(floor^NATURAL).float()*10.0;
+    if n<6.0 {3} else if n<9.0 {4} else {5}
+}
+#[inline]
+fn weighted(weights:&[f32],rng:&mut Rng)->usize {
+    let total: f32=weights.iter().sum();
+    let target=rng.float()*total;
+    let mut sum=0.0;
+    for (i,&w) in weights.iter().enumerate(){ sum+=w; if target<sum{return i} }
+    unreachable!("positive weight table")
+}
+struct General { weights:[u8;N], first:bool,total:u16 }
+impl General {
+    #[inline] fn new(seed:u64)->Self {
+        let first=Rng::game(seed^GENERAL).bounded(2)==0;
+        let weights=if first { GENERAL_FIRST } else { GENERAL_SECOND };
+        let total=weights.iter().map(|&x|u16::from(x)).sum();
+        Self{weights,first,total}
+    }
+    #[inline] fn draw(&mut self,rng:&mut Rng)->usize {
+        if self.total==0 {
+            self.first=!self.first;
+            self.weights=if self.first{GENERAL_FIRST}else{GENERAL_SECOND};
+            self.total=self.weights.iter().map(|&x|u16::from(x)).sum();
+        }
+        let target=rng.float()*f32::from(self.total);
+        let mut sum=0u16;
+        for cat in CATEGORIES.into_iter().chain(std::iter::once(GOLD)) {
+            sum+=u16::from(self.weights[cat]);
+            if target<f32::from(sum) {
+                self.weights[cat]-=1; self.total-=1; return cat
+            }
+        }
+        unreachable!("general weight table")
+    }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct ItemId { pub category:usize,pub slot:usize }
+impl ItemId {
+    pub fn name(self)->&'static str { TABLES[self.category].names[self.slot] }
+    pub fn parse(name:&str)->Option<Self> {
+        for (category,table) in TABLES.iter().enumerate() {
+            if let Some(slot)=table.names.iter().position(|&x|x==name) {return Some(Self{category,slot})}
+        }
+        None
+    }
+    fn general(self)->usize {
+        match self.category { WEP_T1..=WEP_T5=>WEAPON,MIS_T1..=MIS_T5=>MISSILE,cat=>cat }
+    }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct Item { pub id:ItemId,pub level:u8,pub cursed:bool,pub effect:&'static str,pub gold:u16 }
+impl Item {
+    pub fn name(self)->&'static str { self.id.name() }
+}
+struct Decks { run_seed:u64,cards:[Option<Cards>;N] }
+impl Decks {
+    fn new(run_seed:u64)->Self {Self{run_seed,cards:std::array::from_fn(|_|None)}}
+    fn draw(&mut self,cat:usize)->Option<usize> {
+        let table=TABLES[cat];
+        let seed=category_seed(self.run_seed,cat);
+        let card=self.cards[cat].get_or_insert_with(||{
+            let alt=table.secondary.is_some() && Rng::game(seed^ALT).bounded(2)==0;
+            Cards::new(table.primary,table.secondary,alt,seed)
+        });
+        card.draw(table.primary,table.secondary,cat==ARTIFACT)
+    }
+}
+#[inline]
+fn resolve(general:usize,deck:&mut Decks,rng:&mut Rng)->ItemId {
+    let tier=|r:&mut Rng| weighted(&[0.0,75.0,20.0,4.0,1.0],r);
+    let (category,slot)=match general {
+        WEAPON=>{let c=WEP_T1+tier(rng);(c,deck.draw(c).unwrap())},
+        MISSILE=>{let c=MIS_T1+tier(rng);(c,deck.draw(c).unwrap())},
+        ARMOR=>(ARMOR,tier(rng)),
+        GOLD=>{rng.float();(GOLD,0)}, // Random.chances([1])
+        SEED=>(SEED,weighted(TABLES[SEED].primary,rng)),
+        ARTIFACT=>match deck.draw(ARTIFACT){
+            Some(i)=>(ARTIFACT,i),None=>(RING,weighted(TABLES[RING].primary,rng))
+        },
+        c=>(c,deck.draw(c).unwrap()),
+    };
+    ItemId{category,slot}
+}
+fn level(rng:&mut Rng,denom:u32)->u8 {
+    if rng.bounded(denom)==0 {1+u8::from(rng.bounded(5)==0)} else {0}
+}
+fn effect(rng:&mut Rng,armor:bool)->(bool,&'static str) {
+    let mut rng=Rng::game(rng.long());
+    let roll=rng.float();
+    let threshold=if armor {1.0_f32-0.15} else {1.0_f32-0.1};
+    let list=if roll<0.3 {
+        if armor {ARMOR_CURSES} else {WEAPON_CURSES}
+    } else if roll>=threshold {
+        let kind=weighted(&[50.0,40.0,10.0],&mut rng);
+        if armor {[ARMOR_COMMON,ARMOR_UNCOMMON,ARMOR_RARE][kind]}
+        else {[WEAPON_COMMON,WEAPON_UNCOMMON,WEAPON_RARE][kind]}
+    } else {return (false,"-")};
+    (roll<0.3,list[rng.bounded(list.len() as u32) as usize])
+}
+fn properties(id:ItemId,rng:&mut Rng)->Item {
+    let mut item=Item{id,level:0,cursed:false,effect:"-",gold:0};
+    match id.category {
+        WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR=>{
+            item.level=level(rng,4);
+            (item.cursed,item.effect)=effect(rng,id.category==ARMOR);
+        },
+        WAND|RING=>{item.level=level(rng,3);item.cursed=rng.float()<0.3;},
+        ARTIFACT=>{item.cursed=rng.float()<0.3;},
+        GOLD=>{item.gold=40+rng.bounded(41) as u16;},
+        _=>{},
+    }
+    item
+}
+/// Fixed stack output, no Vec/alloc. First-floor natural primary drops only.
+pub fn predict(seed:u64)->([Option<Item>;5],usize) {
+    let floor=floor_seed(seed,1,0);
+    let n=count(floor);
+    let mut output=[None;5];
+    let mut general=General::new(seed);
+    let mut decks=Decks::new(seed);
+    for i in 0..n {
+        let mut rng=item_rng(floor,i);
+        let category=general.draw(&mut rng);
+        let id=resolve(category,&mut decks,&mut rng);
+        output[i]=Some(properties(id,&mut rng));
+    }
+    (output,n)
+}
+/// Safe target filter: every natural general draw is consumed, but unrelated
+/// class/equipment streams are skipped. For a specific class, skip all draws
+/// whose general parent cannot contain it (artifact fallback considered).
+pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->bool {
+    let floor=floor_seed(seed,1,0);
+    let mut general=General::new(seed);
+    let mut decks=Decks::new(seed);
+    for i in 0..count(floor) {
+        let mut rng=item_rng(floor,i);
+        let cat=general.draw(&mut rng);
+        if cat!=target.general() && !(cat==ARTIFACT && target.category==RING) {continue}
+        let id=resolve(cat,&mut decks,&mut rng);
+        if id==target {
+            let item=properties(id,&mut rng);
+            if item.level>=min_level && (!uncursed||!item.cursed) {return true}
+        }
+    }
+    false
+}
+/// Real item condition, limited to first-floor natural primaries. Output stores
+/// only the first 32 matching seeds; all matching seeds are counted.
+pub fn scan_first(target:ItemId,min_level:u8,uncursed:bool,count:u64,workers:usize)->(u64,Vec<u64>){
+    assert!(count>0 && workers>0 && workers<=256);
+    let workers=workers.min(count.min(256) as usize);
+    std::thread::scope(|scope|{
+        let mut tasks=Vec::with_capacity(workers);
+        for i in 0..workers {
+            let from=count/workers as u64*i as u64+(count%workers as u64).min(i as u64);
+            let to=count/workers as u64*(i+1) as u64+(count%workers as u64).min((i+1) as u64);
+            tasks.push(scope.spawn(move||{
+                let mut count=0u64;let mut examples=Vec::with_capacity(32);
+                for seed in from..to {if matches(seed,target,min_level,uncursed){
+                    count+=1;
+                    if examples.len()<32 {examples.push(seed);}
+                }}
+                (count,examples)
+            }));
+        }
+        let mut total=0u64;let mut examples=Vec::with_capacity(32);
+        for task in tasks {
+            let (n,seeds)=task.join().expect("scanner");
+            total+=n;
+            examples.extend(seeds.into_iter().take(32-examples.len()));
+        }
+        (total,examples)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fast_filter_matches_full_prefix(){
+        let watch=ItemId::parse("ChronoflowPocketWatch").unwrap();
+        let wand=ItemId::parse("WandOfFireblast").unwrap();
+        let weapon=ItemId::parse("Dirk").unwrap();
+        let armor=ItemId::parse("LeatherArmor").unwrap();
+        let ring=ItemId::parse("RingOfWealth").unwrap();
+        assert_eq!(scan_first(watch,0,true,10000,1),scan_first(watch,0,true,10000,4));
+        for seed in 0..10000 {
+            let (items,_)=predict(seed);
+            for target in [watch,wand,weapon,armor,ring] {
+                for min in [0,1,2] {
+                    let expected=items.iter().flatten().any(|i|i.id==target&&i.level>=min&&!i.cursed);
+                    assert_eq!(matches(seed,target,min,true),expected,"seed {seed}, {}",target.name());
+                }
+            }
+        }
+    }
+    #[test]
+    #[ignore="generated by real Java game at CI time"]
+    fn java_natural_first_floor(){
+        let filename=std::env::var("RENEWED_NATURAL_VECTORS").unwrap();
+        let data=std::fs::read_to_string(filename).unwrap();
+        let mut rows=data.lines();
+        assert_eq!(rows.next(),Some("seed\tordinal\tcategory\tslot\tname\tlevel\tcursed\teffect\tgold"));
+        let mut seeds=0u64;let mut compared=0usize;
+        let mut expected=( [None;5],0usize);
+        let mut ordinal=0usize;
+        for row in rows {
+            let f:Vec<_>=row.split('\t').collect();
+            assert_eq!(f.len(),9);
+            let seed=f[0].parse::<u64>().unwrap();
+            let i=f[1].parse::<usize>().unwrap();
+            if i==0 {
+                if seeds>0 {assert_eq!(ordinal,expected.1)}
+                assert_eq!(seed,seeds);
+                expected=predict(seed);seeds+=1;ordinal=0;
+            }
+            assert_eq!(i,ordinal);ordinal+=1;
+            let item=expected.0[i].unwrap();
+            let id=ItemId{category:f[2].parse().unwrap(),slot:f[3].parse().unwrap()};
+            assert_eq!(item.id,id,"seed {seed} ordinal {i}");
+            assert_eq!(item.name(),f[4],"seed {seed} ordinal {i}");
+            assert_eq!(item.level,f[5].parse::<u8>().unwrap(),"seed {seed} ordinal {i}");
+            assert_eq!(item.cursed,f[6]=="1","seed {seed} ordinal {i}");
+            assert_eq!(item.effect,f[7],"seed {seed} ordinal {i}");
+            assert_eq!(item.gold,f[8].parse::<u16>().unwrap(),"seed {seed} ordinal {i}");
+            compared+=1;
+        }
+        assert_eq!(ordinal,expected.1);
+        assert_eq!(seeds,10000);
+        println!("PASS: {compared} real first-floor natural primary item records across {seeds} seeds");
+    }
+}

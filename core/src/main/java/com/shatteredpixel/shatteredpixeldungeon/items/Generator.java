@@ -664,12 +664,26 @@ public class Generator {
     /** Must be taken after starting-hero equipment, before any floor or gameplay draws. */
     public static void initializeContentDeck() {
         if (contentScope != null || contentDeck != null) throw new IllegalStateException("content deck already initialized");
+        if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION) {
+            // Independent starting stream, same published card weights. This runs only
+            // at initialization, before the first floor, and never on save restore.
+            usingFirstDeck = com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.firstGeneral(Dungeon.seed);
+            generalReset();
+            for (Category cat : Category.values()) {
+                if (cat.defaultProbs == null) continue;
+                cat.seed = com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.deckSeed(Dungeon.seed, cat.ordinal());
+                cat.using2ndProbs = cat.defaultProbs2 != null &&
+                        com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.alternate(cat.seed);
+                cat.probs = (cat.using2ndProbs ? cat.defaultProbs2 : cat.defaultProbs).clone();
+                cat.dropped = 0;
+            }
+        }
         contentDeck = snapshotDeck();
     }
 
     /** Explicit experimental initialization only, with a precomputed complete mask. */
     public static void initializeReservedContentDeck(ArtifactReservations plan) {
-        if (Dungeon.generationVersion != ArtifactReservations.VERSION || plan == null)
+        if (Dungeon.generationVersion < ArtifactReservations.VERSION || plan == null)
             throw new IllegalStateException("artifact reservation requires an explicit v4 plan");
         initializeContentDeck();
         artifactReservations = plan;
@@ -1152,7 +1166,7 @@ public class Generator {
         if (Dungeon.generationVersion >= RunDeck.VERSION) {
             contentDeck = decodeDeck(bundle.getBundle(CONTENT_DECK));
             if (bundle.contains(ARTIFACT_RESERVATIONS)) {
-                if (Dungeon.generationVersion != ArtifactReservations.VERSION)
+                if (Dungeon.generationVersion < ArtifactReservations.VERSION)
                     throw new IllegalStateException("unexpected artifact reservation version");
                 artifactReservations = new ArtifactReservations(bundle.getIntArray(ARTIFACT_RESERVATIONS));
                 RunDeck.Cards live = snapshotDeck().cards(Category.ARTIFACT.ordinal());

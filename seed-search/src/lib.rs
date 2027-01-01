@@ -7,3 +7,6 @@ pub mod deck;
 /// The Java and Rust generation contract, not the game's application release version.
 pub const GENERATION_VERSION: u32 = 3;
 pub mod prefilter;
+pub mod catalog;
+pub mod natural;
+pub const NATURAL_EXPERIMENT_VERSION: u32 = 5;

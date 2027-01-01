@@ -44,3 +44,15 @@ Java 内容审计是正确性的基准，不是正式查种引擎；其实例化
 cargo run --release --locked --manifest-path seed-search/Cargo.toml -- bench-prefix 10000000 1
 cargo run --release --locked --manifest-path seed-search/Cargo.toml -- bench-prefix 10000000 4
 ```
+
+## v5：真实第一层自然物品搜索（实验）
+
+v5 独立内容牌组初始化与每次自然主物品 RNG，保留类别权重、装备等级与诅咒/附魔概率；种子映射会与 v1–v4 不同，因此默认游戏版本及旧存档不迁移。Rust 从同一 `Generator.java` 和装备附魔/刻印数组自动生成静态目录。
+
+```sh
+python3 seed-search/tools/generate-catalog.py --check
+cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-first ChronoflowPocketWatch 0 uncursed 10000000 4
+cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-first LeatherArmor 2 uncursed 10000000 4
+```
+
+查询只针对第一层自然主物品，不是特殊房间、商店、任务、拟态怪额外掉落、后续楼层或完整游戏的查种入口。目前核对类别、真实类、等级、诅咒、附魔/刻印和金币数量；非金币的堆叠数量尚未作为此测试的预测字段。CI 使用 10,000 个真实 Java 前置物品清单及 64 个独立实际建层检查验证上述范围，通过后才运行实际物品性能测试。UI 与正式版仍保持禁用完整查种入口。

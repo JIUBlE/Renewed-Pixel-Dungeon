@@ -122,7 +122,7 @@ public abstract class RegularLevel extends Level {
     /** Headless audit only. Consumes run state, so never call on a live save.
      * No builder, painter, actors or heaps are created.
      */
-    public final void auditContentOnly() {
+    public final List<Item> auditContentOnly() {
         if (!com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
                 Dungeon.generationVersion, Dungeon.branch, Dungeon.depth))
             throw new IllegalStateException("not a planned main floor");
@@ -132,6 +132,7 @@ public abstract class RegularLevel extends Level {
             prepareInitialContent(seed, this);
             if (this instanceof PrisonLevel)
                 com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker.Quest.finishContentAudit();
+            return new ArrayList<>(naturalLoot);
         } finally {
             clearNaturalLoot();
             Random.popGenerator();
@@ -143,7 +144,9 @@ public abstract class RegularLevel extends Level {
 
 	final void prepareNaturalLoot(long floorSeed) {
 		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
-		naturalLoot = NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);
+		naturalLoot = Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
+                ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.natural(floorSeed, feeling == Feeling.LARGE, Generator::random)
+                : NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);
         if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
             naturalContainers = new ArrayList<>();
             for (int i = 0; i < naturalLoot.size(); i++)

@@ -30,7 +30,21 @@ fn run() -> Result<(), String> {
         println!("BENCH_PREFIX count={count} threads={workers} matches={matches} seconds={seconds:.6} seeds_per_second={:.0} scope=first-floor-natural-count-only",count as f64/seconds);
         return Ok(());
     }
-    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads>\nFull item search is not enabled.".into())
+    if args.len()==6 && args[0]=="search-first" {
+        let target=renewed_seed_search::natural::ItemId::parse(&args[1]).ok_or("unknown item ID")?;
+        let min=args[2].parse::<u8>().map_err(|_| "invalid minimum level")?;
+        let uncursed=match args[3].as_str(){"uncursed"=>true,"any"=>false,_=>return Err("use uncursed or any".into())};
+        let count=args[4].parse::<u64>().map_err(|_| "invalid count")?;
+        let workers=args[5].parse::<usize>().map_err(|_| "invalid threads")?;
+        if count==0||count>5429503678976||workers==0||workers>256{return Err("invalid seed window".into())}
+        let start=std::time::Instant::now();
+        let (matches,examples)=renewed_seed_search::natural::scan_first(target,min,uncursed,count,workers);
+        let seconds=start.elapsed().as_secs_f64();
+        println!("BENCH_ITEM count={count} threads={workers} item={} min_level={min} uncursed={uncursed} matches={matches} seconds={seconds:.6} seeds_per_second={:.0} scope=v5-first-floor-natural-primary",target.name(),count as f64/seconds);
+        println!("first_matches={examples:?}");
+        return Ok(());
+    }
+    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads> | search-first <class> <min-level> <any|uncursed> <count> <threads>\nFull item search is not enabled.".into())
 }
 fn main() {
     if let Err(message) = run() {
