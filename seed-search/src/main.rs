@@ -18,7 +18,19 @@ fn run() -> Result<(), String> {
             GENERATION_VERSION,selection,reward,rng.long(),rng.long());
         return Ok(());
     }
-    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal>\nFull item search is not enabled.".into())
+    if args.len()==3 && args[0]=="bench-prefix" {
+        let count=args[1].parse::<u64>().map_err(|_| "seed count must be an integer")?;
+        let workers=args[2].parse::<usize>().map_err(|_| "thread count must be an integer")?;
+        if count==0 || count>5429503678976 || workers==0 || workers>256 {
+            return Err("invalid seed window or worker count".into());
+        }
+        let start=std::time::Instant::now();
+        let matches=renewed_seed_search::prefilter::count_five(0,count,workers);
+        let seconds=start.elapsed().as_secs_f64();
+        println!("BENCH_PREFIX count={count} threads={workers} matches={matches} seconds={seconds:.6} seeds_per_second={:.0} scope=first-floor-natural-count-only",count as f64/seconds);
+        return Ok(());
+    }
+    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads>\nFull item search is not enabled.".into())
 }
 fn main() {
     if let Err(message) = run() {

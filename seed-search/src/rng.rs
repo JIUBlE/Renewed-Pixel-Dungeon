@@ -26,6 +26,11 @@ impl Rng {
         self.bits(24) as f32 / 16_777_216.0
     }
 
+    /// Advance by one LCG transition. A seeded Generator card draw consumes
+    /// one float; the following logical draw skips exactly one additional step.
+    #[inline]
+    pub fn skip_one(&mut self) { self.bits(1); }
+
     pub fn long(&mut self) -> u64 {
         let high = (self.bits(32) as u64) << 32;
         let low = self.bits(32) as i32 as i64 as u64;

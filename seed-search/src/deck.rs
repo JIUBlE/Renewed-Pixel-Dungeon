@@ -2,85 +2,97 @@
 //! This does not implement complete item generation or any complete game search RPC.
 use crate::rng::Rng;
 
+const MAX_SLOTS: usize = 32;
+
+/// Allocation-free hot-path deck for the game's integral card tables.
+/// Keep the rolling 48-bit state: no scramble or logarithmic jump per draw.
+/// The f32 target comparison deliberately matches Java (not integer modulo).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cards {
-    weights: Vec<f32>,
+    weights: [u8; MAX_SLOTS],
+    len: usize,
+    total: u16,
     alternate: bool,
-    seed: u64,
+    rng: Rng,
     drawn: u32,
 }
 
 impl Cards {
     pub fn new(primary: &[f32], secondary: Option<&[f32]>, alternate: bool, seed: u64) -> Self {
-        let weights = if alternate { secondary.expect("alternate cards") } else { primary };
-        assert!(weights.iter().all(|w| w.is_finite() && *w >= 0.0));
-        Self { weights: weights.to_vec(), alternate, seed, drawn: 0 }
+        assert!(primary.len() <= MAX_SLOTS);
+        assert!(secondary.map_or(true, |s| s.len()==primary.len()));
+        let mut result = Self { weights: [0; MAX_SLOTS], len: primary.len(), total: 0,
+            alternate, rng: Rng::game(seed), drawn: 0 };
+        result.load(if alternate { secondary.expect("alternate cards") } else { primary });
+        result
+    }
+    fn load(&mut self, weights: &[f32]) {
+        assert_eq!(weights.len(), self.len);
+        self.total=0;
+        for (i,&w) in weights.iter().enumerate() {
+            // Explicit contract: all current Java card tables use small integers.
+            // Refuse a new fractional table instead of altering its probability.
+            assert!(w.is_finite() && w >= 0.0 && w <= u8::MAX as f32 && w.fract()==0.0);
+            self.weights[i]=w as u8;
+            self.total+=u16::from(self.weights[i]);
+        }
     }
 
-    /// A renewable category resets its deck on exhaustion; an artifact deck never resets.
+    #[inline]
     pub fn draw(&mut self, primary: &[f32], secondary: Option<&[f32]>, unique: bool) -> Option<usize> {
-        assert!(self.drawn < i32::MAX as u32 && self.weights.len() == primary.len());
-        assert!(secondary.map_or(true, |s| s.len() == primary.len()));
-        let mut rng = Rng::game(self.seed);
-        rng.advance(2 * self.drawn);
-        let sample = rng.float();
-        let mut slot = pick(&self.weights, sample);
-        if slot.is_none() && !unique {
-            if secondary.is_some() {
-                self.alternate = !self.alternate;
+        assert!(self.drawn < i32::MAX as u32 && self.len == primary.len());
+        let sample=self.rng.float();
+        self.rng.skip_one(); // next Java draw skips one nextLong for each preceding draw
+        self.drawn+=1;
+        if self.total==0 {
+            if unique { return None; }
+            if secondary.is_some() { self.alternate=!self.alternate; }
+            self.load(if self.alternate { secondary.expect("alternate cards") } else { primary });
+            assert!(self.total>0,"empty renewable deck");
+        }
+        let target=sample*f32::from(self.total);
+        let mut cumulative=0u16;
+        for (i,w) in self.weights[..self.len].iter_mut().enumerate() {
+            cumulative+=u16::from(*w);
+            if target < f32::from(cumulative) {
+                *w-=1;
+                self.total-=1;
+                return Some(i);
             }
-            let next = if self.alternate { secondary.expect("alternate cards") } else { primary };
-            self.weights.copy_from_slice(next);
-            slot = Some(pick(&self.weights, sample).expect("empty renewable deck"));
         }
-        if let Some(i) = slot {
-            self.weights[i] -= 1.0;
-        }
-        self.drawn += 1;
-        slot
+        unreachable!("positive integer card deck")
     }
 }
 
-/// Experimental v4 reservation mask. The prediction deck keeps its complete
-/// original weights, while the runtime pool cannot draw future content artifacts.
+/// Experimental v4 reservation mask, one machine word; no heap allocation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ArtifactReservations(Vec<bool>);
+pub struct ArtifactReservations { mask: u32, len: usize }
 impl ArtifactReservations {
     pub fn from_preview(initial: &Cards, end: &Cards) -> Self {
-        assert_eq!(initial.weights.len(), end.weights.len());
-        Self(initial.weights.iter().zip(&end.weights).map(|(&a, &b)| {
-            assert!((a == 0.0 || a == 1.0) && (b == 0.0 || b == 1.0) && b <= a);
-            a > b
-        }).collect())
+        assert_eq!(initial.len,end.len);
+        let mut mask=0u32;
+        for i in 0..initial.len {
+            let a=initial.weights[i]; let b=end.weights[i];
+            assert!(a<=1 && b<=1 && b<=a);
+            if a>b { mask|=1u32<<i; }
+        }
+        Self { mask, len: initial.len }
     }
-    pub fn contains(&self, slot: usize) -> bool { self.0[slot] }
+    pub fn contains(&self, slot: usize) -> bool {
+        assert!(slot<self.len);
+        self.mask & (1u32<<slot) != 0
+    }
     pub fn mask_gameplay(&self, initial: &Cards) -> Cards {
-        assert_eq!(self.0.len(), initial.weights.len());
-        let mut result = initial.clone();
-        for (w, &reserved) in result.weights.iter_mut().zip(&self.0) {
-            if reserved { *w = 0.0; }
+        assert_eq!(self.len,initial.len);
+        let mut result=initial.clone();
+        for i in 0..result.len {
+            if self.contains(i) {
+                result.total-=u16::from(result.weights[i]);
+                result.weights[i]=0;
+            }
         }
         result
     }
-}
-
-fn pick(weights: &[f32], sample: f32) -> Option<usize> {
-    let mut total = 0.0f32;
-    for &w in weights {
-        total += w.max(0.0);
-    }
-    if total <= 0.0 {
-        return None;
-    }
-    let target = sample * total;
-    let mut cumulative = 0.0f32;
-    for (i, &w) in weights.iter().enumerate() {
-        cumulative += w.max(0.0);
-        if target < cumulative {
-            return Some(i);
-        }
-    }
-    None
 }
 
 #[cfg(test)]

@@ -36,5 +36,14 @@ jobs:
       - name: Verify Rust card selection against Java source on 10,000 seeds
         run: |
           RENEWED_DECK_VECTORS="$RUNNER_TEMP/renewed-deck-vectors.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_live_deck_vectors -- --ignored --nocapture
+      - name: Verify allocation-free source filter against 10,000 Java seeds
+        run: |
+          sh tools/loot-tests/run.sh --first-floor-vectors > "$RUNNER_TEMP/renewed-first-floor.tsv"
+          RENEWED_FIRST_FLOOR_VECTORS="$RUNNER_TEMP/renewed-first-floor.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_live_first_floor_vectors -- --ignored --nocapture
+      - name: Measure real Rust prefix throughput (not complete item search)
+        run: |
+          nproc
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- bench-prefix 10000000 1
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- bench-prefix 10000000 "$(nproc)"
       - name: Validate manifest comparator syntax
         run: node --check seed-search/tools/compare-actual-manifest.mjs

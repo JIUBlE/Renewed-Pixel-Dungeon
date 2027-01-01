@@ -21,7 +21,12 @@ compile "$UTIL/Random.java" "$UTIL/SnapshotRandom.java" \
   "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/RunDeck.java" \
   "$ROOT/tools/loot-tests/RunDeckTest.java" \
   "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ArtifactReservations.java" \
-  "$ROOT/tools/loot-tests/ArtifactReservationsTest.java"
+  "$ROOT/tools/loot-tests/ArtifactReservationsTest.java" \
+  "$ROOT/tools/loot-tests/FirstFloorVectors.java"
+if [ "${1:-}" = "--first-floor-vectors" ]; then
+  java -cp "$BUILD" FirstFloorVectors
+  exit 0
+fi
 if [ "${1:-}" != "--deck-vectors" ]; then
   java -cp "$BUILD" NaturalLootPlanTest
   java -cp "$BUILD" FloorContentPlanTest
