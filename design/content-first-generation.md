@@ -2,13 +2,12 @@
 
 ## 目标与参考
 
-将“这一层有哪些内容”与“这些内容放在哪里”分开，最终允许 SeedLens 在没有可渲染地图、房间实例和怪物实例的情况下查种。游戏与查种器以同一内容规则版本为准。
+将“这一层有哪些内容”与“这些内容放在哪里”分开，最终允许革新寻种 在没有可渲染地图、房间实例和怪物实例的情况下查种。游戏与查种器以同一内容规则版本为准。
 
 参考实际源码与我们的既有查种器：
 - [蜕变地牢 0.3.2fix1 对应源码](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/91a78b3a70791d66ba56f0a96ab85f5596ef3892)
 - [ContentPlan](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/blob/91a78b3a70791d66ba56f0a96ab85f5596ef3892/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ContentPlan.java): 初始职业/挑战/种子快照，房间、自然物品、任务、商店等内容清单和按层推进的状态。
 - [ContentBuild](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/blob/91a78b3a70791d66ba56f0a96ab85f5596ef3892/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ContentBuild.java): 消费内容方案、预留神器、物化和核验。
-- [SeedLens 1.1.1 接入文档](https://github.com/JIUBlE/SeedLens/blob/main/INTEGRATION.md): 0.3.2fix1、内容规则 v6、Rust 内容引擎，按需 Java 地图预览，批量查种、剪枝、线程及版本校验。
 
 参考的是架构，而不是移植蜕变地牢的物品种类、掉率、特殊职业、挑战或平衡。当前革新地牢基于破碎 v4.0.4，两者规则不能直接混用。
 
@@ -22,14 +21,14 @@
 
 ### 当前边界
 
-这只是第一段解耦。Generator 目前有跨楼层的共享牌组状态；特殊房间、任务、商店、容器、装备细节及玩家动态状态尚未移入纯内容模型。当前不能保证从 seed 直接推演全局自然物品，也不能宣称已达到 SeedLens 的完整查种吞吐量。不能将本版本误标为兼容蜕变地牢的 SeedLens 引擎。
+这只是第一段解耦。Generator 目前有跨楼层的共享牌组状态；特殊房间、任务、商店、容器、装备细节及玩家动态状态尚未移入纯内容模型。当前不能保证从 seed 直接推演全局自然物品，也不能宣称已达到完整查种吞吐量。
 
 ## 后续拆解
 
 1. 将 Generator 的可变状态提取为可复制、可序列化的 RunDeck（类别、牌组、神器、计数），使纯规划器不读取 Dungeon 全局对象。显式输入初始种子、职业、挑战，使用固定域的地图/物品/房间/容器随机流。
 2. 构建主地牢 ContentProfile / FloorPlan：先选房间类型、环境和任务，再抽取奖励的 item id、初始强化、诅咒、附魔/刻印、数量、来源和互斥关系；固定配额及神器预留合入事务。可顺序推演各层，而不创建格子。
 3. 建层端只消费计划：按稳定 sourceId 物化对应的物品；对失败的布局尝试回滚消费索引及状态；防止漏生成、重复和神器重复。将动态掉落（怀表残片、财富戒指战斗掉落、遗物等）留在明确的运行时层。
-4. 适配自己的 SeedLens 项目：新增革新地牢规则版本与独立数据目录，而不是替换蜕变规则。由纯内容引擎进行多线程搜索、稀有条件先行和按需建图；对未经支持的来源明确拒绝或走精确地图回退。
+4. 研发独立的革新寻种项目：实现革新地牢规则版本与独立数据目录。由纯内容引擎进行多线程搜索、稀有条件先行和按需建图；对未经支持的来源明确拒绝或走精确地图回退。
 
 ## 验收
 
@@ -40,8 +39,8 @@
 
 ## 自有查种器与统一 UI（补充决定）
 
-革新地牢沿用我们自己的 [SeedLens](https://github.com/JIUBlE/SeedLens) Rust 引擎和前端，而不是移植蜕变地牢的查种器。规则兼容模块、独立 game profile 和实际内容数据待后续阶段完成；现存蜕变地牢支持保持原样。
 
-[革新寻种 UI 主题预览分支](https://github.com/JIUBlE/SeedLens/tree/feature/renewed-profile/profiles/renewed) 已基于原 SeedLens 1.1.1 前端实现主题和预览构建脚本。使用本项目第一版石门、岩灰底色、青绿交互状态、金色标题及怀表贴图，保留查种、查一局、收藏、物品筛选、楼层规则、搜索档位与原有交互。预览只使用旧词典中的通用示例，并阻断实际查询；不能将其结果视为新规则的实现。
 
 下一步重导真实革新词典与图集，并建立 game + generation version 的协议门禁；Rust 引擎的批量、剪枝、并行和缓存策略复用。新游戏 UI 逐步使用同一岩灰/青绿/金色像素主题，优先标题页、对话框和查种入口，避免一次性重绘所有 gameplay HUD 或物品图标。
+
+革新寻种作为本游戏的独立 Rust 子工程维护于 seed-search/（实验分支），不依赖其他社区项目。主题使用本游戏获批的石门与怀表资源。真实搜索在完成全部掉落规则和 Java/Rust 一致性验收前保持关闭。

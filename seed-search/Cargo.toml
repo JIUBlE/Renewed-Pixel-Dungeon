@@ -1,0 +1,16 @@
+[package]
+name = "renewed-seed-search"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Standalone deterministic seed-analysis engine for Renewed Pixel Dungeon"
+
+[lib]
+name = "renewed_seed_search"
+path = "src/lib.rs"
+
+[[bin]]
+name = "renewed-seed-search"
+path = "src/main.rs"
+
+[dependencies]

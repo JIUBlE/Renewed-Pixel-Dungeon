@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>革新寻种 · Renewed Seed Search</title>
+<style>
+*{box-sizing:border-box}
+:root{--renewed-gate:url('assets/gate.png');--renewed-watch:url('assets/watch.png')}
+body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#e7ebe1}
+main{margin:0 auto;padding:22px 18px 48px}
+header{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center}
+.brand{max-width:100%}
+h1,h2,p{margin:0} h1{line-height:1.12} h2{font-size:19px;margin-bottom:12px}
+.eyebrow{display:block;margin-top:8px}.sub{margin-top:7px;color:#c2c9c2}
+nav{display:flex;border-bottom:1px solid;margin:19px 0 14px}
+nav button{border:none;background:none;cursor:pointer;font:inherit;min-height:42px;font-weight:600}
+nav .on{border-bottom:2px solid #82dbbf}
+.panel{padding:20px;min-height:220px}
+.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.field{margin:0 0 15px;display:grid;gap:6px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;padding:10px 12px;border:1px solid;border-radius:3px}
+button{border:1px solid #5d6c64;border-radius:3px}
+.cta{width:100%;font-weight:700;padding:11px 12px;margin-top:12px;cursor:pointer}
+.item{display:flex;align-items:center;gap:10px;background:#171f24;padding:12px;border:1px solid #45514b;margin-bottom:12px}
+.item img{width:32px;height:32px;image-rendering:pixelated}
+.item strong{display:block}
+.muted{color:#b1bcb6;font-size:13px}
+.status{background:#171f24;border-left:3px solid #82dbbf;padding:10px 12px;margin-top:14px}
+.status strong{color:#b9f7db}
+.output{margin-top:13px;border-top:1px solid #454c50}
+.output div{display:flex;justify-content:space-between;gap:15px;padding:8px 0;flex-wrap:wrap}
+code{font:14px ui-monospace,monospace;color:#ffd17a;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:720px){.layout,.fields{grid-template-columns:1fr}.panel{padding:16px}nav{gap:4px}main{padding:12px}.brand{min-width:0}}
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body><main>
+<header><div class="brand"><h1>革新寻种</h1><span class="eyebrow">RENEWED SEED SEARCH</span><p class="sub">专为革新的像素地牢设计</p></div></header>
+<nav aria-label="功能">
+<button type="button" aria-selected="true" class="on" data-tab="search">查种</button>
+<button type="button" aria-selected="false" data-tab="inspect">随机流诊断</button>
+</nav>
+<section id="search" class="layout">
+<div class="panel">
+<h2>筛选物品</h2>
+<div class="item"><img src="assets/watch.png" alt=""><div><strong>时光洪流怀表</strong><span class="muted">神器</span></div></div>
+<div class="fields">
+<label class="field">目标楼层起点<input type="number" min="1" max="24" value="1"></label>
+<label class="field">目标楼层终点<input type="number" min="1" max="24" value="4"></label>
+</div>
+<button type="button" class="cta" disabled>等待完整规则验收</button>
+<p class="renewed-preview-note">真实查种功能尚未开启；当前是独立界面原型，不提供模拟中奖结果。</p>
+</div>
+<div class="panel"><h2>搜索结果</h2><p class="muted">尚无结果。完整物品预测和实际掉落验证通过后，此处显示匹配种子。</p>
+<div class="status"><strong>规则版本 3 · 实验阶段</strong></div></div>
+</section>
+<section id="inspect" class="layout" hidden>
+<div class="panel"><h2>房间随机流诊断</h2>
+<form id="diagnose"><label class="field">楼层种子（十六进制）<input required id="seed" value="0123456789abcdef" pattern="(?:0[xX])?[0-9a-fA-F]{1,16}" autocomplete="off" spellcheck="false"></label>
+<label class="field">房间序号<input required id="ordinal" type="number" min="0" max="4294967295" step="1" value="0"></label>
+<button class="cta">计算随机流</button></form>
+<p class="muted">诊断使用本地整数算法，只展示随机流，不将其解释为物品掉落。</p></div>
+<div class="panel"><h2>诊断结果</h2><div id="results" class="output" aria-live="polite"></div></div>
+</section>
+</main>
+<script type="module">
+const mask64=(1n<<64n)-1n, mask48=(1n<<48n)-1n, mult=0x5deece66dn;
+const wrap=x=>x&mask64, hex=x=>x.toString(16).padStart(16,'0');
+function rng(seed){for(const shift of [32n,29n,32n])seed=wrap((seed^(seed>>shift))*0xbea225f9eb34556dn);let state=((seed^(seed>>29n))^mult)&mask48;
+ function bits(){state=(state*mult+11n)&mask48;return state>>16n}
+ return ()=>{const hi=bits()<<32n;let low=bits();if(low>=0x80000000n)low-=0x100000000n;return wrap(hi+low)}}
+function diagnose(){
+ const raw=document.getElementById('seed').value.trim().replace(/^0x/i,'');
+ const floor=BigInt('0x'+raw), ordinal=BigInt(document.getElementById('ordinal').value);
+ const select=floor^0x524f4f4d53454c32n, reward=floor^0x524f4f4d4c4f4f32n^wrap(0x9e3779b97f4a7c15n*(ordinal+1n));
+ const next=rng(reward), target=document.getElementById('results');target.replaceChildren();
+ for(const [label,value] of [['房间选择种子',select],['奖励种子',reward],['随机数 1',next()],['随机数 2',next()]]){
+  const row=document.createElement('div'), name=document.createElement('span'), code=document.createElement('code');
+  name.textContent=label;code.textContent=hex(value);row.append(name,code);target.append(row)
+ }
+}
+document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{
+ document.querySelectorAll('[data-tab]').forEach(b=>{const active=b===button;b.classList.toggle('on',active);b.setAttribute('aria-selected',String(active));document.getElementById(b.dataset.tab).hidden=!active});
+ if(button.dataset.tab==='inspect')diagnose()
+}));
+document.getElementById('diagnose').addEventListener('submit',e=>{e.preventDefault();diagnose()});
+</script></body></html>
