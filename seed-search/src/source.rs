@@ -70,7 +70,10 @@ impl RunState {
                     if equipment(item.id.category){
                         if item.cursed {item.effect="-";}
                         item.cursed=false;
-                        if item.id.category!=ARTIFACT && item.level==0 && rng.bounded(2)==0 {item.level=1;}
+                        if item.id.category!=ARTIFACT && item.level==0 && rng.bounded(2)==0 {
+                            item.level=1;
+                            if matches!(item.id.category,WAND|RING) {rng.bounded(3);}
+                        }
                     }
                 }
             }
@@ -115,10 +118,78 @@ impl RunState {
                 for _ in 0..2 {items.push(fields(self.defaults(MISSILE,&mut rng,depth)));}
             }
             "SecretLarderRoom"=>items.push(fixed("ChargrilledMeat",1)),
+            "SecretHoneypotRoom"=>{
+                items.push(fixed("Honeypot$ShatteredPot",1));
+                items.push(fixed("Honeypot",1));
+                items.push(fixed(if rng.bounded(4)==0{"Bomb$DoubleBomb"}else{"Bomb"},1));
+            }
+            "SecretChestChasmRoom"=>{
+                // defaultCatProbs is the sum of both general card tables.
+                let mut weights=[0.0;N];
+                for cat in 0..N{weights[cat]=f32::from(GENERAL_FIRST[cat]+GENERAL_SECOND[cat]);}
+                for _ in 0..4{
+                    let cat=weighted(&weights,&mut rng);
+                    items.push(fields(self.defaults(cat,&mut rng,depth)));
+                }
+            }
+            "SecretMazeRoom"=>{
+                let weapon=rng.bounded(2)==0;
+                let tier=weighted(&[0.,25.,50.,20.,5.],&mut rng);
+                let mut item=if weapon{self.defaults(WEP_T1+tier,&mut rng,depth)}
+                    else{properties_at_depth(ItemId{category:ARMOR,slot:tier},&mut rng,depth)};
+                if item.cursed{item.effect="-";} item.cursed=false;
+                if rng.bounded(3)==0{item.level+=1;}
+                items.push(fields(item));
+            }
+            "CryptRoom"|"SacrificeRoom"=>{
+                let armor=name=="CryptRoom";
+                let tier=weighted(&[0.,25.,50.,20.,5.],&mut rng);
+                let mut item=if armor{properties_at_depth(ItemId{category:ARMOR,slot:tier},&mut rng,depth)}
+                    else{self.category(WEP_T1+tier,&mut rng,depth)};
+                let curses=if armor{ARMOR_CURSES}else{WEAPON_CURSES};
+                let curse=curses[rng.bounded(curses.len() as u32) as usize];
+                if !item.cursed{
+                    item.level+=1;
+                    if item.effect=="-"{item.effect=curse;}
+                }
+                item.cursed=true;
+                items.push(fields(item));
+            }
+            "StatueRoom"=>{
+                let armored=rng.float()<0.1;
+                let mut rng=Rng::game(rng.long());
+                let mut weapon=self.category(WEAPON,&mut rng,depth);
+                weapon.cursed=false;weapon.effect=good_effect(&mut rng,false);
+                items.push(fields(weapon));
+                if armored{
+                    let mut armor=self.category(ARMOR,&mut rng,depth);
+                    armor.cursed=false;armor.effect=good_effect(&mut rng,true);
+                    items.push(fields(armor));
+                }
+            }
+            "CrystalChoiceRoom"=>{
+                let count=3+((rng.float()+rng.float())*2./2.) as usize;
+                for _ in 0..count{
+                    let cat=[POTION,SCROLL][rng.bounded(2) as usize];
+                    items.push(fields(self.category(cat,&mut rng,depth)));
+                }
+                let cat=[WAND,RING,ARTIFACT][rng.bounded(3) as usize];
+                items.push(fields(self.category(cat,&mut rng,depth)));
+            }
+            "CrystalVaultRoom"=>{
+                let mut cats=[WAND,RING,ARTIFACT];
+                // Collections.shuffle (the Java list overload) iterates backwards.
+                for i in (1..cats.len()).rev(){cats.swap(i,rng.bounded(i as u32+1) as usize);}
+                let a=self.category(cats[0],&mut rng,depth);
+                let mut b=self.category(cats[1],&mut rng,depth);
+                if rng.float()<0.1{b.cursed=false;}
+                items.push(fields(a));items.push(fields(b));
+            }
+
             "SecretLibraryRoom"|"SecretLaboratoryRoom"=>{
                 let potion=name=="SecretLaboratoryRoom";
                 // Same class-name sort and removal-without-replacement as Java.
-                let (cat,mut weights)=if potion {
+                let (cat,weights)=if potion {
                     for _ in 0..2{items.push(fixed("EnergyCrystal",3+rng.bounded(3) as u16));}
                     (POTION,vec![0.,1.,2.,3.,3.,3.,4.,4.,4.,4.,4.,6.])
                 }else{(SCROLL,vec![0.,1.,2.,3.,3.,3.,4.,4.,4.,4.,4.,6.])};
@@ -133,7 +204,7 @@ impl RunState {
                     rng.float(); // experimental profile has no Exotic Crystals
                     items.push(fields(plain(ItemId{category:cat,slot})));
                 }
-                weights.clear();
+
             }
             _=>return None
         }
@@ -195,6 +266,7 @@ mod tests{
         assert_eq!(lines.next().unwrap().unwrap(),"seed\tdepth\tlarge\tsource\tordinal\tbefore\tafter\titems\textra");
         let mut counts=BTreeMap::new();
         let mut skipped=BTreeMap::new();
+        let mut errors=BTreeMap::new();
         let mut seed_count=0;
         let mut previous_seed=None;
         let mut current_natural=[None;7];
@@ -229,15 +301,21 @@ mod tests{
                     None=>{*skipped.entry(name.to_string()).or_insert(0usize)+=1;continue}
                 }
             };
-            assert_eq!(pred.join(";"),f[7],"seed {seed} depth {depth} {source} {ordinal} item mismatch");
-            assert_eq!(extra,f[8],"seed {seed} depth {depth} {source} {ordinal} metadata mismatch");
-            assert_eq!(state.fixture(),f[6],"seed {seed} depth {depth} {source} {ordinal} after-deck mismatch");
-            *counts.entry(source.to_string()).or_insert(0usize)+=1;
+            let actual_items=pred.join(";");
+            let deck_matches=state.fixture()==f[6];
+            if actual_items!=f[7]||extra!=f[8]||!deck_matches{
+                let n=errors.entry(source.to_string()).or_insert(0usize);
+                if *n<3 {eprintln!("MISMATCH seed={seed} depth={depth} source={source} ordinal={ordinal} items rust={actual_items} java={} metadata rust={extra} java={} deck_matches={deck_matches}",f[7],f[8]);}
+                *n+=1;
+            }else{
+                *counts.entry(source.to_string()).or_insert(0usize)+=1;
+            }
         }
         assert_eq!(seed_count,10000);
         assert_eq!(floors,40000);
-        assert_eq!(counts["Ghost"],40000);
-        println!("PASS: {seed_count} seeds, {floors} source-planned floors; independent item, metadata and post-deck checks: {counts:?}");
+        assert_eq!(counts.get("Ghost").copied().unwrap_or(0)+errors.get("Ghost").copied().unwrap_or(0),40000);
+        println!("MATCH: {seed_count} seeds, {floors} source-planned floors; independent item, metadata and post-deck checks: {counts:?}");
         println!("NOT IMPLEMENTED (room identities from Java fixture; no seed-only whole-floor claim): {skipped:?}");
+        assert!(errors.is_empty(),"source comparison failures: {errors:?}");
     }
 }
