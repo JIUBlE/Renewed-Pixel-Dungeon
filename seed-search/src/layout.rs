@@ -1,19 +1,29 @@
 //! v5 run-level supply and room-selection state machine. No Java runtime, map,
 //! room instances, fixtures or external data at runtime.
 use super::*;
+#[repr(u8)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum RoomKind{Empty,AmbitiousImpRoom,AquariumRoom,ArmoryRoom,BlacksmithRoom,BurnedRoom,CaveEntranceRoom,CaveExitRoom,CaveRoom,CavesFissureEntranceRoom,CavesFissureExitRoom,CavesFissureRoom,CellBlockEntranceRoom,CellBlockExitRoom,CellBlockRoom,ChasmBridgeEntranceRoom,ChasmBridgeExitRoom,ChasmBridgeRoom,ChasmEntranceRoom,ChasmExitRoom,ChasmRoom,CircleBasinEntranceRoom,CircleBasinExitRoom,CircleBasinRoom,CirclePitRoom,CircleWallEntranceRoom,CircleWallExitRoom,CircleWallRoom,CryptRoom,CrystalChoiceRoom,CrystalPathRoom,CrystalVaultRoom,DemonSpawnerRoom,FissureRoom,GardenRoom,GrassyGraveRoom,HallwayEntranceRoom,HallwayExitRoom,HallwayRoom,LaboratoryRoom,LibraryHallEntranceRoom,LibraryHallExitRoom,LibraryHallRoom,LibraryRingEntranceRoom,LibraryRingExitRoom,LibraryRingRoom,LibraryRoom,MagicWellRoom,MagicalFireRoom,MassGraveRoom,MinefieldRoom,PillarsEntranceRoom,PillarsExitRoom,PillarsRoom,PitRoom,PlantsRoom,PlatformRoom,PoolRoom,RegionDecoBridgeEntranceRoom,RegionDecoBridgeExitRoom,RegionDecoBridgeRoom,RegionDecoLineEntranceRoom,RegionDecoLineExitRoom,RegionDecoLineRoom,RegionDecoPatchEntranceRoom,RegionDecoPatchExitRoom,RegionDecoPatchRoom,RingEntranceRoom,RingExitRoom,RingRoom,RitualEntranceRoom,RitualExitRoom,RitualRoom,RitualSiteRoom,RotGardenRoom,RuinsEntranceRoom,RuinsExitRoom,RuinsRoom,RunestoneRoom,SacrificeRoom,SecretArtilleryRoom,SecretChestChasmRoom,SecretGardenRoom,SecretHoardRoom,SecretHoneypotRoom,SecretLaboratoryRoom,SecretLarderRoom,SecretLibraryRoom,SecretMazeRoom,SecretRunestoneRoom,SecretSummoningRoom,SecretWellRoom,SegmentedLibraryRoom,SegmentedRoom,SentryRoom,SewerPipeRoom,ShopRoom,SkullsRoom,StatueRoom,StatuesEntranceRoom,StatuesExitRoom,StatuesRoom,StorageRoom,StripedRoom,StudyRoom,SuspiciousChestRoom,ToxicGasRoom,TrapsRoom,TreasuryRoom,WaterBridgeEntranceRoom,WaterBridgeExitRoom,WaterBridgeRoom,WeakFloorRoom}
+use RoomKind::*;
+impl RoomKind{
+    pub(super) fn name(self)->&'static str{
+        const NAMES:[&str;113]=["","AmbitiousImpRoom","AquariumRoom","ArmoryRoom","BlacksmithRoom","BurnedRoom","CaveEntranceRoom","CaveExitRoom","CaveRoom","CavesFissureEntranceRoom","CavesFissureExitRoom","CavesFissureRoom","CellBlockEntranceRoom","CellBlockExitRoom","CellBlockRoom","ChasmBridgeEntranceRoom","ChasmBridgeExitRoom","ChasmBridgeRoom","ChasmEntranceRoom","ChasmExitRoom","ChasmRoom","CircleBasinEntranceRoom","CircleBasinExitRoom","CircleBasinRoom","CirclePitRoom","CircleWallEntranceRoom","CircleWallExitRoom","CircleWallRoom","CryptRoom","CrystalChoiceRoom","CrystalPathRoom","CrystalVaultRoom","DemonSpawnerRoom","FissureRoom","GardenRoom","GrassyGraveRoom","HallwayEntranceRoom","HallwayExitRoom","HallwayRoom","LaboratoryRoom","LibraryHallEntranceRoom","LibraryHallExitRoom","LibraryHallRoom","LibraryRingEntranceRoom","LibraryRingExitRoom","LibraryRingRoom","LibraryRoom","MagicWellRoom","MagicalFireRoom","MassGraveRoom","MinefieldRoom","PillarsEntranceRoom","PillarsExitRoom","PillarsRoom","PitRoom","PlantsRoom","PlatformRoom","PoolRoom","RegionDecoBridgeEntranceRoom","RegionDecoBridgeExitRoom","RegionDecoBridgeRoom","RegionDecoLineEntranceRoom","RegionDecoLineExitRoom","RegionDecoLineRoom","RegionDecoPatchEntranceRoom","RegionDecoPatchExitRoom","RegionDecoPatchRoom","RingEntranceRoom","RingExitRoom","RingRoom","RitualEntranceRoom","RitualExitRoom","RitualRoom","RitualSiteRoom","RotGardenRoom","RuinsEntranceRoom","RuinsExitRoom","RuinsRoom","RunestoneRoom","SacrificeRoom","SecretArtilleryRoom","SecretChestChasmRoom","SecretGardenRoom","SecretHoardRoom","SecretHoneypotRoom","SecretLaboratoryRoom","SecretLarderRoom","SecretLibraryRoom","SecretMazeRoom","SecretRunestoneRoom","SecretSummoningRoom","SecretWellRoom","SegmentedLibraryRoom","SegmentedRoom","SentryRoom","SewerPipeRoom","ShopRoom","SkullsRoom","StatueRoom","StatuesEntranceRoom","StatuesExitRoom","StatuesRoom","StorageRoom","StripedRoom","StudyRoom","SuspiciousChestRoom","ToxicGasRoom","TrapsRoom","TreasuryRoom","WaterBridgeEntranceRoom","WaterBridgeExitRoom","WaterBridgeRoom","WeakFloorRoom"];
+        NAMES[self as usize]
+    }
+}
 const ROOM_SELECTION:u64=0x524f4f4d53454c32;
-const EQUIP:[&str;9]=["WeakFloorRoom","CryptRoom","PoolRoom","ArmoryRoom","SentryRoom","StatueRoom","CrystalVaultRoom","CrystalChoiceRoom","SacrificeRoom"];
-const CONSUMABLE:[&str;10]=["RunestoneRoom","GardenRoom","LibraryRoom","StorageRoom","TreasuryRoom","MagicWellRoom","ToxicGasRoom","MagicalFireRoom","TrapsRoom","CrystalPathRoom"];
-const CRYSTAL:[&str;4]=["PitRoom","CrystalVaultRoom","CrystalChoiceRoom","CrystalPathRoom"];
-const POTION_ROOMS:[&str;6]=["PoolRoom","SentryRoom","StorageRoom","ToxicGasRoom","MagicalFireRoom","TrapsRoom"];
-const SECRET:[&str;12]=["SecretGardenRoom","SecretLaboratoryRoom","SecretLibraryRoom","SecretLarderRoom","SecretWellRoom","SecretRunestoneRoom","SecretArtilleryRoom","SecretChestChasmRoom","SecretHoneypotRoom","SecretHoardRoom","SecretMazeRoom","SecretSummoningRoom"];
-const STD:[&str;35]=[
-    "SewerPipeRoom","RingRoom","WaterBridgeRoom","RegionDecoPatchRoom","CircleBasinRoom",
-    "RegionDecoLineRoom","SegmentedRoom","PillarsRoom","ChasmBridgeRoom","CellBlockRoom",
-    "CaveRoom","RegionDecoBridgeRoom","CavesFissureRoom","CirclePitRoom","CircleWallRoom",
-    "HallwayRoom","LibraryHallRoom","LibraryRingRoom","StatuesRoom","SegmentedLibraryRoom",
-    "RuinsRoom","RegionDecoPatchRoom","ChasmRoom","SkullsRoom","RitualRoom",
-    "PlantsRoom","AquariumRoom","PlatformRoom","BurnedRoom","FissureRoom","GrassyGraveRoom","StripedRoom","StudyRoom","SuspiciousChestRoom","MinefieldRoom"
+const EQUIP:[RoomKind;9]=[WeakFloorRoom,CryptRoom,PoolRoom,ArmoryRoom,SentryRoom,StatueRoom,CrystalVaultRoom,CrystalChoiceRoom,SacrificeRoom];
+const CONSUMABLE:[RoomKind;10]=[RunestoneRoom,GardenRoom,LibraryRoom,StorageRoom,TreasuryRoom,MagicWellRoom,ToxicGasRoom,MagicalFireRoom,TrapsRoom,CrystalPathRoom];
+const CRYSTAL:[RoomKind;4]=[PitRoom,CrystalVaultRoom,CrystalChoiceRoom,CrystalPathRoom];
+const POTION_ROOMS:[RoomKind;6]=[PoolRoom,SentryRoom,StorageRoom,ToxicGasRoom,MagicalFireRoom,TrapsRoom];
+const SECRET:[RoomKind;12]=[SecretGardenRoom,SecretLaboratoryRoom,SecretLibraryRoom,SecretLarderRoom,SecretWellRoom,SecretRunestoneRoom,SecretArtilleryRoom,SecretChestChasmRoom,SecretHoneypotRoom,SecretHoardRoom,SecretMazeRoom,SecretSummoningRoom];
+const STD:[RoomKind;35]=[
+    SewerPipeRoom,RingRoom,WaterBridgeRoom,RegionDecoPatchRoom,CircleBasinRoom,
+    RegionDecoLineRoom,SegmentedRoom,PillarsRoom,ChasmBridgeRoom,CellBlockRoom,
+    CaveRoom,RegionDecoBridgeRoom,CavesFissureRoom,CirclePitRoom,CircleWallRoom,
+    HallwayRoom,LibraryHallRoom,LibraryRingRoom,StatuesRoom,SegmentedLibraryRoom,
+    RuinsRoom,RegionDecoPatchRoom,ChasmRoom,SkullsRoom,RitualRoom,
+    PlantsRoom,AquariumRoom,PlatformRoom,BurnedRoom,FissureRoom,GrassyGraveRoom,StripedRoom,StudyRoom,SuspiciousChestRoom,MinefieldRoom
 ];
 const SIZE:[[f32;3];35]=[
     [3.,2.,1.],[9.,3.,1.],[1.,0.,0.],[1.,0.,0.],[0.,3.,1.],
@@ -23,19 +33,19 @@ const SIZE:[[f32;3];35]=[
     [4.,2.,1.],[1.,0.,0.],[4.,2.,1.],[0.,3.,1.],[6.,3.,1.],
     [3.,1.,0.],[3.,1.,0.],[6.,3.,1.],[4.,1.,0.],[6.,3.,1.],[1.,0.,0.],[2.,1.,0.],[2.,1.,0.],[1.,0.,0.],[4.,1.,0.]
 ];
-const ENTRY:[&str;20]=[
-    "WaterBridgeEntranceRoom","RegionDecoPatchEntranceRoom","RingEntranceRoom","CircleBasinEntranceRoom",
-    "RegionDecoLineEntranceRoom","ChasmBridgeEntranceRoom","PillarsEntranceRoom","CellBlockEntranceRoom",
-    "CaveEntranceRoom","RegionDecoBridgeEntranceRoom","CavesFissureEntranceRoom","CircleWallEntranceRoom",
-    "HallwayEntranceRoom","StatuesEntranceRoom","LibraryHallEntranceRoom","LibraryRingEntranceRoom",
-    "RegionDecoPatchEntranceRoom","RuinsEntranceRoom","ChasmEntranceRoom","RitualEntranceRoom"
+const ENTRY:[RoomKind;20]=[
+    WaterBridgeEntranceRoom,RegionDecoPatchEntranceRoom,RingEntranceRoom,CircleBasinEntranceRoom,
+    RegionDecoLineEntranceRoom,ChasmBridgeEntranceRoom,PillarsEntranceRoom,CellBlockEntranceRoom,
+    CaveEntranceRoom,RegionDecoBridgeEntranceRoom,CavesFissureEntranceRoom,CircleWallEntranceRoom,
+    HallwayEntranceRoom,StatuesEntranceRoom,LibraryHallEntranceRoom,LibraryRingEntranceRoom,
+    RegionDecoPatchEntranceRoom,RuinsEntranceRoom,ChasmEntranceRoom,RitualEntranceRoom
 ];
-const EXIT:[&str;20]=[
-    "WaterBridgeExitRoom","RegionDecoPatchExitRoom","RingExitRoom","CircleBasinExitRoom",
-    "RegionDecoLineExitRoom","ChasmBridgeExitRoom","PillarsExitRoom","CellBlockExitRoom",
-    "CaveExitRoom","RegionDecoBridgeExitRoom","CavesFissureExitRoom","CircleWallExitRoom",
-    "HallwayExitRoom","StatuesExitRoom","LibraryHallExitRoom","LibraryRingExitRoom",
-    "RegionDecoPatchExitRoom","RuinsExitRoom","ChasmExitRoom","RitualExitRoom"
+const EXIT:[RoomKind;20]=[
+    WaterBridgeExitRoom,RegionDecoPatchExitRoom,RingExitRoom,CircleBasinExitRoom,
+    RegionDecoLineExitRoom,ChasmBridgeExitRoom,PillarsExitRoom,CellBlockExitRoom,
+    CaveExitRoom,RegionDecoBridgeExitRoom,CavesFissureExitRoom,CircleWallExitRoom,
+    HallwayExitRoom,StatuesExitRoom,LibraryHallExitRoom,LibraryRingExitRoom,
+    RegionDecoPatchExitRoom,RuinsExitRoom,ChasmExitRoom,RitualExitRoom
 ];
 fn shuffle<T>(a:&mut[T],rng:&mut Rng){for i in (1..a.len()).rev(){a.swap(i,rng.bounded(i as u32+1) as usize);}}
 fn idx(rng:&mut Rng)->usize{weighted(&[6.,3.,1.],rng)}
@@ -51,20 +61,20 @@ impl Supply{
 }
 /// Bounded inline room order: 2 transition + up to 14 standard + 1 shop
 /// + up to 5 special + 5 secret + 1 quest/region room < 32.
-pub(super) struct RoomList{entries:[&'static str;32],len:usize}
+pub(super) struct RoomList{entries:[RoomKind;32],len:usize}
 impl RoomList{
-    fn new()->Self{Self{entries:["";32],len:0}}
-    fn push(&mut self,item:&'static str){assert!(self.len<self.entries.len());self.entries[self.len]=item;self.len+=1;}
-    fn extend(&mut self,items:&[&'static str]){for &i in items{self.push(i);}}
-    fn prepend(&mut self,item:&'static str){assert!(self.len<self.entries.len());self.entries.copy_within(0..self.len,1);self.entries[0]=item;self.len+=1;}
-    fn retain(&mut self,mut keep:impl FnMut(&'static str)->bool){
+    fn new()->Self{Self{entries:[Empty;32],len:0}}
+    fn push(&mut self,item:RoomKind){assert!(self.len<self.entries.len());self.entries[self.len]=item;self.len+=1;}
+    fn extend(&mut self,items:&[RoomKind]){for &i in items{self.push(i);}}
+    fn prepend(&mut self,item:RoomKind){assert!(self.len<self.entries.len());self.entries.copy_within(0..self.len,1);self.entries[0]=item;self.len+=1;}
+    fn retain(&mut self,mut keep:impl FnMut(RoomKind)->bool){
         let mut n=0;for i in 0..self.len{let room=self.entries[i];if keep(room){self.entries[n]=room;n+=1;}}self.len=n;
     }
-    pub(super) fn as_slice(&self)->&[&'static str]{&self.entries[..self.len]}
-    pub(super) fn iter(&self)->std::slice::Iter<'_,&'static str>{self.as_slice().iter()}
+    pub(super) fn as_slice(&self)->&[RoomKind]{&self.entries[..self.len]}
+    pub(super) fn iter(&self)->impl Iterator<Item=&'static str>+'_ {self.as_slice().iter().copied().map(RoomKind::name)}
 }
 pub struct LayoutRun{
-    seed:u64,special:[&'static str;19],secret:[&'static str;12],secret_counts:[u32;5],
+    seed:u64,special:[RoomKind;19],secret:[RoomKind;12],secret_counts:[u32;5],
     pit:u32,lab:u32,pos:u32,sou:u32,stylus:u32,ench:bool,intuition:bool,catalyst:bool,
     wandmaker:bool,smith:bool,imp:bool,next_depth:u32,
     pending_quest:Option<(&'static str,Rng)>,
@@ -75,7 +85,7 @@ impl LayoutRun{
         let mut rng=Rng::game(seed.wrapping_add(1));
         for _ in 0..3{for n in (1..=12).rev(){rng.bounded(n);}}
         let mut equip=EQUIP;let mut consum=CONSUMABLE;shuffle(&mut equip,&mut rng);shuffle(&mut consum,&mut rng);
-        let mut special=["";19];special[0]=consum[0];
+        let mut special=[Empty;19];special[0]=consum[0];
         for i in 0..equip.len(){special[2*i+1]=equip[i];special[2*i+2]=consum[i+1];}
         let mut secret_counts=[0;5];
         for (i,&v) in [2.0_f32,2.25,2.5,2.75,3.0].iter().enumerate(){secret_counts[i]=v as u32+u32::from(rng.float()<v.fract());}
@@ -88,36 +98,42 @@ impl LayoutRun{
         self.supplies_at(floor_seed(self.seed,depth,0),state,depth)
     }
     pub(super) fn supplies_at(&mut self,floor:u64,state:&mut RunState,depth:u32)->(Feeling,Vec<Supply>){
+        self.supply_state::<true>(floor,Some(state),depth)
+    }
+    pub(super) fn feeling_at(&mut self,floor:u64,depth:u32)->Feeling{
+        self.supply_state::<false>(floor,None,depth).0
+    }
+    fn supply_state<const COLLECT:bool>(&mut self,floor:u64,mut state:Option<&mut RunState>,depth:u32)->(Feeling,Vec<Supply>){
         let region=depth/5;let f=depth%5;assert!(f!=0&&depth<=24&&depth==self.next_depth);
-        let mut rng=Rng::game(floor);let mut items=Vec::with_capacity(10);
-        if region==4{items.push(Supply::Torch);items.push(Supply::Torch);}
-        items.push(Supply::Food(state.category(FOOD,&mut rng,depth)));
+        let mut rng=Rng::game(floor);let mut items=if COLLECT{Vec::with_capacity(10)}else{Vec::new()};
+        if region==4{if COLLECT{items.push(Supply::Torch);}if COLLECT{items.push(Supply::Torch);}}
+        if COLLECT{items.push(Supply::Food(state.as_deref_mut().unwrap().category(FOOD,&mut rng,depth)));}
         let left=2+(region*2)-self.pos;
         if left>0{
             let mut target=2-f/2;
             if f%2==1&&rng.bounded(2)==0{target-=1;}
-            if target<left{self.pos+=1;items.push(Supply::Strength);}
+            if target<left{self.pos+=1;if COLLECT{items.push(Supply::Strength);}}
         }
         let left=3+region*3-self.sou;
-        if left>0&&rng.bounded(5-f)<left{self.sou+=1;items.push(Supply::Upgrade);}
+        if left>0&&rng.bounded(5-f)<left{self.sou+=1;if COLLECT{items.push(Supply::Upgrade);}}
         let left=1+region-self.stylus;
-        if left>0&&rng.bounded(5-f)<left{self.stylus+=1;items.push(Supply::Stylus);}
+        if left>0&&rng.bounded(5-f)<left{self.stylus+=1;if COLLECT{items.push(Supply::Stylus);}}
         if !self.ench&&region>0{
             let mut visits=depth-5;if visits>4{visits-=1;}
-            if visits>=9||rng.bounded(9-visits)==0{self.ench=true;items.push(Supply::Enchantment);}
+            if visits>=9||rng.bounded(9-visits)==0{self.ench=true;if COLLECT{items.push(Supply::Enchantment);}}
         }
-        if depth<5&&!self.intuition&&(depth>=4||rng.bounded(4-depth)==0){self.intuition=true;items.push(Supply::Intuition);}
-        if depth<5&&!self.catalyst&&(depth>=4||rng.bounded(4-depth)==0){self.catalyst=true;items.push(Supply::Catalyst);}
+        if depth<5&&!self.intuition&&(depth>=4||rng.bounded(4-depth)==0){self.intuition=true;if COLLECT{items.push(Supply::Intuition);}}
+        if depth<5&&!self.catalyst&&(depth>=4||rng.bounded(4-depth)==0){self.catalyst=true;if COLLECT{items.push(Supply::Catalyst);}}
         let feeling=if depth==1{Feeling::None}else{match rng.bounded(14){
             0=>Feeling::Chasm,1=>Feeling::Water,2=>Feeling::Grass,3=>Feeling::Dark,
-            4=>{items.push(Supply::Food(state.category(FOOD,&mut rng,depth)));Feeling::Large},
+            4=>{if COLLECT{items.push(Supply::Food(state.as_deref_mut().unwrap().category(FOOD,&mut rng,depth)));}Feeling::Large},
             5=>Feeling::Traps,6=>Feeling::Secrets,_=>Feeling::None,
         }};
         (feeling,items)
     }
     /// Full original room-type order, including entrance/exit and quest rooms.
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
-        self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling).as_slice().to_vec()
+        self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling).iter().collect()
     }
     pub(super) fn rooms_at(&mut self,floor_seed_value:u64,depth:u32,feeling:Feeling)->RoomList{
         self.pending_quest=None;
@@ -129,29 +145,36 @@ impl LayoutRun{
         let large=feeling==Feeling::Large;
         let mut standards=if large{[6,6,7,8,9][region]}else{match region{0=>4+weighted(&[1.,3.,1.],&mut rng),1=>5+weighted(&[1.,1.],&mut rng),2=>6+weighted(&[2.,1.],&mut rng),3=>6+weighted(&[1.,3.,1.],&mut rng),_=>8+weighted(&[2.,1.],&mut rng)}};
         if large{standards=(standards*3+1)/2;}
-        let regional=match region{0|2=>[16.,8.,8.,4.,4.],_=>[10.,10.,10.,5.,5.]};
-        let common=if depth==1{[1.,0.,1.,0.,1.,0.,1.,1.,0.,0.]}else{[1.;10]};
-        let mut weights=[0.;15];weights[..5].copy_from_slice(&regional);weights[5..].copy_from_slice(&common);
         while standards>0{
-            let k=weighted(&weights,&mut rng);
-            let i=if k<5{region*5+k}else{20+k};
+            // The 5 regional weights total 40; the common weights total 5
+            // on floor one and 10 otherwise. Exactly one f32 RNG draw.
+            let roll=rng.float()*if depth==1{45.0}else{50.0};
+            let i=if roll>=40. {
+                let k=(roll-40.) as usize;
+                25+if depth==1{[0,2,4,6,7][k]}else{k}
+            }else{
+                let k=if region==0||region==2{
+                    if roll<16.{0}else if roll<24.{1}else if roll<32.{2}else if roll<36.{3}else{4}
+                }else if roll<10.{0}else if roll<20.{1}else if roll<30.{2}else if roll<35.{3}else{4};
+                region*5+k
+            };
             rng.float(); // constructor's category sample
             let mut sizes=SIZE[i];for k in standards.min(3)..3{sizes[k]=0.;}
             if sizes.iter().sum::<f32>()==0.{continue}
             let size=1+weighted(&sizes,&mut rng);standards-=size;out.push(STD[i]);
         }
-        if matches!(depth,6|11|16){out.push("ShopRoom");}
+        if matches!(depth,6|11|16){out.push(ShopRoom);}
         let mut specials=if large{if region==0{2}else{3}}else{match region{0=>1+weighted(&[1.,4.],&mut rng),1=>1+weighted(&[1.,3.,1.],&mut rng),2=>2+weighted(&[4.,1.],&mut rng),3=>2+weighted(&[2.,1.],&mut rng),_=>2+weighted(&[1.,1.],&mut rng)}};
         if large{specials+=1;}
         let mut floor=RoomList::new();floor.extend(&self.special);
-        if (region as u32+1)>self.lab&&(f==4||(f==3&&rng.bounded(2)==0)){self.lab+=1;floor.prepend("LaboratoryRoom");}
+        if (region as u32+1)>self.lab&&(f==4||(f==3&&rng.bounded(2)==0)){self.lab+=1;floor.prepend(LaboratoryRoom);}
         let mut i=0;
         while i<specials{
-            let room=if depth==self.pit{self.pit=0;specials+=1;"PitRoom"}
-                else if floor.as_slice().first()==Some(&"LaboratoryRoom"){"LaboratoryRoom"}
+            let room=if depth==self.pit{self.pit=0;specials+=1;PitRoom}
+                else if floor.as_slice().first()==Some(&LaboratoryRoom){LaboratoryRoom}
                 else{
-                    if f==4{floor.retain(|r|r!="WeakFloorRoom");}
-                    let n=idx(&mut rng).min(floor.len-1);let x=floor.entries[n];if x=="WeakFloorRoom"{self.pit=depth+1;}x
+                    if f==4{floor.retain(|r|r!=WeakFloorRoom);}
+                    let n=idx(&mut rng).min(floor.len-1);let x=floor.entries[n];if x==WeakFloorRoom{self.pit=depth+1;}x
                 };
             let crystal=CRYSTAL.contains(&room);let potion=POTION_ROOMS.contains(&room);
             floor.retain(|r|r!=room&&!(crystal&&CRYSTAL.contains(&r))&&!(potion&&POTION_ROOMS.contains(&r)));
@@ -167,20 +190,20 @@ impl LayoutRun{
         if feeling==Feeling::Secrets{secrets+=1;}
         for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret[i];self.secret[i..].rotate_left(1);out.push(r);}
         if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
-            self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
+            self.wandmaker=true;out.push([MassGraveRoom,RitualSiteRoom,RotGardenRoom][rng.bounded(3) as usize]);
             self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed_value^QUEST)));
         }
         if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{
-            self.smith=true;out.push("BlacksmithRoom");
+            self.smith=true;out.push(BlacksmithRoom);
             rng.float(); // BlacksmithRoom extends StandardRoom; constructor size draw
             rng.bounded(2); // type
             self.pending_quest=Some(("Blacksmith",rng));
         }
         if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{
-            self.imp=true;out.push("AmbitiousImpRoom"); // SpecialRoom, no size draw
+            self.imp=true;out.push(AmbitiousImpRoom); // SpecialRoom, no size draw
             self.pending_quest=Some(("Imp",rng));
         }
-        if region==4{out.push("DemonSpawnerRoom");}
+        if region==4{out.push(DemonSpawnerRoom);}
         out
     }
     pub fn take_regional_quest(&mut self)->Option<(&'static str,Rng)>{self.pending_quest.take()}

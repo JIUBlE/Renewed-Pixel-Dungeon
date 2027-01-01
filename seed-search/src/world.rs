@@ -7,9 +7,9 @@ use std::borrow::Cow;
 #[derive(Debug)]
 pub struct SourceRecord{pub name:&'static str,pub ordinal:i32,pub items:Option<Vec<ItemRecord>>,pub extra:Cow<'static,str>}
 pub struct FloorPlan{pub depth:u32,pub sources:Vec<SourceRecord>}
-pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool}
+pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool,floor_rng:Rng}
 impl WorldPlan{
-    pub fn new(seed:u64)->Self{Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false}}
+    pub fn new(seed:u64)->Self{let mut floor_rng=Rng::game(seed);floor_rng.advance(2);Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false,floor_rng}}
     pub fn next_floor(&mut self)->Result<Option<FloorPlan>,String>{
         let depth=self.depth;
         let mut sources=Vec::with_capacity(32);
@@ -24,7 +24,7 @@ impl WorldPlan{
         macro_rules! emit{($name:expr,$ord:expr,$items:expr,$extra:expr)=>{
             if visit(SourceRecord{name:$name,ordinal:$ord,items:$items,extra:$extra}){return Ok(Some(true))}
         }}
-        let floor=floor_seed(self.seed,depth,0);
+        let floor=self.floor_rng.long();if depth%5==4{self.floor_rng.advance(2);}
         let (feeling,mut supplies)=self.layout.supplies_at(floor,&mut self.state,depth);
         if audit{emit!("Supply",-1,Some(supplies.iter().map(|s|s.fields()).collect()),feeling.name().into());}
         let (natural,n)=self.state.natural_at(floor,depth,feeling==Feeling::Large);
@@ -45,7 +45,7 @@ impl WorldPlan{
             };
             emit!("Ghost",-1,Some(items),extra);
         }
-        for (ordinal,&room) in rooms.iter().enumerate(){
+        for (ordinal,room) in rooms.iter().enumerate(){
             let loot=self.state.room_with_supply_at(floor,depth,ordinal,room,&mut supplies)?;
             if audit||room!="PlantsRoom"{emit!(room,ordinal as i32,loot.items,"-".into());}
             if !loot.carrier_extras.is_empty(){emit!("RoomCarrier",-1,Some(loot.carrier_extras),if audit{ordinal.to_string().into()}else{"-".into()});}
