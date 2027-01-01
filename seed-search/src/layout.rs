@@ -105,10 +105,10 @@ impl LayoutRun{
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
         self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling)
     }
-    pub(super) fn rooms_at(&mut self,floor:u64,depth:u32,feeling:Feeling)->Vec<&'static str>{
+    pub(super) fn rooms_at(&mut self,floor_seed_value:u64,depth:u32,feeling:Feeling)->Vec<&'static str>{
         self.pending_quest=None;
         assert_eq!(depth,self.next_depth);self.next_depth=if depth%5==4{depth+2}else{depth+1};
-        let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor^ROOM_SELECTION);
+        let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor_seed_value^ROOM_SELECTION);
         let mut out=Vec::with_capacity(20);
         let e=weighted(if depth<=2{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(ENTRY[region*4+e]);rng.float();
         let e=weighted(if depth==1{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(EXIT[region*4+e]);rng.float();
@@ -153,7 +153,7 @@ impl LayoutRun{
         for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret.remove(i);self.secret.push(r);out.push(r);}
         if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
             self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
-            self.pending_quest=Some(("Wandmaker",Rng::game(floor^QUEST)));
+            self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed_value^QUEST)));
         }
         if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{
             self.smith=true;out.push("BlacksmithRoom");

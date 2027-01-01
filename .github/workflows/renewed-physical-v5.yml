@@ -1,0 +1,28 @@
+name: Renewed v5 actual built floor placement audit
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths:
+      - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedPhysicalPlacementReference.java'
+      - '.github/workflows/renewed-physical-v5.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  physical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build all 20 ordinary floors for 1000 seeds and compare plan presence
+        run: sh ./gradlew --no-daemon --stacktrace :core:seedPhysicalPlacementReference -PphysicalStart=${{ matrix.start }} -PphysicalCount=1000

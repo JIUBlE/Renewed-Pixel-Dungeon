@@ -64,3 +64,12 @@ tasks.register('seedWorldSourceReference', JavaExec) {
     args file("${buildDir}/seed-world-source-v5.tsv").absolutePath,
             project.findProperty('worldCount') ?: '10000'
 }
+
+tasks.register('seedPhysicalPlacementReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedPhysicalPlacementReference')
+    workingDir = file('src/main/assets')
+    args project.findProperty('physicalStart') ?: '0',
+            project.findProperty('physicalCount') ?: '1000'
+}

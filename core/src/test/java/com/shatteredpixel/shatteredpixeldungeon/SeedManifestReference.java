@@ -51,7 +51,7 @@ public final class SeedManifestReference {
         if (i!=null && seen.add(i)) item(out,"quest",task,i,fx);
     }
 
-    private static List<String> inventory(Level l, Set<Item> seenOffers) {
+    static List<String> inventory(Level l, Set<Item> seenOffers) {
         List<String> out=new ArrayList<>();
         for (Heap h:l.heaps.valueList()) {
             for(Item i:h.items) item(out,"heap:"+h.type.name(),where(l,h.pos),i,null);
