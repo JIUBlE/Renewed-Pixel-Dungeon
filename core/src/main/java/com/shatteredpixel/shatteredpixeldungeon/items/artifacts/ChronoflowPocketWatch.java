@@ -1,0 +1,149 @@
+package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
+
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowRecording;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowRules;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.watabou.utils.Bundle;
+
+/**
+ * Foundation adapter. Intentionally not registered in Generator until the
+ * world-snapshot engine and fatal-damage hooks work. No fake rewind action.
+ */
+public class ChronoflowPocketWatch extends Artifact {
+    private static final String BLESSED = "chronoflow_blessed";
+    private static final String FRAGMENTS_GENERATED = "chronoflow_fragments_generated";
+    // Same first-pass external recharge strength as the rose: 4 points per
+    // unit from ArtifactRecharge, which owns the duration/call timing.
+    private static final float EXTERNAL_CHARGE_POINTS = 4f;
+
+    private boolean blessed;
+    private int fragmentsGenerated;
+    private boolean rewinding;
+    private final ChronoflowRecording recording = new ChronoflowRecording();
+
+    {
+        image = ItemSpriteSheet.ARTIFACT_CHRONOFLOW_WATCH;
+        levelCap = ChronoflowRules.MAX_LEVEL;
+        chargeCap = ChronoflowRules.FULL_CHARGE;
+        charge = ChronoflowRules.FULL_CHARGE;
+    }
+
+    @Override
+    public String name() {
+        return blessed ? Messages.get(this, "name_blessed") : super.name();
+    }
+
+    @Override
+    public String desc() {
+        String description = blessed ? Messages.get(this, "desc_blessed") : super.desc();
+        if (cursed && cursedKnown) description += "\n\n" + Messages.get(this, "desc_cursed");
+        return description;
+    }
+
+    public boolean isBlessed() {
+        return blessed;
+    }
+
+    public int chargePercent() {
+        return charge;
+    }
+
+    /** The future action handler must call this after selection and validation. */
+    public boolean tryBless(Hero hero) {
+        if (hero == null) return false;
+        Waterskin waterskin = hero.belongings.getItem(Waterskin.class);
+        if (!ChronoflowRules.canBless(cursed, blessed, waterskin != null && waterskin.isFull())) {
+            return false;
+        }
+        waterskin.empty();
+        blessed = true;
+        updateQuickslot();
+        return true;
+    }
+
+    public int fragmentsGenerated() {
+        return fragmentsGenerated;
+    }
+
+    /** The level adapter calls this only after a fragment is successfully placed. */
+    public boolean noteFragmentGenerated() {
+        if (level() >= levelCap || fragmentsGenerated >= ChronoflowRules.MAX_FRAGMENTS) return false;
+        fragmentsGenerated++;
+        return true;
+    }
+
+    public boolean absorbFragment() {
+        if (level() >= levelCap) return false;
+        upgrade();
+        return true;
+    }
+
+    @Override
+    public Item upgrade() {
+        if (level() >= levelCap) return this;
+        Item upgraded = super.upgrade();
+        // A transmutation/transfer upgrade must count against the global cap.
+        fragmentsGenerated = Math.max(fragmentsGenerated, level());
+        return upgraded;
+    }
+
+    @Override
+    protected ArtifactBuff passiveBuff() {
+        return new WatchRecharge();
+    }
+
+    /** Invoked by the game's existing ArtifactRecharge buff, not a new scroll. */
+    @Override
+    public void charge(Hero target, float amount) {
+        if (target == null || cursed || rewinding || !isEquipped(target)
+                || target.buff(MagicImmune.class) != null) return;
+        if (!Float.isFinite(amount) || amount <= 0f) return;
+        addCharge(EXTERNAL_CHARGE_POINTS * amount);
+    }
+
+    private void addCharge(double amount) {
+        if (charge >= chargeCap || amount <= 0) return;
+        double total = ChronoflowRules.chargeAfter(charge + (double) partialCharge, amount);
+        // partialCharge is float in the base Artifact and can accumulate tiny errors.
+        int whole = Math.min(chargeCap, (int) Math.floor(total + 1e-5));
+        partialCharge = whole == chargeCap ? 0f : (float) Math.max(0, total - whole);
+        charge = whole;
+        updateQuickslot();
+    }
+
+    /** Never charges when unequipped, cursed, immune, recording, or rewinding. */
+    public class WatchRecharge extends ArtifactBuff {
+        @Override
+        public boolean act() {
+            if (target instanceof Hero && Regeneration.regenOn()) {
+                Hero hero = (Hero) target;
+                double gain = ChronoflowRules.naturalChargeGain(1d, isEquipped(hero), cursed,
+                        recording.active(), rewinding, hero.buff(MagicImmune.class) != null);
+                addCharge(gain * rechargeSpeedMultiplier(hero));
+            }
+            spend(TICK);
+            return true;
+        }
+    }
+
+    @Override
+    public void storeInBundle(Bundle bundle) {
+        super.storeInBundle(bundle);
+        bundle.put(BLESSED, blessed);
+        bundle.put(FRAGMENTS_GENERATED, fragmentsGenerated);
+    }
+
+    @Override
+    public void restoreFromBundle(Bundle bundle) {
+        super.restoreFromBundle(bundle);
+        blessed = bundle.getBoolean(BLESSED);
+        fragmentsGenerated = Math.max(level(), Math.min(ChronoflowRules.MAX_FRAGMENTS,
+                bundle.getInt(FRAGMENTS_GENERATED)));
+    }
+}

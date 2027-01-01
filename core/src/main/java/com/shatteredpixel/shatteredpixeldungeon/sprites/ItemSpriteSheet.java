@@ -869,6 +869,14 @@ public class ItemSpriteSheet {
 	 * }
 	 ***********************/
 
+	// Original Workshop item sprites in the reserved custom atlas.
+	public static final int ARTIFACT_CHRONOFLOW_WATCH = CUST;
+	public static final int TEMPORAL_FRAGMENT = CUST + 1;
+	static {
+		assignItemRect(ARTIFACT_CHRONOFLOW_WATCH, 16, 16);
+		assignItemRect(TEMPORAL_FRAGMENT, 16, 16);
+	}
+
 	//for smaller 8x8 icons that often accompany an item sprite
 	public static class Icons {
 
