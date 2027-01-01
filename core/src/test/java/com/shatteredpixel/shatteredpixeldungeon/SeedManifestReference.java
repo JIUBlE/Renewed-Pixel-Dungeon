@@ -169,8 +169,15 @@ public final class SeedManifestReference {
             Generator.random(Generator.Category.WAND);
             Generator.random(Generator.Category.SCROLL);
             Level built=Dungeon.newLevel();
-            if(!worldItems.get(d).equals(inventory(built,offers)))
+            List<String> expectedItems=worldItems.get(d), actualItems=inventory(built,offers);
+            if(!expectedItems.equals(actualItems)) {
+                List<String> lacking=new ArrayList<>(expectedItems), surplus=new ArrayList<>();
+                for(String row:actualItems) if(!lacking.remove(row)) surplus.add(row);
+                System.out.println("MANIFEST_DIFF seed="+seed+" floor="+d);
+                for(String row:lacking) System.out.println("EXPECTED_ONLY "+row);
+                for(String row:surplus) System.out.println("ACTUAL_ONLY "+row);
                 throw new AssertionError("reserved actual item manifest diverged at "+seed+"/"+d);
+            }
             if(!preview.get(d).equals(Generator.inspectContentDeck()))
                 throw new AssertionError("reserved content diverged at "+seed+"/"+d);
             Bundle save=new Bundle();
