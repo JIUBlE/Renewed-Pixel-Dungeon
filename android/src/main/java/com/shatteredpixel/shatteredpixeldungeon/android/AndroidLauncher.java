@@ -61,6 +61,14 @@ public class AndroidLauncher extends AndroidApplication {
 	protected void onCreate (Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 
+        // Set before creating the game and before a new hero is initialized.
+        // No production or ordinary debug APK enables the playtest fixture.
+        if (BuildConfig.DEBUG && BuildConfig.CHRONOFLOW_PLAYTEST) {
+            System.setProperty("chronoflow.playtest", "true");
+            System.setProperty("chronoflow.testtools", "true");
+            System.setProperty("chronoflow.level", "0");
+        }
+
 		try {
 			GdxNativesLoader.load();
 			FreeType.initFreeType();

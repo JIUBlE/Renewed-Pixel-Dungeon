@@ -588,6 +588,26 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         hourglassOptions = null;
     }
 
+    private void openTestMenu() throws Exception {
+        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_TEST_TOOLS);
+        List<WndOptions> options = new ArrayList<>();
+        for (Gizmo child : children(Game.scene())) if (child instanceof WndOptions) options.add((WndOptions) child);
+        check(options.size() == 1, "explicit test tools opt-in opens actual options window");
+        hourglassOptions = options.get(0);
+        windowReadyAfter = System.nanoTime() + 300_000_000L;
+    }
+
+    private void clickTestOption(String key) throws Exception {
+        String label = Messages.get(ChronoflowPocketWatch.class, key);
+        List<RedButton> matching = new ArrayList<>();
+        for (Gizmo child : children(hourglassOptions))
+            if (child instanceof RedButton && ((RedButton) child).text().equals(label)) matching.add((RedButton)child);
+        check(matching.size() == 1, "localized test option visible: " + key);
+        pointerClick(matching.get(0));
+        check(hourglassOptions.parent == null, "test option closes normally: " + key);
+        hourglassOptions = null;
+    }
+
     private void assertTimeConflict(String kind) {
         check(ChronoflowManual.timeConflict(Dungeon.hero), kind + " recognized as time conflict");
         check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD), kind + " removes active record option");
@@ -1457,8 +1477,62 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
                         "actual disk reload preserves upgrade and global fragment budget without recreating collected fragment");
                 screenshot("36-fragment-reloaded.png");
-                passed = true;
                 System.out.println("PASS: " + (checks - preFragmentChecks) + " additional natural fragment pickup/rewind/save checks");
+                check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
+                        "normal desktop opt-in watch has no test tools unless separately requested");
+                System.setProperty("chronoflow.testtools", "true");
+                check(watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
+                        "explicit test-tools flag exposes the localized watch action");
+                unchangedTime=gameTime();
+                openTestMenu();
+                phase=162;
+                break;
+            case 162:
+                screenshot("37-playtest-tools.png");
+                clickTestOption("test_refill");
+                check(watch().chargePercent()==100 && sameTime(unchangedTime), "debug UI refills watch without advancing game time");
+                openTestMenu();
+                phase=163;
+                break;
+            case 163:
+                int beforeToolsFragments=groundFragments();
+                clickTestOption("test_fragment");
+                check(groundFragments()==beforeToolsFragments+1 && sameTime(unchangedTime)
+                        && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget,
+                        "debug UI creates a real ground fragment without consuming turn or natural drop budget");
+                openTestMenu();
+                phase=164;
+                break;
+            case 164:
+                skin().empty();
+                clickTestOption("test_dew");
+                check(skin().isFull() && sameTime(unchangedTime), "debug UI fills actual waterskin without changing time");
+                openTestMenu();
+                phase=165;
+                break;
+            case 165:
+                clickTestOption("test_curse");
+                check(watch().cursed && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD),
+                        "test curse still applies ordinary cursed-watch restrictions");
+                openTestMenu();
+                phase=166;
+                break;
+            case 166:
+                clickTestOption("test_uncurse");
+                check(!watch().cursed && sameTime(unchangedTime), "debug UI removes watch curse");
+                openTestMenu();
+                phase=167;
+                break;
+            case 167:
+                clickTestOption("test_maxlevel");
+                check(watch().level()==10 && sameTime(unchangedTime), "debug UI provides max level immediately");
+                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_RECORD);
+                check(ChronoflowManual.isRecording(watch())
+                        && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
+                        "test tools cannot alter an active recording");
+                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_CANCEL_RECORD);
+                System.clearProperty("chronoflow.testtools");
+                passed = true;
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");
                 Gdx.app.exit();

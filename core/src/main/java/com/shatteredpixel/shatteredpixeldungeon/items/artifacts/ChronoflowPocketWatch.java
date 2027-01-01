@@ -1,6 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -39,6 +42,7 @@ public class ChronoflowPocketWatch extends Artifact {
     public static final String AC_RECORD = "RECORD";
     public static final String AC_REWIND = "REWIND";
     public static final String AC_CANCEL_RECORD = "CANCEL_RECORD";
+    public static final String AC_TEST_TOOLS = "TEST_TOOLS";
 
     {
         image = ItemSpriteSheet.ARTIFACT_CHRONOFLOW_WATCH;
@@ -80,6 +84,7 @@ public class ChronoflowPocketWatch extends Artifact {
             }
         }
         if (ChronoflowManual.enabled() && canBless(hero)) result.add(AC_BLESS);
+        if (testToolsAvailable(hero)) result.add(AC_TEST_TOOLS);
         return result;
     }
 
@@ -110,7 +115,9 @@ public class ChronoflowPocketWatch extends Artifact {
     public void execute(Hero hero, String action) {
         // These operations do not call spend, next, Talent.onArtifactUsed, or
         // any default item action; they must cost no game time.
-        if (AC_BLESS.equals(action)) {
+        if (AC_TEST_TOOLS.equals(action)) {
+            openTestTools(hero);
+        } else if (AC_BLESS.equals(action)) {
             if (!ChronoflowManual.enabled() || !GameScene.chronoflowCanInteract() || !tryBless(hero)) return;
             GLog.p(Messages.get(this, "bless"));
             // Reference vanilla Ankh: blessing is an ordinary one-turn action.
@@ -123,6 +130,92 @@ public class ChronoflowPocketWatch extends Artifact {
         else if (AC_REWIND.equals(action)) ChronoflowManual.rewind(hero, this);
         else if (AC_CANCEL_RECORD.equals(action)) ChronoflowManual.cancel(hero, this);
         else super.execute(hero, action);
+    }
+
+    /** Development conveniences only; never expose in a normal debug/release run
+     * or change an active timeline while recording/replaying. */
+    private boolean testToolsAvailable(Hero hero) {
+        return ChronoflowManual.enabled() && Boolean.getBoolean("chronoflow.testtools")
+                && hero != null && hero == Dungeon.hero && hero.isAlive()
+                && hero.belongings.contains(this)
+                && !ChronoflowManual.blocksOtherTimeAbility();
+    }
+
+    private void openTestTools(Hero hero) {
+        if (!testToolsAvailable(hero) || !GameScene.chronoflowCanInteract()) return;
+        GameScene.show(new WndOptions(Messages.get(this, "test_title"),
+                Messages.get(this, "test_desc"), Messages.get(this, "test_refill"),
+                Messages.get(this, "test_fragment"), Messages.get(this, "test_dew"),
+                Messages.get(this, cursed ? "test_uncurse" : "test_curse"),
+                Messages.get(this, "test_maxlevel")) {
+            @Override protected void onSelect(int index) {
+                if (!testToolsAvailable(hero) || !GameScene.chronoflowCanInteract()) return;
+                switch (index) {
+                    case 0:
+                        charge = chargeCap;
+                        partialCharge = 0;
+                        break;
+                    case 1:
+                        if (!dropTestFragment(hero)) {
+                            GLog.w(Messages.get(ChronoflowPocketWatch.this, "test_no_cell"));
+                            return;
+                        }
+                        break;
+                    case 2:
+                        Waterskin skin = hero.belongings.getItem(Waterskin.class);
+                        if (skin == null) {
+                            GLog.w(Messages.get(ChronoflowPocketWatch.this, "test_no_skin"));
+                            return;
+                        }
+                        skin.fill();
+                        break;
+                    case 3:
+                        cursed = !cursed;
+                        cursedKnown = true;
+                        ChronoflowBlessing.clearHistory();
+                        ChronoflowCurse.clearHistory();
+                        break;
+                    case 4:
+                        // Explicit debug fixture, not the normal upgrade path.
+                        ChronoflowPocketWatch.this.level(levelCap);
+                        break;
+                    default:
+                        return;
+                }
+                updateQuickslot();
+                GLog.i(Messages.get(ChronoflowPocketWatch.this, "test_done"));
+            }
+        });
+    }
+
+    private boolean dropTestFragment(Hero hero) {
+        Level level = Dungeon.level;
+        if (level == null) return false;
+        // Prefer underfoot, then an adjacent safe, empty tile. Never put
+        // debug fragments in another loot heap, a trap, a pit or a transition.
+        int cell = hero.pos;
+        if (!testFragmentCell(level, cell)) {
+            int selected = -1;
+            for (int offset : com.watabou.utils.PathFinder.NEIGHBOURS8) {
+                int c = hero.pos + offset;
+                if (testFragmentCell(level, c) && level.adjacent(hero.pos, c)) {
+                    selected = c;
+                    break;
+                }
+            }
+            cell = selected;
+        }
+        if (cell < 0) return false;
+        TemporalFragment fragment = new TemporalFragment();
+        fragment.ensureIdentity();
+        return level.drop(fragment, cell).items.contains(fragment) && level.heaps.get(cell) != null;
+    }
+
+    private boolean testFragmentCell(Level level, int cell) {
+        return cell >= 0 && cell < level.length() && level.passable[cell] && !level.avoid[cell]
+                && !level.pit[cell] && !level.solid[cell] && level.heaps.get(cell) == null
+                && level.traps.get(cell) == null && level.plants.get(cell) == null
+                && level.findMob(cell) == null && level.getTransition(cell) == null;
     }
 
     @Override

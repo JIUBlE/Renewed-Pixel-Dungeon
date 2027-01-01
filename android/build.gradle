@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// Explicit opt-in; ordinary debug and all release variants remain unchanged.
+def chronoflowTest = providers.gradleProperty('chronoflowPlaytest').map { it.toBoolean() }.orElse(false).get()
+
 android {
     namespace 'com.shatteredpixel.shatteredpixeldungeon.android'
     compileSdk appAndroidCompileSDK
@@ -24,12 +27,17 @@ android {
         targetSdkVersion appAndroidTargetSDK
 
         buildConfigField "String", "EMAIL", '"' + appDevEmail + '"'
+        buildConfigField "boolean", "CHRONOFLOW_PLAYTEST", "false"
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix ".indev"
-            versionNameSuffix '-INDEV'
+            applicationIdSuffix(chronoflowTest ? ".chronoflowtest" : ".indev")
+            versionNameSuffix(chronoflowTest ? '-INDEV-CHRONOFLOW-TEST' : '-INDEV')
+            buildConfigField "boolean", "CHRONOFLOW_PLAYTEST", chronoflowTest.toString()
+            if (chronoflowTest) {
+                manifestPlaceholders = [appName: 'Chronoflow Workshop (Test)']
+            }
             dependencies {
                 debugImplementation project(':services:updates:debugUpdates')
                 debugImplementation project(':services:news:debugNews')

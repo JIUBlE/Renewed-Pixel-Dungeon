@@ -1,0 +1,57 @@
+name: Chronoflow Android test APK
+on:
+  push:
+    branches: [feature/chronoflow-pocket-watch]
+    paths:
+      - '.github/workflows/chronoflow-apk.yml'
+      - 'android/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install required Android platform
+        run: |
+          sdkmanager --list_installed
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-37"
+      - name: Build the isolated signed test APK
+        run: sh ./gradlew --no-daemon --stacktrace :android:assembleDebug -PchronoflowPlaytest=true
+      - name: Verify APK signature, identity and packaged assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp android/build/outputs/apk/debug/android-debug.apk dist/Chronoflow-4.0.4-playtest.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          SIGNER="$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          AAPT="$(find "$SDK/build-tools" -type f -name aapt | sort -V | tail -1)"
+          "$SIGNER" verify --verbose --print-certs dist/Chronoflow-4.0.4-playtest.apk
+          "$AAPT" dump badging dist/Chronoflow-4.0.4-playtest.apk | tee dist/package-info.txt
+          grep -F "package: name='com.shatteredpixel.shatteredpixeldungeon.chronoflowtest'" dist/package-info.txt
+          grep -F 'INDEV-CHRONOFLOW-TEST' dist/package-info.txt
+          unzip -tq dist/Chronoflow-4.0.4-playtest.apk
+          unzip -Z1 dist/Chronoflow-4.0.4-playtest.apk > dist/entries.txt
+          grep -E '^lib/arm64-v8a/libgdx.so$' dist/entries.txt
+          grep -E '^lib/armeabi-v7a/libgdx.so$' dist/entries.txt
+          grep -i 'chronoflow' dist/entries.txt
+          (cd dist && sha256sum Chronoflow-4.0.4-playtest.apk > SHA256SUMS.txt)
+          rm dist/entries.txt
+      - name: Publish signed APK and verification checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chronoflow-4.0.4-playtest-APK
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
