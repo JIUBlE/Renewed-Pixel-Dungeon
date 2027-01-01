@@ -100,7 +100,7 @@ impl RunState {
     }
     /// Independent source rules where the room type is already known. Unknown
     /// sources return None; a whole-floor search must not treat these as empty.
-    pub fn room(&mut self,seed:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<String>> {
+    pub fn room(&mut self,seed:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<ItemRecord>> {
         let mut rng=Rng::game(floor_seed(seed,depth,0)^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();
         match name {
@@ -249,11 +249,27 @@ fn good_effect(rng:&mut Rng,armor:bool)->&'static str{
     let list=if armor{[ARMOR_COMMON,ARMOR_UNCOMMON,ARMOR_RARE][kind]}else{[WEAPON_COMMON,WEAPON_UNCOMMON,WEAPON_RARE][kind]};
     list[rng.bounded(list.len() as u32) as usize]
 }
-fn fields(i:Item)->String {
-    format!("{},{},{},{},{},{}",i.name(),i.level,i.cursed as u8,i.effect,i.gold,i.quantity)
+/// Value-only result; serialization belongs to the audit boundary, not scanning.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct ItemRecord{
+    pub name:&'static str,pub level:u8,pub cursed:bool,pub effect:&'static str,pub gold:u16,pub quantity:u16,
 }
-fn fixed(name:&str,quantity:u16)->String{
-    format!("{name},0,0,-,{},{}",if name=="Gold"{quantity}else{0},quantity)
+impl std::fmt::Display for ItemRecord{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        write!(f,"{},{},{},{},{},{}",self.name,self.level,self.cursed as u8,self.effect,self.gold,self.quantity)
+    }
+}
+fn fields(i:Item)->ItemRecord {
+    ItemRecord{name:i.name(),level:i.level,cursed:i.cursed,effect:i.effect,gold:i.gold,quantity:i.quantity}
+}
+fn fixed(name:&'static str,quantity:u16)->ItemRecord{
+    ItemRecord{name,level:0,cursed:false,effect:"-",gold:if name=="Gold"{quantity}else{0},quantity}
+}
+#[cfg(test)]
+fn join_records(items:impl IntoIterator<Item=ItemRecord>)->String {
+    let mut out=String::new();
+    for (i,item) in items.into_iter().enumerate(){if i>0{out.push(';');}write!(out,"{item}").unwrap();}
+    out
 }
 
 #[cfg(test)]
@@ -285,7 +301,7 @@ mod tests{
             let ordinal:i32=f[4].parse().unwrap();
             if Some(seed)!=previous_seed {previous_seed=Some(seed);seed_count+=1;ghost=false;}
             let mut state=RunState::from_fixture(seed,f[5]);
-            let (pred,extra)=match source {
+            let (pred,extra):(Vec<ItemRecord>,String)=match source {
                 "Natural"=>{
                     let (items,_)=state.natural(seed,depth,f[2]=="1");
                     current_natural=items;floors+=1;
@@ -304,7 +320,7 @@ mod tests{
                     None=>{*skipped.entry(name.to_string()).or_insert(0usize)+=1;continue}
                 }
             };
-            let actual_items=pred.join(";");
+            let actual_items=join_records(pred);
             let deck_matches=state.fixture()==f[6];
             if actual_items!=f[7]||extra!=f[8]||!deck_matches{
                 let n=errors.entry(source.to_string()).or_insert(0usize);
@@ -343,7 +359,7 @@ mod independent_tests {
         let mut state=RunState::new(0);let mut layout=LayoutRun::new(0);
         let mut ghost=false;let mut feeling=Feeling::None;let mut supply:Vec<Supply>=Vec::new();let mut rooms=Vec::new();
         let mut natural=[None;7];let mut seen=0;let mut floors=0;let mut failures=0;let mut failed_seeds=0;let mut seeds=0;
-        let mut broken=false;let mut next_room=0;let mut extras:Vec<String>=Vec::new();
+        let mut broken=false;let mut next_room=0;let mut extras:Vec<ItemRecord>=Vec::new();
         for row in rows {
             let row=row.unwrap();let f:Vec<_>=row.split('\t').collect();let seed=f[0].parse::<u64>().unwrap();let depth=f[1].parse::<u32>().unwrap();
             if current_seed!=Some(seed){
@@ -362,22 +378,22 @@ mod independent_tests {
                     let (v,s)=layout.supplies(&mut state,depth);feeling=v;supply=s;next_room=0;
                     rooms=layout.rooms(depth,feeling);
                     floors+=1;
-                    (supply.iter().map(|&i|i.fields()).collect::<Vec<_>>().join(";"),feeling.name().to_string())
+                    (join_records(supply.iter().map(|&i|i.fields())),feeling.name().to_string())
                 }
                 "Natural"=>{
                     let (items,_)=state.natural(seed,depth,feeling==Feeling::Large);natural=items;
-                    (items.into_iter().flatten().map(fields).collect::<Vec<_>>().join(";"),"-".to_string())
+                    (join_records(items.into_iter().flatten().map(fields)),"-".to_string())
                 }
                 "NaturalContainer"=>{
                     let (kind,items)=state.container(seed,depth,ordinal as usize,natural[ordinal as usize].unwrap());
-                    (items.into_iter().flatten().map(fields).collect::<Vec<_>>().join(";"),kind.to_string())
+                    (join_records(items.into_iter().flatten().map(fields)),kind.to_string())
                 }
                 "Ghost"=>match state.ghost(seed,depth,&mut ghost){
-                    Some((items,a,b))=>(items.into_iter().map(fields).collect::<Vec<_>>().join(";"),format!("{a},{b}")),
+                    Some((items,a,b))=>(join_records(items.into_iter().map(fields)),format!("{a},{b}")),
                     None=>(String::new(),"-,-".to_string())
                 },
-                "RoomCarrier"=>(std::mem::take(&mut extras).join(";"),(next_room-1).to_string()),
-                "SupplyLeft"=>(supply.iter().map(|&s|s.fields()).collect::<Vec<_>>().join(";"),"-".into()),
+                "RoomCarrier"=>(join_records(std::mem::take(&mut extras)),(next_room-1).to_string()),
+                "SupplyLeft"=>(join_records(supply.iter().map(|&s|s.fields())),"-".into()),
                 _=>{
                     if rooms.get(next_room).copied()!=Some(source){
                         if failures<10{eprintln!("ROOM ORDER seed={seed} depth={depth} ord={ordinal}: rust={:?} java={source}",rooms.get(next_room));}
@@ -386,7 +402,7 @@ mod independent_tests {
                     next_room+=1;
                     let loot=state.room_with_supply(seed,depth,ordinal as usize,rooms[ordinal as usize],&mut supply).unwrap();
                     extras=loot.carrier_extras;
-                    (loot.items.map_or("?".to_string(),|x|x.join(";")),"-".to_string())
+                    (loot.items.map_or("?".to_string(),|x|join_records(x)),"-".to_string())
                 }
             };
             let deck_ok=state.fixture()==f[6];

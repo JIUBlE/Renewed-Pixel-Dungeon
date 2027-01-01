@@ -3,7 +3,7 @@
 use super::*;
 use super::layout::Supply;
 
-fn take(supplies:&mut Vec<Supply>,rng:&mut Rng,kind:&str)->Option<String>{
+fn take(supplies:&mut Vec<Supply>,rng:&mut Rng,kind:&str)->Option<ItemRecord>{
     let matches=|s:&Supply| match kind{
         "any"|"catalyst"=>matches!(s,Supply::Catalyst),
         "strength"=>matches!(s,Supply::Strength),
@@ -19,7 +19,7 @@ fn take(supplies:&mut Vec<Supply>,rng:&mut Rng,kind:&str)->Option<String>{
     None
 }
 fn normal(rng:&mut Rng,min:u32,max:u32)->u32{min+((rng.float()+rng.float())*(max-min+1) as f32/2.) as u32}
-fn bomb(rng:&mut Rng)->String{fixed(if rng.bounded(4)==0{"Bomb$DoubleBomb"}else{"Bomb"},1)}
+fn bomb(rng:&mut Rng)->ItemRecord{fixed(if rng.bounded(4)==0{"Bomb$DoubleBomb"}else{"Bomb"},1)}
 fn main_mimic_reward(state:&mut RunState,rng:&mut Rng,depth:u32)->Item{
     let cat=[GOLD,MISSILE,ARMOR,WEAPON,RING][rng.bounded(5) as usize];
     if cat==GOLD{gold(rng,depth)}else{state.category(cat,rng,depth)}
@@ -27,7 +27,7 @@ fn main_mimic_reward(state:&mut RunState,rng:&mut Rng,depth:u32)->Item{
 fn fixed_item(cat:usize,slot:usize)->Item {plain(ItemId{category:cat,slot})}
 
 #[derive(Default)]
-pub struct RoomLoot {pub items:Option<Vec<String>>,pub carrier_extras:Vec<String>}
+pub struct RoomLoot {pub items:Option<Vec<ItemRecord>>,pub carrier_extras:Vec<ItemRecord>}
 fn clean(mut item:Item)->Item{if item.cursed{item.effect="-";}item.cursed=false;item}
 fn higher(state:&mut RunState,cat:usize,rng:&mut Rng,depth:u32)->Item{
     let id=resolve_at(cat,&mut state.decks,rng,((depth/5+1).min(4)) as usize);
@@ -73,7 +73,7 @@ impl RunState{
                     items.push(prize.unwrap_or_else(||fields(self.category(if library{SCROLL}else{STONE},&mut rng,depth))));
                 }
             }
-            "StudyRoom"|"RitualRoom"=>{
+            "StudyRoom"|"RitualRoom"|"RitualEntranceRoom"|"RitualExitRoom"=>{
                 let prize=if rng.bounded(2)==0{take(supplies,&mut rng,"any")}else{None};
                 items.push(prize.unwrap_or_else(||{let cat=[POTION,SCROLL][rng.bounded(2) as usize];fields(self.category(cat,&mut rng,depth))}));
             }
@@ -132,7 +132,7 @@ impl RunState{
                 items.extend(potions.into_iter().chain(scrolls).map(fields));
             }
             "MassGraveRoom"=>{
-                items.push(fixed("CorpseDust",1));items.push(fixed("Gold",1));items.push(fixed("Gold",1));
+                items.push(ItemRecord{cursed:true,..fixed("CorpseDust",1)});items.push(fixed("Gold",1));items.push(fixed("Gold",1));
                 if rng.float()<=0.3{items.push(fixed("Gold",1));}
                 if rng.float()<=0.3{items.push(fixed("Gold",1));}
                 if rng.float()<=0.6{items.push(fields(self.random_general(&mut rng,depth)));}
@@ -168,7 +168,7 @@ fn good_except(rng:&mut Rng,armor:bool,old:&str)->&'static str{
     unreachable!()
 }
 impl RunState{
-    fn shop(&mut self,rng:&mut Rng,depth:u32)->Vec<String>{
+    fn shop(&mut self,rng:&mut Rng,depth:u32)->Vec<ItemRecord>{
         assert!(matches!(depth,6|11|16));
         let tier=(depth/5) as usize;
         let mut weapon=self.category(WEP_T1+tier,rng,depth);
@@ -198,7 +198,7 @@ impl RunState{
         for i in (1..items.len()).rev(){items.swap(i,nested.bounded(i as u32+1) as usize);}
         items
     }
-    pub fn regional_quest(&mut self,name:&str,mut rng:Rng,depth:u32)->(Vec<String>,String){
+    pub fn regional_quest(&mut self,name:&str,mut rng:Rng,depth:u32)->(Vec<ItemRecord>,String){
         match name{
             "Wandmaker"=>{
                 let mut a=self.category(WAND,&mut rng,depth);a.cursed=false;a.level+=1;rng.bounded(3);

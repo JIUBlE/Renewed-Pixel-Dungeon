@@ -4,7 +4,7 @@
 use super::*;
 use super::layout::{LayoutRun,Feeling};
 #[derive(Debug)]
-pub struct SourceRecord{pub name:&'static str,pub ordinal:i32,pub items:Option<Vec<String>>,pub extra:String}
+pub struct SourceRecord{pub name:&'static str,pub ordinal:i32,pub items:Option<Vec<ItemRecord>>,pub extra:String}
 pub struct FloorPlan{pub depth:u32,pub sources:Vec<SourceRecord>}
 pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool}
 impl WorldPlan{
@@ -56,7 +56,7 @@ impl WorldPlan{
 }
 /// Transparent reference implementation: scan all 20 floors, excluding duplicated
 /// pre-container/initial-supply views. No JNI, no Java, no seed database.
-/// Stack/typed-output optimizations can follow parity; do not confuse with the
+/// Typed item records avoid per-item serialization; do not confuse with the
 /// specialized first-floor filter's performance.
 pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,String>{
     let mut plan=WorldPlan::new(seed);
@@ -66,11 +66,7 @@ pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,S
             if matches!(s.name,"Supply"|"Natural"|"PlantsRoom"){continue}
             if let Some(items)=s.items{
                 for item in items{
-                    let mut f=item.split(',');
-                    let name=f.next().unwrap();
-                    let level=f.next().unwrap().parse::<u8>().unwrap();
-                    let cursed=f.next().unwrap()=="1";
-                    if name==target.name()&&level>=min_level&&(!uncursed||!cursed){return Ok(true)}
+                    if item.name==target.name()&&item.level>=min_level&&(!uncursed||!item.cursed){return Ok(true)}
                 }
             }
         }
@@ -129,7 +125,7 @@ mod tests{
             }
             let expected=floor.as_ref().unwrap().sources.get(cursor);
             let good=if let Some(r)=expected{
-                let items=r.items.as_ref().map_or("?".to_string(),|v|v.join(";"));
+                let items=r.items.as_ref().map_or("?".to_string(),|v|join_records(v.iter().copied()));
                 let matches=r.name==src&&r.ordinal.to_string()==f[3]&&items==f[4]&&r.extra==f[5];
                 if !matches&&failures<12{eprintln!("WORLD MISMATCH seed={seed} depth={depth} source={src} ord={} rust={:?} java={}/{}",f[3],r,f[4],f[5]);}
                 matches

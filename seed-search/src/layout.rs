@@ -46,7 +46,7 @@ impl Feeling{pub fn name(self)->&'static str{match self{Self::None=>"NONE",Self:
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Supply { Food(Item), Strength, Upgrade, Stylus, Enchantment, Intuition, Catalyst, Torch }
 impl Supply{
-    pub fn fields(self)->String{match self{Self::Food(item)=>super::fields(item),Self::Strength=>fixed("PotionOfStrength",1),Self::Upgrade=>fixed("ScrollOfUpgrade",1),Self::Stylus=>fixed("Stylus",1),Self::Enchantment=>fixed("StoneOfEnchantment",1),Self::Intuition=>fixed("StoneOfIntuition",1),Self::Catalyst=>fixed("TrinketCatalyst",1),Self::Torch=>fixed("Torch",1)}}
+    pub fn fields(self)->ItemRecord{match self{Self::Food(item)=>super::fields(item),Self::Strength=>fixed("PotionOfStrength",1),Self::Upgrade=>fixed("ScrollOfUpgrade",1),Self::Stylus=>fixed("Stylus",1),Self::Enchantment=>fixed("StoneOfEnchantment",1),Self::Intuition=>fixed("StoneOfIntuition",1),Self::Catalyst=>fixed("TrinketCatalyst",1),Self::Torch=>fixed("Torch",1)}}
     pub fn name(self)->&'static str{match self{Self::Food(item)=>item.name(),Self::Strength=>"PotionOfStrength",Self::Upgrade=>"ScrollOfUpgrade",Self::Stylus=>"Stylus",Self::Enchantment=>"StoneOfEnchantment",Self::Intuition=>"StoneOfIntuition",Self::Catalyst=>"TrinketCatalyst",Self::Torch=>"Torch"}}
 }
 pub struct LayoutRun{
@@ -179,7 +179,7 @@ mod tests{
             let seed=f[0].parse::<u64>().unwrap();let depth=f[1].parse::<u32>().unwrap();
             if prev!=Some(seed){state=RunState::new(seed);run=LayoutRun::new(seed);prev=Some(seed);seed_count+=1;}
             let (feeling,supplies)=run.supplies(&mut state,depth);
-            let actual=supplies.iter().map(|&s|if matches!(s,Supply::Food(_)){fixed("Food",1)}else{s.fields()}).collect::<Vec<_>>().join(";");
+            let actual=join_records(supplies.iter().map(|&s|if matches!(s,Supply::Food(_)){fixed("Food",1)}else{s.fields()}));
             let rooms=run.rooms(depth,feeling).join(",");
             for (k,got,want) in [(0,feeling.name(),f[2]),(1,actual.as_str(),f[3]),(2,rooms.as_str(),f[4])]{
                 if got!=want{if errors[k]<8{eprintln!("MISMATCH {k} seed={seed} depth={depth} rust={got} java={want}");}errors[k]+=1;}
