@@ -62,13 +62,23 @@ public final class ChronoflowManual {
         return session != null && session.watch == watch && session.record.active();
     }
 
+    /** -1 means inactive. Zero is the inclusive, last instant at which rewind is still legal. */
+    public static synchronized int remainingRecordTurns(com.shatteredpixel.shatteredpixeldungeon.actors.Char hero) {
+        Session s = session;
+        if (pending || s == null || s.hero != hero || !s.record.active()
+                || Dungeon.level != s.level || s.level.locked != s.sealed) return -1;
+        double elapsed = Dungeon.ChronoflowWorld.time() - s.record.anchorTime();
+        if (elapsed < 0 || ChronoflowRules.expired(elapsed, s.record.limit())) return -1;
+        return Math.max(0, (int)Math.ceil(s.record.limit() - elapsed - 1e-9));
+    }
+
     public static synchronized boolean blocksOtherTimeAbility() {
         return pending || (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) || GameScene.chronoflowReplayActive() || (session != null && session.record.active());
     }
 
     public static synchronized boolean rewinding() { return pending || (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) || GameScene.chronoflowReplayActive(); }
 
-    private static void log(String key) { GLog.i(Messages.get(ChronoflowPocketWatch.class, key)); }
+    private static void log(String key) { GLog.p(Messages.get(ChronoflowPocketWatch.class, key)); }
 
     private static boolean immune(Hero hero) { return hero.buff(MagicImmune.class) != null; }
 
@@ -126,8 +136,7 @@ public final class ChronoflowManual {
         double now = Dungeon.ChronoflowWorld.time();
         if (now < s.record.anchorTime()) { interrupt("record_cancelled"); return; }
         ChronoflowRecording.Event event = s.record.advance(now);
-        if (event == ChronoflowRecording.Event.LAST_TURN_WARNING) log("last_turn");
-        else if (event == ChronoflowRecording.Event.EXPIRED) {
+        if (event == ChronoflowRecording.Event.EXPIRED) {
             session = null;
             s.tape.clear();
             s.watch.consumeChronoflowCharge(event.chargeCost());

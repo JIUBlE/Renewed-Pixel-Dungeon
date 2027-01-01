@@ -38,25 +38,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/build/outputs/apk/debug/android-debug.apk dist/Chronoflow-4.0.4-playtest-r2.apk
+          cp android/build/outputs/apk/debug/android-debug.apk dist/Chronoflow-4.0.4-playtest-r3.apk
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
           SIGNER="$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -1)"
           AAPT="$(find "$SDK/build-tools" -type f -name aapt | sort -V | tail -1)"
-          "$SIGNER" verify --verbose --print-certs dist/Chronoflow-4.0.4-playtest-r2.apk
-          "$AAPT" dump badging dist/Chronoflow-4.0.4-playtest-r2.apk | tee dist/package-info.txt
-          grep -F "package: name='com.shatteredpixel.shatteredpixeldungeon.chronoflowtest2'" dist/package-info.txt
-          grep -F 'INDEV-CHRONOFLOW-TEST2' dist/package-info.txt
-          unzip -tq dist/Chronoflow-4.0.4-playtest-r2.apk
-          unzip -Z1 dist/Chronoflow-4.0.4-playtest-r2.apk > dist/entries.txt
+          "$SIGNER" verify --verbose --print-certs dist/Chronoflow-4.0.4-playtest-r3.apk
+          "$AAPT" dump badging dist/Chronoflow-4.0.4-playtest-r3.apk | tee dist/package-info.txt
+          grep -F "package: name='com.shatteredpixel.shatteredpixeldungeon.chronoflowtest3'" dist/package-info.txt
+          grep -F 'INDEV-CHRONOFLOW-TEST3' dist/package-info.txt
+          unzip -tq dist/Chronoflow-4.0.4-playtest-r3.apk
+          unzip -Z1 dist/Chronoflow-4.0.4-playtest-r3.apk > dist/entries.txt
           grep -E '^lib/arm64-v8a/libgdx.so$' dist/entries.txt
           grep -E '^lib/armeabi-v7a/libgdx.so$' dist/entries.txt
           grep -i 'chronoflow' dist/entries.txt
-          (cd dist && sha256sum Chronoflow-4.0.4-playtest-r2.apk > SHA256SUMS.txt)
+          (cd dist && sha256sum Chronoflow-4.0.4-playtest-r3.apk > SHA256SUMS.txt)
           rm dist/entries.txt
       - name: Publish signed APK and verification checksum
         uses: actions/upload-artifact@v4
         with:
-          name: Chronoflow-4.0.4-playtest-r2-APK
+          name: Chronoflow-4.0.4-playtest-r3-APK
           path: dist/
           if-no-files-found: error
           retention-days: 30

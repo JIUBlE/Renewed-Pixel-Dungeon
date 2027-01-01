@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFeatherFall;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
@@ -102,7 +103,8 @@ public class Chasm implements Hero.Doom {
 				
 		Sample.INSTANCE.play( Assets.Sounds.FALLING );
 
-		Level.beforeTransition();
+		ChronoflowBlessing.beforeFall();
+        Level.beforeTransition();
 
 		if (Dungeon.hero.isAlive()) {
 			Dungeon.hero.interrupt();
@@ -168,8 +170,13 @@ public class Chasm implements Hero.Doom {
 		
 		@Override
 		public boolean act() {
-			heroLand();
-			detach();
+			ChronoflowBlessing.beginLanding(Dungeon.hero);
+            try {
+                heroLand();
+            } finally {
+                detach();
+                ChronoflowBlessing.endLanding();
+            }
 			return true;
 		}
 	}

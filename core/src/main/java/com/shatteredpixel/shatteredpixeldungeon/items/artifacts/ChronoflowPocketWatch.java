@@ -161,14 +161,14 @@ public class ChronoflowPocketWatch extends Artifact {
                         break;
                     case 1:
                         if (!dropTestFragment(hero)) {
-                            GLog.w(Messages.get(ChronoflowPocketWatch.this, "test_no_cell"));
+                            GLog.p(Messages.get(ChronoflowPocketWatch.this, "test_no_cell"));
                             return;
                         }
                         break;
                     case 2:
                         Waterskin skin = hero.belongings.getItem(Waterskin.class);
                         if (skin == null) {
-                            GLog.w(Messages.get(ChronoflowPocketWatch.this, "test_no_skin"));
+                            GLog.p(Messages.get(ChronoflowPocketWatch.this, "test_no_skin"));
                             return;
                         }
                         skin.fill();
@@ -187,7 +187,7 @@ public class ChronoflowPocketWatch extends Artifact {
                         return;
                 }
                 updateQuickslot();
-                GLog.i(Messages.get(ChronoflowPocketWatch.this, "test_done"));
+                GLog.p(Messages.get(ChronoflowPocketWatch.this, "test_done"));
             }
         });
     }

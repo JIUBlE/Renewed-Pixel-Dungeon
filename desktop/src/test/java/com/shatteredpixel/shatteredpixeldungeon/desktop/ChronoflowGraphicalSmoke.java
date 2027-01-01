@@ -540,7 +540,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private long logCount(String key) {
         String expected = Messages.get(ChronoflowPocketWatch.class, key);
         synchronized (observedLog) {
-            return observedLog.stream().filter(expected::equals).count();
+            return observedLog.stream().filter(line -> expected.equals(line) || (GLog.POSITIVE + expected).equals(line)).count();
         }
     }
 
@@ -565,6 +565,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
         check(ChronoflowManual.isRecording(watch()) && sameTime(boundaryTime) && watch().chargePercent() == 100,
                 "boundary case begins at a real stable input checkpoint");
+        check(observedLog.contains(GLog.POSITIVE + Messages.get(ChronoflowPocketWatch.class, "record_started")),
+                "record start dispatches green native log prefix");
     }
 
     private void waitTurn() {
@@ -887,15 +889,17 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 11:
                 checkElapsed();
-                check(waitCount == 1 && ChronoflowManual.isRecording(watch()) && logCount("last_turn") == 1,
-                        "+0 last-turn warning is emitted once at one elapsed turn");
-                screenshot("08-last-turn-warning.png");
+                check(waitCount == 1 && ChronoflowManual.isRecording(watch()) && logCount("last_turn") == 0
+                        && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 1,
+                        "+0 shows one remaining turn in status bar without intermediate message");
+                screenshot("08-record-countdown.png");
                 phase = 12;
                 waitTurn();
                 break;
             case 12:
                 checkElapsed();
-                check(waitCount == 2 && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
+                check(waitCount == 2 && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100
+                        && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 0,
                         "+0 exactly two turns is still rewindable");
                 boundaryHero = Dungeon.hero;
                 watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
@@ -920,7 +924,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                     break;
                 }
                 unavailableAt50("+0 third turn expires and costs exactly half");
-                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "+0 warning and expiry each logged once");
+                check(logCount("last_turn") == 0 && logCount("record_expired") == 1, "+0 only expiry shown, no intermediate warning");
+                check(com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == -1, "expired countdown removed from status bar");
                 screenshot("09-record-expired.png");
                 watch().level(10);
                 refill();
@@ -932,13 +937,13 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 checkElapsed();
                 if (waitCount < 16) {
                     check(ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100, "+10 ordinary record remains active");
-                    if (waitCount == 14) check(logCount("last_turn") == 1, "+10 ordinary warning at turn 14");
+                    if (waitCount == 14) check(logCount("last_turn") == 0 && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 1, "+10 ordinary countdown at turn 14");
                     if (waitCount == 15) check(watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_REWIND), "+10 ordinary turn 15 inclusive");
                     waitTurn();
                     break;
                 }
                 unavailableAt50("+10 expires on ordinary turn 16");
-                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "+10 ordinary warning and expiry once");
+                check(logCount("last_turn") == 0 && logCount("record_expired") == 1, "+10 only expiry shown, no intermediate warning");
                 TimekeepersHourglass h = new TimekeepersHourglass();
                 check(h.identify().collect(), "test hourglass obtained in inventory");
                 h.execute(Dungeon.hero, EquipableItem.AC_EQUIP);
@@ -1048,7 +1053,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 if (waitCount < 10) {
                     check(Dungeon.level.locked && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
                             "active Boss record stays full before reduced limit");
-                    if (waitCount == 9) check(logCount("last_turn") == 1, "+10 Boss last-turn warning at turn 9");
+                    if (waitCount == 9) check(logCount("last_turn") == 0 && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 1, "+10 Boss countdown at turn 9");
                     waitTurn();
                     break;
                 }
@@ -1076,7 +1081,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                     break;
                 }
                 unavailableAt50("+10 Boss expiry is turn 11, not normal turn 16");
-                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "Boss expiry and warning each emitted once");
+                check(logCount("last_turn") == 0 && logCount("record_expired") == 1, "Boss only expiry shown, no intermediate warning");
                 refill();
                 beginBoundaryRecord();
                 Dungeon.level.unseal();
@@ -1137,7 +1142,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 if (waitCount < 17) { waitTurn(); break; }
                 check(ChronoflowBlessing.checkpointCount() >= 15, "rolling history records each standard turn");
                 boundaryTime = gameTime();
-                beforeMobileGpu = ChronoflowReplay.gpuReadbacks();
+                beforeMobileGpu = ChronoflowReplay.gpuCopies();
                 System.setProperty("chronoflow.mobileReplay", "true");
                 phase = 300;
                 Dungeon.hero.rest(true);
@@ -1163,8 +1168,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 31:
                 verifyBlessedRewind(fatalTarget, false);
                 check(autoRestObserved, "actual long-rest execution advanced beyond fifteen turns without awaiting player input");
-                check(ChronoflowReplay.gpuReadbacks() > beforeMobileGpu,
-                        "mobile sampling uses real GPU-downsampled readback on supported GL3 context");
+                check(ChronoflowReplay.gpuCopies() > beforeMobileGpu,
+                        "mobile sampling copies real rendered frames GPU-to-GPU without CPU readback");
                 System.clearProperty("chronoflow.mobileReplay");
                 check(Dungeon.gold == blessingGold && watch().level() == 0 && !skin().isFull(),
                         "ordinary death rollback restores gold but not the consumed blessing water");
@@ -1483,7 +1488,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(sameTime(fragmentAnchor+1), "normal fragment pickup spends one standard turn; elapsed="+(gameTime()-fragmentAnchor));
                 check(ChronoflowManual.isRecording(watch()) && watch().chargePercent()==100
                         && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget, "pickup keeps record active and does not consume extra slot or charge");
-                check(observedLog.contains(Messages.get(TemporalFragment.class,"levelup")), "poetic fragment message shown in the real log");
+                check(observedLog.contains(GLog.POSITIVE + Messages.get(TemporalFragment.class,"levelup")), "poetic fragment message shown in the real log");
                 screenshot("34-fragment-upgraded.png");
                 watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_REWIND);
                 check(ChronoflowManual.rewinding(),"rewind accepted after fragment absorption");
@@ -1576,6 +1581,39 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         "test tools cannot alter an active recording");
                 watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_CANCEL_RECORD);
                 System.clearProperty("chronoflow.testtools");
+                // Return to floor one, then execute the actual chasm transition
+                // with a fully charged blessed watch at one hit point.
+                Level.beforeTransition();
+                InterlevelScene.returnDepth=1;
+                InterlevelScene.returnBranch=0;
+                InterlevelScene.returnPos=-1;
+                InterlevelScene.mode=InterlevelScene.Mode.RETURN;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase=168;
+                break;
+            case 168:
+                check(Dungeon.depth == 1, "fall test starts on actual first floor");
+                quietMonsters();
+                newBlessing();
+                phase=169;
+                break;
+            case 169:
+                check(watch().isBlessed() && watch().chargePercent() == 100, "fall test has full blessed watch");
+                Dungeon.hero.HP=1;
+                Dungeon.hero.HT=100;
+                fatalTarget=gameTime();
+                fatalHero=Dungeon.hero;
+                ankhUses=Statistics.ankhsUsed;
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.heroFall(Dungeon.hero.pos);
+                phase=170;
+                break;
+            case 170:
+                check(Dungeon.depth == 1 && Dungeon.hero != fatalHero && Dungeon.hero.HP > 0
+                        && !watch().isBlessed() && watch().chargePercent() == 0
+                        && Statistics.ankhsUsed == ankhUses && Dungeon.hero.buff(
+                        com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class) == null,
+                        "actual lethal fall across floors returns to source, consumes only watch and never repeats landing");
+                screenshot("38-blessed-fall-restored.png");
                 passed = true;
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");

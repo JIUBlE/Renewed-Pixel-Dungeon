@@ -103,7 +103,7 @@ public class TimekeepersHourglass extends Artifact {
 		if (action.equals(AC_ACTIVATE)){
 
 			if (ChronoflowManual.blocksOtherTimeAbility()) {
-				GLog.i(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
+				GLog.p(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
 				return;
 			}
 
@@ -125,7 +125,7 @@ public class TimekeepersHourglass extends Artifact {
 							@Override
 							protected void onSelect(int index) {
 								if (ChronoflowManual.blocksOtherTimeAbility()) {
-									GLog.i(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
+									GLog.p(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
 									return;
 								}
 								if (hero != Dungeon.hero || !isEquipped(hero) || cursed || activeBuff != null

@@ -223,9 +223,9 @@ public final class ChronoflowCurse {
                     else r.history.clear();
                 }
                 if (result == ChronoflowTransaction.Result.SUCCESS) {
-                    GLog.w(Messages.get(ChronoflowPocketWatch.class, "curse_triggered"));
+                    GLog.p(Messages.get(ChronoflowPocketWatch.class, "curse_triggered"));
                     GameScene.playChronoflowReplay(r.history.tape, true);
-                } else GLog.i(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
+                } else GLog.p(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
             }
         });
         if (!accepted) { r.scheduled = false; recoverGate(r); }
@@ -245,7 +245,7 @@ public final class ChronoflowCurse {
             hero.ready = true;
             Actor.holdChronoflowInput();
             hero.resumeChronoflowInput();
-            GLog.i(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
+            GLog.p(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
         }
     }
 }

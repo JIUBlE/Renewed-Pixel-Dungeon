@@ -908,6 +908,16 @@ public class Dungeon {
             return capture(false, false);
         }
 
+        /** Only the exceptional lethal-fall transaction transfers the destination's
+         * permanent watch/fragment state into its source-floor adapter. */
+        public void inheritPresentChronoflowState(ChronoflowWorld present) {
+            if (present == null || !present.presentCaptured || present.runSeed != runSeed)
+                throw new IllegalStateException("Missing present temporal state");
+            presentWatch = present.presentWatch;
+            presentFragmentBudget = present.presentFragmentBudget;
+            presentCaptured = true;
+        }
+
         public byte[] captureHeroTurn() throws IOException {
             if (!Actor.chronoflowHeroTurn()) throw new IOException("Not the hero action boundary");
             return capture(true, false);

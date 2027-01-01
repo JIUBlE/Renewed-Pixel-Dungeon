@@ -49,7 +49,7 @@ public class TemporalFragment extends Item {
     public boolean doPickUp(Hero hero, int pos) {
         ChronoflowPocketWatch watch = hero.belongings.getItem(ChronoflowPocketWatch.class);
         if (watch == null) {
-            GLog.w(Messages.get(this, "no_watch"));
+            GLog.p(Messages.get(this, "no_watch"));
             return false;
         }
         // An absorbed identity cannot upgrade twice, even if a stale copy
@@ -59,9 +59,9 @@ public class TemporalFragment extends Item {
             return true;
         }
         if (!watch.absorbFragment()) {
-            GLog.i(Messages.get(this, "maxlevel"));
+            GLog.p(Messages.get(this, "maxlevel"));
         } else {
-            GLog.i(Messages.get(this, "levelup"));
+            GLog.p(Messages.get(this, "levelup"));
             Sample.INSTANCE.play(Assets.Sounds.DEWDROP);
             GameScene.pickUp(this, pos);
         }
