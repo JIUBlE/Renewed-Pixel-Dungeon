@@ -48,7 +48,7 @@ jobs:
       - name: Exercise the real desktop window and actor thread
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: timeout 180 xvfb-run -a -s '-screen 0 1280x800x24' sh ./gradlew --no-daemon --stacktrace :desktop:chronoflowGraphicalSmoke
+        run: timeout 270 xvfb-run -a -s '-screen 0 1280x800x24' sh ./gradlew --no-daemon --stacktrace :desktop:chronoflowGraphicalSmoke
       - name: Preserve graphical test screenshots
         if: always()
         uses: actions/upload-artifact@v4

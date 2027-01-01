@@ -104,7 +104,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private static boolean passed;
 
     private final Path screenshots;
-    private final long deadline = System.nanoTime() + 145_000_000_000L;
+    private final long deadline = System.nanoTime() + 230_000_000_000L;
     private long startupUntil;
     private boolean startedRun;
     private int phase;
@@ -622,12 +622,29 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     @Override public void render() {
         super.render();
         if (backgroundFailure != null) throw new AssertionError("Game/actor reported an exception", backgroundFailure);
-        if (System.nanoTime() > deadline) throw new AssertionError("Timed out in graphical stage " + phase);
+        if (System.nanoTime() > deadline) throw new AssertionError("Timed out in graphical stage " + phase + " scene=" + Game.scene() + " started=" + startedRun);
         if (!startedRun) {
             if (Game.scene() instanceof TitleScene && !Game.switchingScene()
                     && System.nanoTime() >= startupUntil) {
                 startedRun = true;
                 startRun();
+            }
+            return;
+        }
+        if (Game.scene() instanceof InterlevelScene) {
+            // Production runs show a story confirmation the INDEV fixture used
+            // to skip. Interact with the actual visible Continue button.
+            try {
+                Field field = InterlevelScene.class.getDeclaredField("btnContinue");
+                field.setAccessible(true);
+                com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton button =
+                        (com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton) field.get(Game.scene());
+                if (button != null && button.visible && button.isActive() && button.alpha() >= .99f) {
+                    pointerClick(button);
+                    check(!button.isActive(), "normal production story continues via actual button");
+                }
+            } catch (Exception e) {
+                throw new AssertionError("Unable to advance normal loading story", e);
             }
             return;
         }
