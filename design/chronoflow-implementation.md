@@ -261,3 +261,47 @@ determinism.
   simple Warrior fixture and direct model mutations. Keep normal drops and
   curse/death automation disabled until the next graphical playtest and
   remaining snapshot audit. No change to approved mechanics or release status.
+
+
+## Phase 5 — desktop graphical playtest (2027-01-01)
+
+Real Linux desktop LWJGL/OpenGL window rendered under Xvfb, with the game's
+own InterlevelScene, newly generated first floor (fixed seed 123456789),
+Warrior, +10 watch, disposable saves and no audio playback. The test opens
+actual WndUseItem windows, dispatches real in-engine pointer down/up events,
+selects an adjacent cell, waits for the game's actor thread, requests rewind
+and resumes normal player input.
+
+- [First run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53098018974)
+  stalled in the loading screen before any watch interaction. Test harness now
+  waits for the desktop title/resize callbacks to settle before entering the
+  dungeon. No production loading or watch mechanics were changed by this fix.
+- [Second run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53098278110)
+  passed 31 graphical checks. Inspection found the early item-window screenshots
+  showed only the backing rectangle, so the test was strengthened to wait for
+  the window's camera and real rendered frames.
+- [Final verified run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53098618457)
+  on `9b8194e5e02c9597353c5ff192d7677fe29b84fa`: 4,024 independent checks,
+  full game and desktop Java compile, 24 actual-world checks, and **36 graphical
+  checks** passed. In simplified Chinese, the artifact name, action buttons,
+  item-window framebuffer and pointer event delivery were checked. Start and
+  cancel cost no game time; cancel costs 50 energy, rewind 100, restores hero
+  position / HP / XP / gold / time, creates new real sprites and scene, removes
+  stale window, remains at the same input gate over idle rendered frames,
+  and resumes the actor thread on a subsequent wait.
+- [Seven actual screenshots (14-day CI artifact)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53098618457/artifacts/18385521058).
+  Permanent selected, visually inspected screenshots from that run:
+
+  ![Record action](chronoflow-playtest/02-record-action.png)
+  ![Active recording actions](chronoflow-playtest/03-recording-actions.png)
+  ![World after rewind](chronoflow-playtest/06-world-after-rewind.png)
+
+Run with a desktop display:
+`sh ./gradlew :desktop:chronoflowGraphicalSmoke`.
+On Linux CI: `xvfb-run -a sh ./gradlew :desktop:chronoflowGraphicalSmoke`.
+The test task is a separate test-source entrypoint, does not ship in the
+normal game, and isolates user data. This verifies the basic manual path,
+not every boss/floor boundary, all classes/equipment, real combat, last-turn
+expiry, physical hardware input, Android, audio or a reverse-playback animation.
+Blessed death protection, curse automation and natural generation remain disabled;
+the approved mechanics remain unchanged. Do not release or merge yet.
