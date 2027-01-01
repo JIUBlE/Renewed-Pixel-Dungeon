@@ -19,9 +19,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
@@ -109,6 +112,13 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int presentedFrames;
     private boolean sampledNewest, sampledAnchor, testedReplayInput;
     private long replayStarted;
+    private int combatCell, ratId, combatGold, combatHeroPos, combatExp, attackAttempts, pickupAttempts;
+    private double combatAnchor;
+    private int[] combatAnchorPixels, combatPresentPixels;
+    private boolean combatNewestSeen, combatAnchorSeen;
+    private int mutedSoundCount;
+    private double mutedAnchor;
+
 
     @SuppressWarnings("unchecked")
     private boolean soundProbeReady() throws Exception {
@@ -166,6 +176,37 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     }
 
     private void inspectReplay() {
+        if (phase == 106) {
+            int index = GameScene.chronoflowReplayFrameIndex();
+            if (index < 0) return;
+            if (!combatNewestSeen) {
+                combatNewestSeen = true;
+                check(GameScene.chronoflowReplayFrameCount() >= 3,
+                        "combat and pickup preserved at least three actual historical frames");
+                check(pixelDistance(framePixels(), combatPresentPixels, false) < 30d,
+                        "combat reverse starts at the world without the picked-up gold or slain rat");
+                screenshot("18-combat-replay-present.png");
+            }
+            if (index == 0 && !combatAnchorSeen) {
+                combatAnchorSeen = true;
+                check(pixelDistance(framePixels(), combatAnchorPixels, false) < 30d,
+                        "combat reverse ends at the original rendered living rat and ground gold");
+                screenshot("19-combat-replay-anchor.png");
+            }
+            return;
+        }
+        if (phase == 109) {
+            if (GameScene.chronoflowReplayFrameIndex() < 0) return;
+            check(watchSounds.size() == mutedSoundCount, "sound-off setting suppresses all watch effects");
+            ((GameScene) Game.scene()).onPause();
+            check(!GameScene.chronoflowReplayActive() && !ChronoflowManual.rewinding()
+                    && ChronoflowManual.visualFrameCount() == 0 && sameTime(mutedAnchor)
+                    && watch().chargePercent() == 0, "pause during committed replay frees presentation without undoing rewind");
+            check(watchSounds.size() == mutedSoundCount, "interrupted muted replay never dispatches completion audio");
+            Sample.INSTANCE.enable(true);
+            phase = 110;
+            return;
+        }
         if (phase != 8) return;
         int index = GameScene.chronoflowReplayFrameIndex();
         if (index < 0) return; // scene changed after the preceding draw
@@ -585,6 +626,114 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(gameTime() > postRewindActionTime && Game.scene() == rebuiltScene && Dungeon.hero.ready,
                         "normal player action resumes actor thread after rewind");
                 screenshot("07-input-resumed.png");
+                // Test-only fixture, actual game actor and normal hero actions.
+                // Use the existing generated floor, not a fabricated map.
+                quietMonsters();
+                refill();
+                combatCell = safeAdjacent();
+                Dungeon.level.drop(new Gold(13), combatCell);
+                Rat rat = new Rat();
+                rat.pos = combatCell;
+                rat.HP = 1;
+                rat.state = rat.PASSIVE;
+                GameScene.add(rat);
+                Buff.affect(rat, Paralysis.class, 50f);
+                ratId = rat.id();
+                Dungeon.observe();
+                phase = 100;
+                break;
+            case 100:
+                check(Actor.findById(ratId) instanceof Rat && Dungeon.level.heaps.get(combatCell) != null
+                        && Dungeon.level.heroFOV[combatCell], "living rat and ground gold on actual visible generated floor");
+                combatGold = Dungeon.gold;
+                combatHeroPos = Dungeon.hero.pos;
+                combatExp = Dungeon.hero.exp;
+                combatAnchor = gameTime();
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
+                check(ChronoflowManual.isRecording(watch()), "combat and loot recording started");
+                phase = 101;
+                break;
+            case 101:
+                if (ChronoflowManual.visualFrameCount() == 0) break;
+                combatAnchorPixels = framePixels();
+                screenshot("15-combat-anchor-rat-and-gold.png");
+                attackAttempts = 1;
+                GameScene.handleCell(combatCell);
+                phase = 102;
+                break;
+            case 102:
+                if (Actor.findById(ratId) != null) {
+                    if (attackAttempts++ >= 5) throw new AssertionError("Normal attack did not defeat test rat");
+                    GameScene.handleCell(combatCell);
+                    break;
+                }
+                check(Dungeon.level.mobs.stream().noneMatch(m -> m.id() == ratId),
+                        "ordinary hero attacks killed actual rat actor");
+                check(ChronoflowManual.isRecording(watch()) && gameTime() > combatAnchor,
+                        "combat advanced game time while visual recording stayed active");
+                phase = 103;
+                break;
+            case 103:
+                screenshot("16-combat-rat-killed.png");
+                pickupAttempts = 1;
+                GameScene.handleCell(combatCell);
+                phase = 104;
+                break;
+            case 104:
+                // Nearby visible enemies may cause the first click to move
+                // onto the pile without collecting it; click again in place.
+                if (Dungeon.gold == combatGold && Dungeon.level.heaps.get(combatCell) != null
+                        && pickupAttempts++ < 3) {
+                    GameScene.handleCell(combatCell);
+                    break;
+                }
+                check(Dungeon.gold == combatGold+13 && Dungeon.level.heaps.get(combatCell) == null,
+                        "ordinary cell action picked up actual gold heap");
+                check(ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
+                        "attack and pickup remain within recorded time");
+                phase = 105;
+                break;
+            case 105:
+                combatPresentPixels = framePixels();
+                screenshot("17-combat-gold-picked-up.png");
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+                check(ChronoflowManual.rewinding(), "combat rewind accepted after normal attack and pickup");
+                phase = 106;
+                break;
+            case 106:
+                check(combatNewestSeen && combatAnchorSeen, "actual combat reverse rendered both endpoints");
+                Actor restored = Actor.findById(ratId);
+                Heap gold = Dungeon.level.heaps.get(combatCell);
+                check(restored instanceof Rat && ((Rat)restored).HP == 1 && ((Rat)restored).pos == combatCell
+                        && ((Rat)restored).sprite != null, "slain rat restored with original actor identity and rendered sprite");
+                check(gold != null && gold.peek() instanceof Gold && gold.peek().quantity() == 13
+                        && gold.sprite != null, "collected gold restored to original rendered ground heap");
+                check(Dungeon.gold == combatGold && Dungeon.hero.pos == combatHeroPos && Dungeon.hero.exp == combatExp
+                        && sameTime(combatAnchor) && watch().chargePercent() == 0,
+                        "combat rollback restores player gold, position, XP and time, spending watch charge once");
+                phase = 111;
+                break;
+            case 111:
+                screenshot("20-combat-restored-world.png");
+                refill();
+                Sample.INSTANCE.enable(false);
+                mutedSoundCount = watchSounds.size();
+                mutedAnchor = gameTime();
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
+                phase = 107;
+                break;
+            case 107:
+                if (ChronoflowManual.visualFrameCount() == 0) break;
+                check(ChronoflowManual.isRecording(watch()) && watchSounds.size() == mutedSoundCount,
+                        "muted recording begins silently");
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+                phase = 109;
+                break;
+            case 109:
+                throw new AssertionError("Replay ended before pause-path verification");
+            case 110:
+                check(!GameScene.chronoflowReplayActive() && GameScene.chronoflowCanInteract(),
+                        "normal input available after pausing reverse presentation");
                 basicChecks = checks;
                 System.out.println("PASS: " + basicChecks + " real desktop graphical Chronoflow checks");
                 // Begin additional boundary cases on the same real game.

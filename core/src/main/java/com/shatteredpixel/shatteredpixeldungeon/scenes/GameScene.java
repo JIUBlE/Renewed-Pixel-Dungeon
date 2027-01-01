@@ -881,7 +881,8 @@ public class GameScene extends PixelScene {
             }
         }
         super.draw();
-        if (chronoflowReplay == null && !showingWindow() && !Game.switchingScene() && !chronoflowRebuilding)
+        if (ChronoflowManual.enabled() && chronoflowReplay == null && !showingWindow()
+                && !Game.switchingScene() && !chronoflowRebuilding)
             ChronoflowManual.visualFrame(chronoflowCanInteract());
     }
 
@@ -1725,6 +1726,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public static void handleCell( int cell ) {
+		if (chronoflowRebuilding || chronoflowReplayActive()) return;
 		cellSelector.select( cell, PointerEvent.LEFT );
 	}
 	
