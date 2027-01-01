@@ -20,29 +20,34 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocket
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
+import com.watabou.input.PointerEvent;
+import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.Scene;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.Point;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 
 /**
  * Runs the real desktop GL backend and a newly generated disposable dungeon.
- * The test invokes the actual WndUseItem buttons (not the snapshot adapter),
+ * The test sends pointer down/up events at the actual WndUseItem buttons,
  * then normal cell selection and actor processing. No existing saves or audio.
- * All reflection is confined to this test's UI-button driver.
+ * Reflection only enumerates window children; click delivery uses real scene input.
  */
 public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private static volatile Throwable backgroundFailure;
@@ -55,6 +60,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private boolean startedRun;
     private int phase;
     private WndUseItem window;
+    private long windowReadyAfter;
     private double unchangedTime, anchorTime;
     private int anchorPos, anchorHP, anchorExp, anchorGold, anchorHeroId, movedPos;
     private Hero oldHero;
@@ -82,6 +88,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     @Override public void create() {
         // These setters run with a live desktop backend. Audio is disabled at
         // backend level as well, so this test does not play the game's music.
+        SPDSettings.language(Languages.CHI_SMPL);
         SPDSettings.music(false);
         SPDSettings.soundFx(false);
         SPDSettings.intro(false);
@@ -126,6 +133,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         window = new WndUseItem(null, watch());
         GameScene.show(window);
         if (window.parent == null) throw new AssertionError("Item window was not attached to real scene");
+        // A new window creates a new camera. Let Camera.updateAll and actual
+        // drawing happen for multiple frames before inspecting/clicking it.
+        windowReadyAfter = System.nanoTime() + 300_000_000L;
     }
 
     private void click(String action) throws Exception {
@@ -138,9 +148,12 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             }
         }
         check(found.size() == 1, "exactly one visible UI action: " + action);
-        Method callback = found.get(0).getClass().getDeclaredMethod("onClick");
-        callback.setAccessible(true);
-        callback.invoke(found.get(0));
+        RedButton button = found.get(0);
+        Point center = button.camera().cameraToScreen((button.left() + button.right()) / 2f,
+                (button.top() + button.bottom()) / 2f);
+        PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.DOWN, PointerEvent.LEFT));
+        PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.UP, PointerEvent.LEFT));
+        PointerEvent.processPointerEvents();
         check(window.parent == null, "action closes its item window: " + action);
         window = null;
     }
@@ -149,6 +162,24 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         Pixmap pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
         try {
             PixmapIO.writePNG(Gdx.files.absolute(screenshots.resolve(filename).toString()), pixmap, 6, true);
+            if (window != null) {
+                // Verify a genuinely rendered item window instead of a
+                // single-colour backing rectangle captured before its camera.
+                Camera c = window.camera();
+                float sx = (float) pixmap.getWidth() / Game.width;
+                float sy = (float) pixmap.getHeight() / Game.height;
+                int left = Math.max(0, (int)((c.x + 4*c.zoom)*sx));
+                int right = Math.min(pixmap.getWidth(), (int)((c.x + c.screenWidth() - 4*c.zoom)*sx));
+                int top = Math.max(0, (int)((c.y + 4*c.zoom)*sy));
+                int bottom = Math.min(pixmap.getHeight(), (int)((c.y + c.screenHeight() - 4*c.zoom)*sy));
+                HashSet<Integer> colours = new HashSet<>();
+                for (int x = left; x < right; x += 2) {
+                    for (int y = top; y < bottom; y += 2) {
+                        colours.add(pixmap.getPixel(x, pixmap.getHeight() - 1 - y));
+                    }
+                }
+                check(colours.size() >= 12, "item window visibly rendered in framebuffer: " + filename);
+            }
         } finally {
             pixmap.dispose();
         }
@@ -184,6 +215,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             return;
         }
         if (!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
+        if (window != null && System.nanoTime() < windowReadyAfter) return;
         try {
             advance();
         } catch (Exception e) {
@@ -195,6 +227,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         switch (phase) {
             case 0:
                 check(Dungeon.depth == 1 && Dungeon.hero.isAlive(), "generated floor entered through InterlevelScene");
+                check(Messages.lang() == Languages.CHI_SMPL && watch().name().contains("时光洪流怀表"), "simplified Chinese watch localization");
                 check(watch().level() == 10 && watch().chargePercent() == 100, "debug +10 watch in real inventory");
                 check(!watch().isEquipped(Dungeon.hero), "watch initially in backpack");
                 open();
