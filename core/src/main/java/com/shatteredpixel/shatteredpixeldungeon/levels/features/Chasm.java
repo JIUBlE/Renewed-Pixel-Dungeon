@@ -142,6 +142,7 @@ public class Chasm implements Hero.Doom {
 			return;
 		}
 		
+        ChronoflowBlessing.noteFallImpact();
 		PixelScene.shake( 4, 1f );
 
 		Dungeon.level.occupyCell(hero );

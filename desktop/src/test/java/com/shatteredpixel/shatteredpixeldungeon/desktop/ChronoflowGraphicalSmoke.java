@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
@@ -1341,8 +1342,13 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 29:
                 check(sameTime(blessingStarted + 1) && watch().isBlessed()
-                        && watch().name().contains("受祝福") && watch().info().contains("15回合"),
+                        && watch().name().contains("受祝福") && watch().info().equals(Messages.get(watch(), "desc_blessed")) && watch().info().endsWith("重新拥有可能。"),
                         "one-turn vanilla-style blessing and independent Chinese description");
+                System.setProperty("chronoflow.testtools", "true");
+                check(watch().info().equals(Messages.get(watch(), "desc_blessed"))
+                        && !watch().info().contains("若怀表能量已满"),
+                        "test-tools mode also shows only the updated poetic blessing text");
+                System.clearProperty("chronoflow.testtools");
                 check(watch().glowing() != null && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_BLESS),
                         "blessed glow and unavailable repeat blessing");
                 screenshot("22-blessed-watch.png");
@@ -1467,37 +1473,48 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 41:
                 verifyBlessedRewind(fatalTarget, false);
                 screenshot("25-blessed-boss-end-restored.png");
-                // Bless without charging. Original Ankh must be used and the
-                // watch's blessing must not be spent.
+                // A 0%-charge blessing is paid for by the waterskin,
+                // and must now take priority over a native blessed Ankh.
                 skin().fill();
                 watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_BLESS);
                 phase = 42;
                 break;
             case 42:
                 check(watch().isBlessed() && watch().chargePercent() < 100, "undercharged watch can be blessed");
-                fatalHero = Dungeon.hero;
+                boundaryTime = gameTime();
+                waitCount = 0;
+                phase = 420;
+                waitTurn();
+                break;
+            case 420:
+                checkElapsed();
+                if (waitCount < 2) { waitTurn(); break; }
+                watch().consumeChronoflowCharge(100);
+                check(watch().chargePercent() == 0 && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD),
+                        "zero-charge watch cannot start a manual record");
                 lethalHit();
-                check(!ChronoflowBlessing.pending() && Dungeon.hero == fatalHero && Dungeon.hero.isAlive()
-                        && ankh() == null && Statistics.ankhsUsed == ankhUses+1
-                        && watch().isBlessed() && watch().chargePercent() < 100,
-                        "undercharged watch preserves blessing and falls through to native blessed Ankh");
+                fatalTarget = ChronoflowBlessing.pendingTargetTime();
+                check(ChronoflowBlessing.pending() && Double.isFinite(fatalTarget)
+                        && fatalTarget <= boundaryTime+1e-4 && fatalTarget >= boundaryTime-1.0001,
+                        "zero-charge blessing intercepts lethal damage with valid history");
+                phase = 421;
+                break;
+            case 421:
+                verifyBlessedRewind(fatalTarget, false);
+                check(!skin().isFull(), "zero-charge rescue does not return blessing water");
+                newBlessing();
                 phase = 43;
                 break;
             case 43:
-                // Refill and remove temporary invulnerability from the vanilla
-                // Ankh. Erase history as on explicit boundary; a full watch
-                // must not invent a target or spend blessing.
-                Buff.detach(Dungeon.hero, Invulnerability.class);
-                Ankh fallback = new Ankh();
-                fallback.bless();
-                check(fallback.collect(), "second fallback Ankh available");
-                refill();
+                // A full watch without a valid target still cannot invent one.
+                check(watch().isBlessed() && watch().chargePercent()==100 && ankh()!=null,
+                        "fresh blessing and original fallback Ankh available");
                 ChronoflowBlessing.clearHistory();
                 lethalHit();
                 check(!ChronoflowBlessing.pending() && Dungeon.hero == fatalHero && Dungeon.hero.isAlive()
-                        && ankh() == null && Statistics.ankhsUsed == ankhUses+2
+                        && ankh() == null && Statistics.ankhsUsed == ankhUses+1
                         && watch().isBlessed() && watch().chargePercent() == 100,
-                        "full blessed watch with no valid history defers to original Ankh without charge/blessing cost");
+                        "blessed watch with no valid history defers to original Ankh without charge/blessing cost");
                 screenshot("26-blessed-fallback.png");
                 System.out.println("PASS: " + (checks - preBlessChecks) + " additional blessed lethal-hit checks");
                 preCurseChecks = checks;
@@ -1798,7 +1815,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_CANCEL_RECORD);
                 System.clearProperty("chronoflow.testtools");
                 // Return to floor one, then execute the actual chasm transition
-                // with a fully charged blessed watch at one hit point.
+                // with a +10 blessed watch at 16% charge and two HP.
                 Level.beforeTransition();
                 InterlevelScene.returnDepth=1;
                 InterlevelScene.returnBranch=0;
@@ -1814,8 +1831,11 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 phase=169;
                 break;
             case 169:
-                check(watch().isBlessed() && watch().chargePercent() == 100, "fall test has full blessed watch");
-                Dungeon.hero.HP=1;
+                check(watch().isBlessed() && watch().chargePercent() == 100 && watch().level()==10,
+                        "fall fixture has +10 blessed watch");
+                watch().consumeChronoflowCharge(84);
+                check(watch().chargePercent()==16, "reported lethal-fall condition: 16% charge");
+                Dungeon.hero.HP=2;
                 Dungeon.hero.HT=100;
                 fatalTarget=gameTime();
                 fatalHero=Dungeon.hero;
@@ -1828,8 +1848,75 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && !watch().isBlessed() && watch().chargePercent() == 0
                         && Statistics.ankhsUsed == ankhUses && Dungeon.hero.buff(
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class) == null,
-                        "actual lethal fall across floors returns to source, consumes only watch and never repeats landing");
+                        "actual 16%-charge lethal fall across floors returns to source, clears energy and consumes only blessing");
                 screenshot("38-blessed-fall-restored.png");
+                newBlessing();
+                phase=171;
+                break;
+            case 171:
+                check(Dungeon.depth==1 && watch().isBlessed() && watch().chargePercent()==100,
+                        "fresh full-charge blessing for survived-landing test");
+                // Actual impact is 5 damage (10 HP, 20 HT) and cannot kill
+                // outright. Existing bleed ticks before the gate are survivable.
+                Dungeon.hero.HP=10;
+                Dungeon.hero.HT=20;
+                fatalHero=Dungeon.hero;
+                fatalTarget=gameTime();
+                ankhUses=Statistics.ankhsUsed;
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.heroFall(Dungeon.hero.pos);
+                phase=172;
+                break;
+            case 172:
+                check(Dungeon.depth==2 && Dungeon.hero==fatalHero && Dungeon.hero.isAlive()
+                        && Dungeon.hero.HP<10 && Dungeon.hero.buff(
+                        com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class)==null
+                        && watch().isBlessed(), "ordinary fall survived; blessing not spent on landing");
+                // Reproduce the reported one-HP aftermath. A real scheduled,
+                // chasm-origin Bleeding actor supplies the lethal next tick.
+                Dungeon.hero.HP=1;
+                Buff.affect(Dungeon.hero, Bleeding.class).set(12f,
+                        com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.class);
+                Dungeon.hero.rest(false);
+                phase=173;
+                break;
+            case 173:
+                check(Dungeon.depth==1 && Dungeon.hero != fatalHero && Dungeon.hero.isAlive()
+                        && !watch().isBlessed() && watch().chargePercent()==0
+                        && Statistics.ankhsUsed==ankhUses,
+                        "one-HP survivor of chasm impact dies next turn: real bleeding rewinds upstairs, clears blessing and energy");
+                screenshot("40-delayed-fall-restored.png");
+                newBlessing();
+                phase=174;
+                break;
+            case 174:
+                check(Dungeon.depth==1 && watch().isBlessed(), "fresh blessing for cross-floor expiry check");
+                Dungeon.hero.HP=20;
+                Dungeon.hero.HT=20;
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.heroFall(Dungeon.hero.pos);
+                phase=175;
+                break;
+            case 175:
+                check(Dungeon.depth==2 && Dungeon.hero.isAlive() && watch().isBlessed(),
+                        "third actual fall survived");
+                Buff.detach(Dungeon.hero, Bleeding.class);
+                quietMonsters();
+                Dungeon.hero.HP=Dungeon.hero.HT;
+                boundaryTime=gameTime();
+                waitCount=0;
+                phase=176;
+                waitTurn();
+                break;
+            case 176:
+                checkElapsed();
+                if (waitCount<3) { waitTurn(); break; }
+                lethalHit();
+                check(ChronoflowBlessing.pending(), "expired fall window still permits ordinary valid same-floor rescue");
+                phase=177;
+                break;
+            case 177:
+                check(Dungeon.depth==2 && Dungeon.hero!=fatalHero && Dungeon.hero.isAlive()
+                        && !watch().isBlessed() && watch().chargePercent()==0,
+                        "death after fall grace expires rewinds within destination, never upstairs");
                 passed = true;
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");

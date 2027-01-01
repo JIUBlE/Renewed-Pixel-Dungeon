@@ -95,17 +95,6 @@ public class ChronoflowPocketWatch extends Artifact {
         return ChronoflowRules.canBless(cursed, blessed, skin != null && skin.isFull());
     }
 
-    @Override
-    public String info() {
-        String info = super.info();
-        if (blessed) {
-            info += "\n\n" + Messages.get(this, "blessing_mechanics");
-            if (ChronoflowManual.enabled() && Boolean.getBoolean("chronoflow.testtools"))
-                info += "\n\n" + Messages.get(this, "test_history", ChronoflowBlessing.debugHistory());
-        }
-        return info;
-    }
-
     private static final ItemSprite.Glowing BLESSED_GLOW = new ItemSprite.Glowing(0xFFE4A1);
     @Override public ItemSprite.Glowing glowing() { return blessed ? BLESSED_GLOW : super.glowing(); }
 
@@ -265,7 +254,11 @@ public class ChronoflowPocketWatch extends Artifact {
     public void consumeBlessingRewind() {
         if (!blessed || cursed) throw new IllegalStateException("No usable blessing");
         blessed = false;
-        consumeChronoflowCharge(ChronoflowRules.SUCCESS_COST);
+        // Blessing is one independent rescue. Empty both whole and fractional
+        // energy regardless of its value before the lethal hit.
+        charge = 0;
+        partialCharge = 0;
+        updateQuickslot();
     }
 
     public int fragmentsGenerated() {

@@ -33,14 +33,20 @@ public final class ChronoflowRulesTest {
         check(!ChronoflowRules.canBless(false,true,true), "already blessed");
         check(!ChronoflowRules.canBless(false,false,false), "dew not full");
 
-        check(ChronoflowRules.canTriggerBlessing(true,false,true,false,100,true), "eligible blessing");
-        check(!ChronoflowRules.canTriggerBlessing(true,true,true,false,100,true), "cursed blessing disabled");
-        check(!ChronoflowRules.canTriggerBlessing(false,false,true,false,100,true), "equipped required");
-        check(!ChronoflowRules.canTriggerBlessing(true,false,true,false,99,true), "full charge required");
-        check(!ChronoflowRules.canTriggerBlessing(true,false,true,false,100,false), "valid history required");
-        check(!ChronoflowRules.canTriggerBlessing(true,false,true,true,100,true), "time conflict");
-        check(!ChronoflowRules.canTriggerBlessing(true,false,false,false,100,true), "must be blessed");
+        check(ChronoflowRules.canTriggerBlessing(true,false,true,false,true), "eligible blessing");
+        check(!ChronoflowRules.canTriggerBlessing(true,true,true,false,true), "cursed blessing disabled");
+        check(!ChronoflowRules.canTriggerBlessing(false,false,true,false,true), "equipped required");
+        check(ChronoflowRules.canTriggerBlessing(true,false,true,false,true), "paid blessing needs no energy gate");
+        check(!ChronoflowRules.canTriggerBlessing(true,false,true,false,false), "valid history required");
+        check(!ChronoflowRules.canTriggerBlessing(true,false,true,true,true), "time conflict");
+        check(!ChronoflowRules.canTriggerBlessing(true,false,false,false,true), "must be blessed");
 
+        check(ChronoflowRules.fallGraceActive(20, Double.NaN, 20), "immediate landing grace");
+        check(ChronoflowRules.fallGraceActive(20, 20, 21), "first standard turn inclusive");
+        check(!ChronoflowRules.fallGraceActive(20, 20, 21.01), "second turn cannot return upstairs");
+        check(ChronoflowRules.fallGraceActive(20, 20.5, 21.5), "fractional landing to first gate delay");
+        check(!ChronoflowRules.fallGraceActive(20, 99, 22.1), "late gate cannot extend grace indefinitely");
+        check(!ChronoflowRules.fallGraceActive(Double.NaN, 20, 20), "no landing cannot rewind upstairs");
         double charge = 0;
         for (int i = 0; i < 600; i++) {
             charge = ChronoflowRules.chargeAfter(charge, ChronoflowRules.naturalChargeGain(1,true,false,false,false,false));

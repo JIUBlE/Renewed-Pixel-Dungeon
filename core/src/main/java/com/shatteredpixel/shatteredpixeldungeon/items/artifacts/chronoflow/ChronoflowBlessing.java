@@ -3,7 +3,6 @@ package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
-import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.FileUtils;
 import java.util.Arrays;
@@ -25,8 +24,8 @@ public final class ChronoflowBlessing {
     // Mechanical and visual history are opt-in, in-memory and bounded.
     private static volatile History history;
     private static volatile Request request;
-    // A single-use exception for the immediately ensuing lethal chasm landing.
-    // Ordinary level switches still discard all normal history.
+    // One source-floor exception for a harmful landing and its first playable
+    // turn. Ordinary floor switches and subsequent turns cannot reuse it.
     private static volatile Fall fall;
     private static final class Fall {
         final History source;
@@ -34,7 +33,10 @@ public final class ChronoflowBlessing {
         final int depth, branch;
         final long seed;
         final Bundle destinationBefore;
-        boolean landing;
+        boolean landing, impact;
+        Level destination;
+        boolean destinationLocked;
+        double landedAt = Double.NaN, firstGate = Double.NaN;
         Fall(History source, ChronoflowHistory.Frame target, Bundle destinationBefore) {
             this.source = source;
             this.target = target;
@@ -46,6 +48,14 @@ public final class ChronoflowBlessing {
         boolean matches(Hero hero) {
             return hero == source.hero && Dungeon.seed == seed && Dungeon.depth == depth + 1
                     && Dungeon.branch == branch;
+        }
+        boolean destinationMatches(Hero hero, ChronoflowPocketWatch watch) {
+            return matches(hero) && watch == source.watch && destination == Dungeon.level
+                    && destination != null && destinationLocked == destination.locked;
+        }
+        boolean graceActive(Hero hero, ChronoflowPocketWatch watch, double now) {
+            return impact && destinationMatches(hero, watch)
+                    && (landing || ChronoflowRules.fallGraceActive(landedAt, firstGate, now));
         }
     }
 
@@ -108,14 +118,28 @@ public final class ChronoflowBlessing {
                 && !ChronoflowManual.timeConflict(h) && h.buff(MagicImmune.class) == null;
     }
 
-    public static synchronized void clearHistory() {
+    private static void clearRecentHistory() {
         if (history != null) history.clear();
         history = null;
     }
 
+    public static synchronized void clearHistory() {
+        clearRecentHistory();
+        clearFall();
+    }
+
+    /** Only the outgoing FALL transition may preserve the not-yet-landed
+     * source snapshot; a new transition, boss boundary or exit cancels it. */
+    public static synchronized void boundary(String message) {
+        clearRecentHistory();
+        Fall f = fall;
+        if (f != null && (!"floor_boundary".equals(message) || f.destination != null
+                || Dungeon.depth != f.depth || Dungeon.branch != f.branch
+                || Dungeon.hero != f.source.hero)) clearFall();
+    }
+
     public static synchronized void reset() {
         clearHistory();
-        clearFall();
         request = null;
     }
 
@@ -126,14 +150,13 @@ public final class ChronoflowBlessing {
     }
 
     /** Capture before switching floors, while the hero still stands on the safe edge.
-     * Do not reuse this anchor for ordinary deaths on the destination floor. */
+     * The anchor is available only for the harmful fall and its immediate aftermath. */
     public static synchronized void beforeFall() {
         clearFall();
         Hero hero = Dungeon.hero;
         ChronoflowPocketWatch watch = equipped(hero);
         if (!ChronoflowManual.enabled() || request != null || !GameScene.chronoflowDeathContext()
-                || !eligible(hero, watch) || !hero.isAlive()
-                || watch.chargePercent() != ChronoflowRules.FULL_CHARGE) return;
+                || !eligible(hero, watch) || !hero.isAlive()) return;
         History source = history != null && history.matches(hero, watch) ? history : new History(hero, watch);
         boolean reused = source == history;
         try {
@@ -163,13 +186,42 @@ public final class ChronoflowBlessing {
     public static synchronized void beginLanding(Hero hero) {
         Fall f = fall;
         if (f == null) return;
-        if (f.matches(hero)) f.landing = true;
-        else clearFall();
+        if (f.matches(hero) && f.source.watch == equipped(hero)) {
+            f.landing = true;
+            f.destination = Dungeon.level;
+            f.destinationLocked = Dungeon.level.locked;
+        } else clearFall();
+    }
+
+    /** Called only in Chasm.heroLand's ordinary (non-feather-fall) branch. */
+    public static synchronized void noteFallImpact() {
+        Fall f = fall;
+        if (f != null && f.landing) f.impact = true;
     }
 
     public static synchronized void endLanding() {
-        // If impact was survived, never permit later damage to reach across floors.
-        if (request == null || request.fall == null) clearFall();
+        Fall f = fall;
+        if (f == null || (request != null && request.fall == f)) return;
+        Hero hero = Dungeon.hero;
+        if (f.landing && f.impact && f.destinationMatches(hero, equipped(hero))
+                && hero.isAlive() && eligible(hero, equipped(hero))) {
+            f.landing = false;
+            f.landedAt = Dungeon.ChronoflowWorld.time();
+            // First hero turn/gate establishes the grace period below.
+        } else clearFall();
+    }
+
+    /** Set one deadline on the first real player gate; auto-rest and actor
+     * scheduling use the same standard game clock. Never keep rolling it. */
+    private static void advanceFallGrace(Hero hero, ChronoflowPocketWatch watch, double now) {
+        Fall f = fall;
+        if (f == null || f.landing || f.destination == null) return;
+        if (!f.destinationMatches(hero, watch) || !f.impact
+                || !ChronoflowRules.fallGraceActive(f.landedAt, f.firstGate, now)) {
+            clearFall();
+        } else if (!Double.isFinite(f.firstGate)) {
+            f.firstGate = now;
+        }
     }
 
     public static synchronized int checkpointCount() { return history == null ? 0 : history.frames.size(); }
@@ -194,13 +246,14 @@ public final class ChronoflowBlessing {
         if (!automaticTurn && !GameScene.chronoflowCanInteract()) return;
         if (automaticTurn && (!Actor.chronoflowHeroTurn()
                 || hero.sprite == null || hero.sprite.isMoving)) return;
+        double now = Dungeon.ChronoflowWorld.time();
+        advanceFallGrace(hero, watch, now);
         if (history == null || !history.matches(hero, watch)) {
-            clearHistory();
+            clearRecentHistory();
             history = new History(hero, watch);
         }
-        double now = Dungeon.ChronoflowWorld.time();
         History h = history;
-        if (now < h.last - 1e-5) { clearHistory(); return; }
+        if (now < h.last - 1e-5) { clearRecentHistory(); clearFall(); return; }
         // One mechanical snapshot per standard turn, at the actor boundary
         // whenever possible. Fractional actions don't fill the history budget.
         if (now - h.last < 1d - 1e-5) return;
@@ -251,23 +304,22 @@ public final class ChronoflowBlessing {
                 || !GameScene.chronoflowDeathContext()) return false;
         ChronoflowPocketWatch watch = equipped(hero);
         if (!eligible(hero, watch)) return false;
+        double time = Dungeon.ChronoflowWorld.time();
         Fall f = fall;
-        if (cause instanceof Chasm && f != null && f.landing && f.matches(hero)
-                && f.source.frames.contains(f.target) && watch.chargePercent() == ChronoflowRules.FULL_CHARGE) {
-            request = new Request(f.source, f.target, hero, cause, Dungeon.ChronoflowWorld.time());
+        if (f != null && f.graceActive(hero, watch, time) && f.source.frames.contains(f.target)) {
+            request = new Request(f.source, f.target, hero, cause, time);
             request.fall = f;
             hero.busy();
             return true;
         }
+        if (f != null && !f.landing) clearFall();
         if (history == null || !history.matches(hero, watch)) return false;
-        double time = Dungeon.ChronoflowWorld.time();
         ChronoflowHistory.Frame target;
         try { target = history.frames.back(time, ChronoflowRules.BLESSED_REWIND_LIMIT); }
         catch (IllegalArgumentException e) { return false; }
         if (!ChronoflowRules.canTriggerBlessing(true, watch.cursed, watch.isBlessed(),
-                ChronoflowManual.timeConflict(hero), watch.chargePercent(), target != null)) {
-            if (target == null && watch.chargePercent() == ChronoflowRules.FULL_CHARGE
-                    && Boolean.getBoolean("chronoflow.testtools"))
+                ChronoflowManual.timeConflict(hero), target != null)) {
+            if (target == null && Boolean.getBoolean("chronoflow.testtools"))
                 GLog.p(Messages.get(ChronoflowPocketWatch.class, "test_history", debugHistory()));
             return false;
         }
@@ -318,8 +370,8 @@ public final class ChronoflowBlessing {
                     ChronoflowPocketWatch restored = equipped(Dungeon.hero);
                     if (!eligible(Dungeon.hero, restored) || Dungeon.hero.HP <= 0)
                         throw new IllegalStateException("Invalid blessed rewind anchor");
-                    // The present fully charged watch was carried across
-                    // the restored world. Spend that charge and blessing once.
+                    // The present watch was carried across the restored world.
+                    // Consume the paid blessing and clear whatever energy remains.
                     restored.consumeBlessingRewind();
                 });
                 rng = Random.captureState();
@@ -329,9 +381,13 @@ public final class ChronoflowBlessing {
                 ChronoflowManual.discardAfterAutomaticRewind();
                 if (result == ChronoflowTransaction.Result.SUCCESS) {
                     synchronized (ChronoflowBlessing.class) {
+                        // A survived landing can also have built destination
+                        // history; release whichever tape is NOT being replayed.
+                        if (history != null && history != r.history) history.clear();
                         history = null;
                         request = null;
                         if (r.fall != null) fall = null;
+                        else clearFall();
                         r.history.tape.selectAnchor(r.target.time());
                     }
                     if (r.fall != null) {

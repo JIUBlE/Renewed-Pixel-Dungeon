@@ -14,6 +14,7 @@ public final class ChronoflowRules {
     public static final int SUCCESS_COST = 100;
     public static final int NATURAL_FULL_CHARGE_TURNS = 600;
     public static final int BLESSED_REWIND_LIMIT = 15;
+    public static final int FALL_GRACE_TURNS = 1;
     public static final int CURSE_MIN_REWIND = 1;
     public static final int CURSE_MAX_REWIND = 5;
     public static final double CURSE_CHANCE = 0.015;
@@ -55,11 +56,20 @@ public final class ChronoflowRules {
         return !cursed && !blessed && fullWaterskin;
     }
 
+    /** A full waterskin pays for one independent lethal-hit rewind, not a charge gate. */
     public static boolean canTriggerBlessing(boolean equipped, boolean cursed, boolean blessed,
-                                            boolean otherTimeAbility, int chargePercent,
-                                            boolean hasValidHistory) {
-        return equipped && !cursed && blessed && !otherTimeAbility
-                && chargePercent == FULL_CHARGE && hasValidHistory;
+                                            boolean otherTimeAbility, boolean hasValidHistory) {
+        return equipped && !cursed && blessed && !otherTimeAbility && hasValidHistory;
+    }
+
+    /** One playable standard turn after ordinary harmful chasm impact.
+     * The first hero gate may be scheduled slightly after the landing actor;
+     * never extend more than one extra tick for that scheduling difference. */
+    public static boolean fallGraceActive(double landedAt, double firstGate, double now) {
+        if (!Double.isFinite(landedAt) || !Double.isFinite(now) || now < landedAt-1e-6) return false;
+        double start = Double.isFinite(firstGate)
+                ? Math.max(landedAt, Math.min(landedAt+1d, firstGate)) : landedAt;
+        return now <= start+FALL_GRACE_TURNS+1e-6;
     }
 
     /** Percent units, retained fractionally by the game adapter until displayed. */

@@ -625,3 +625,6 @@ budget recovery), then exposed the detached transition-coordinate bug
 during real seed generation. A subsequent run passed 86 actual generation
 and upgrade checks; the desktop pickup assertion required further investigation.
 The revised tests check persistent upgrade, disappearance and save/load.
+
+### R6 blessing rule supersedes historical R2–R5 charge-gate notes
+The paid blessing now intercepts lethal damage at any charge (including 0%). The one-time blessing and all remaining whole/fractional charge are cleared on success. Ordinary manual record still requires 100%. Lethal chasm landing retains the source-floor exception. The item description is only the updated poetic paragraph; the old mechanics and debug-history paragraphs are no longer appended to item info. All other earlier restrictions remain.

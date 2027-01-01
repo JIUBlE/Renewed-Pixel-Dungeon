@@ -202,7 +202,7 @@ public final class ChronoflowManual {
 
     /** Called BEFORE a floor/boss/exit save, including non-main-floor transitions. */
     public static synchronized void boundary(String message) {
-        ChronoflowBlessing.clearHistory();
+        ChronoflowBlessing.boundary(message);
         ChronoflowCurse.clearHistory();
         if (session != null) interrupt(message);
     }
