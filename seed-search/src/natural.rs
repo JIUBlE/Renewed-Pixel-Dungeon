@@ -125,7 +125,17 @@ fn properties(id:ItemId,rng:&mut Rng)->Item {
             (item.cursed,item.effect)=effect(rng,id.category==ARMOR);
         },
         WAND|RING=>{item.level=level(rng,3);item.cursed=rng.float()<0.3;},
-        ARTIFACT=>{item.cursed=rng.float()<0.3;},
+        ARTIFACT=>{
+            // UnstableSpellbook constructs its scroll order before Artifact.random().
+            // Random.chances consumes one float for each positive combined slot,
+            // and no float for the final exhausted array.
+            if id.name()=="UnstableSpellbook" {
+                let table=TABLES[SCROLL];
+                let slots=table.primary.iter().zip(table.secondary.unwrap()).filter(|(a,b)| **a+**b>0.0).count();
+                rng.advance(slots as u32);
+            }
+            item.cursed=rng.float()<0.3;
+        },
         GOLD=>{item.gold=40+rng.bounded(41) as u16;},
         _=>{},
     }
