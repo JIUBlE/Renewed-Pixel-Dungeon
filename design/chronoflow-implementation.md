@@ -305,3 +305,43 @@ not every boss/floor boundary, all classes/equipment, real combat, last-turn
 expiry, physical hardware input, Android, audio or a reverse-playback animation.
 Blessed death protection, curse automation and natural generation remain disabled;
 the approved mechanics remain unchanged. Do not release or merge yet.
+
+
+## Phase 6 — boundary and time-interlock verification (2027-01-01)
+
+[Passing full CI run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53099392243)
+on `b748267281126d1dde0618284210210491c7f27d`:
+4,024 independent rule/RNG checks, full Java compile, 24 actual world round-trip
+checks, and **198 desktop graphical checks** (36 original + 162 new) passed.
+
+- Actual standard-turn waits: +0 warns at 1, succeeds on exactly 2 (with
+  reconstructed scene and full cost), expires on 3 with 50% charge. +10 regular
+  warns at 14, remains valid at 15, expires on 16. Warning and expiry messages
+  each appear once, and stale rewind commands do not charge again.
+- Both artifacts equipped: real hourglass freeze and stasis option buttons
+  deliver pointer events, the active watch blocks opening the hourglass mode
+  selection and its stale callback, and both active hourglass modes block
+  watch recording, emit the appropriate poetic message and preserve watch
+  full charge. Stasis then completes through real actor scheduling.
+- Cursed watch: active buttons and quickslot default absent, forced active
+  execution fails without cost, blessing with *full* waterskin is refused
+  without draining it. This does not enable curse automation or blessing action.
+- Real generated second floor entered via the level transition API; the
+  previous anchor is cancelled before save and 50% remains after transition.
+- Real generated SewerBossLevel (#5) reached via normal return/teleport scene
+  path: actual seal discards pre-Boss record, +10 warns at 9, rewinds on exactly
+  10 within the still-sealed restored floor, expires on 11, and actual unseal
+  discards the in-battle anchor. Stale action cannot restore either boundary.
+- Normal GameScene pause/save hook followed by the actual Continue loader:
+  restored hero has 50% charge, no session anchor and unchanged unsealed
+  Boss-floor context.
+
+Test-only setup immobilizes monsters with the game's Paralysis buff, refills
+the watch with its artifact charge API, sets +0/+10 for separate test cases,
+invokes the floor-exit API and actual Boss seal/unseal methods rather than
+walking the entire dungeon or defeating Goo in live combat. This verifies
+the runtime boundary integration, not the full Boss AI/fight or all Boss
+variants. No new production mechanism or balance value was changed.
+[Eleven actual screenshots (14-day CI artifact)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53099392243/artifacts/18385338630).
+The next implementation is the reverse-visual replay and approved three
+sound effects, followed by the separate blessed/curse history and ledger.
