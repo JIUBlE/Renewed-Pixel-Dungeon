@@ -13,6 +13,9 @@ import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+
 /** Cursed watch rolls only at safe gameplay gates; all world changes are transactional. */
 public final class ChronoflowCurse {
     private ChronoflowCurse() {}
@@ -54,6 +57,12 @@ public final class ChronoflowCurse {
     public static synchronized int checkpointCount() { return history == null ? 0 : history.frames.size(); }
     public static synchronized boolean hasVisualCheckpoint(double time) {
         return history != null && history.tape.hasStableFrame(time);
+    }
+    /** Debug inspection reads the exact snapshot RNG, not a later rendered frame's stream. */
+    public static synchronized long[] checkpointRandomState(double time) throws IOException {
+        ChronoflowHistory.Frame frame = history == null ? null : history.frames.checkpointAt(time);
+        if (frame == null) return null;
+        return Bundle.read(new ByteArrayInputStream(frame.data())).getLongArray("rng");
     }
     public static synchronized double cooldownRemaining() { return ledger.cooldown(); }
     public static synchronized long randomState() { return ledger.state(); }

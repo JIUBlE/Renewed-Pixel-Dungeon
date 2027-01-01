@@ -11,6 +11,7 @@ import com.watabou.noosa.Camera;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Signal;
+import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
@@ -176,6 +177,7 @@ public final class ChronoflowReplay {
     private boolean closed;
     private final long soundId;
     private final long duration;
+    private final long[] gameplayRng = Random.captureState();
     // Signals dispatch newest listeners first. These are installed AFTER the
     // reconstructed scene's controls, and consume all three input channels.
     private final Signal.Listener<PointerEvent> pointerLock = event -> true;
@@ -242,5 +244,8 @@ public final class ChronoflowReplay {
         image.destroy();
         if (texture != null) texture.delete();
         tape.clear();
+        // Replay never advances gameplay. Preserve the exact restored stream
+        // even if a presentation/audio callback consumed randomness.
+        Random.restoreState(gameplayRng);
     }
 }

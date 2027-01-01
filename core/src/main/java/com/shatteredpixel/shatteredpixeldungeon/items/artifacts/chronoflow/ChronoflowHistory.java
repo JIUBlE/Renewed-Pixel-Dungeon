@@ -125,6 +125,12 @@ public final class ChronoflowHistory {
         return null;
     }
 
+    /** Exact timestamp lookup for inspecting the captured checkpoint. */
+    public Frame checkpointAt(double time) {
+        for (Frame frame : frames) if (frame.time == time) return frame;
+        return null;
+    }
+
     public boolean contains(Frame f) {
         return f != null && f.epoch == epoch && (f == anchor || frames.contains(f));
     }

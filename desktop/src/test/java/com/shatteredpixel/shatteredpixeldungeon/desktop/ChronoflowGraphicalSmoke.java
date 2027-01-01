@@ -246,6 +246,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         if (phase == 145 || phase == 151) {
             if (!curseFilmSeen && GameScene.chronoflowReplayFrameIndex() >= 0) {
                 curseFilmSeen = true;
+                if (phase == 145) check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()),
+                        "real transaction restored exact snapshot RNG at start of cursed film");
                 check(!GameScene.chronoflowCanInteract() && GameScene.chronoflowReplayFrameCount() >= 1,
                         "actual curse reverse film locks input and shows a historical frame");
                 screenshot(phase == 145 ? "27-curse-replay.png" : "30-curse-boundary-replay.png");
@@ -1216,7 +1218,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 curseAnchor = gameTime();
                 curseHero = Dungeon.hero;
                 curseGold = Dungeon.gold;
-                curseAnchorRng = Random.captureState();
+                curseAnchorRng = ChronoflowCurse.checkpointRandomState(curseAnchor);
+                check(curseAnchorRng != null, "read exact serialized checkpoint RNG");
                 curseSoundStart = watchSounds.size();
                 curseFilmSeen = false;
                 waitCount = 0;
@@ -1234,7 +1237,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(waitCount == 5 && sameTime(curseAnchor), "actual seeded curse rolled five and restored exactly five turns");
                 check(Dungeon.gold == curseGold && watch().cursed && watch().chargePercent() == 0
                         && watch().isBlessed() && Dungeon.hero.isAlive(), "cursed rollback restored world, no charge/blessing spent");
-                check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()), "cursed rewind restores gameplay RNG exactly");
+                check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()),
+                        "cursed film leaves exact checkpoint gameplay RNG unchanged");
                 check(ChronoflowCurse.randomState() == curseExpectedState && Math.abs(ChronoflowCurse.cooldownRemaining()-30)<1e-4,
                         "curse stream and full cooldown survived the world restore");
                 check(curseFilmSeen, "short curse replay displayed actual captured history");
