@@ -32,7 +32,7 @@ public final class ChronoflowHistory {
         public int bytes() { return data.length; }
     }
 
-    private final int maxFrames, maxBytes, maxFrameBytes;
+    private final int maxFrames, maxBytes, maxFrameBytes, maxTurns;
     private final ArrayDeque<Frame> frames = new ArrayDeque<>();
     private long epoch;
     private long bytes;
@@ -44,11 +44,17 @@ public final class ChronoflowHistory {
     }
 
     public ChronoflowHistory(int maxFrames, int maxBytes, int maxFrameBytes) {
-        if (maxFrames < 1 || maxBytes < 1 || maxFrameBytes < 1 || maxFrameBytes > maxBytes)
+        this(maxFrames, maxBytes, maxFrameBytes, MAX_TURNS);
+    }
+
+    public ChronoflowHistory(int maxFrames, int maxBytes, int maxFrameBytes, int maxTurns) {
+        if (maxFrames < 1 || maxBytes < 1 || maxFrameBytes < 1 || maxFrameBytes > maxBytes
+                || maxTurns < 1 || maxTurns > MAX_TURNS)
             throw new IllegalArgumentException("Invalid snapshot budget");
         this.maxFrames = maxFrames;
         this.maxBytes = maxBytes;
         this.maxFrameBytes = maxFrameBytes;
+        this.maxTurns = maxTurns;
     }
 
     public long epoch() { return epoch; }
@@ -99,7 +105,7 @@ public final class ChronoflowHistory {
 
     private void trim(double time) {
         while (!frames.isEmpty() && (frames.size() > maxFrames || bytes() > maxBytes
-                || frames.peekFirst().time < time - MAX_TURNS)) {
+                || frames.peekFirst().time < time - maxTurns)) {
             Frame oldest = frames.removeFirst();
             bytes -= oldest.bytes();
         }

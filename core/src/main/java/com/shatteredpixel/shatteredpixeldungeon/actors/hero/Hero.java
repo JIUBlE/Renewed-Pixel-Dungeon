@@ -87,6 +87,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -870,7 +871,10 @@ public class Hero extends Char {
 		BuffIndicator.refreshHero();
 		BuffIndicator.refreshBoss();
         if (ChronoflowBlessing.protects(this)) return false;
-		if (resting || curAction != null) ChronoflowBlessing.checkpoint(true);
+		if (resting || curAction != null) {
+            ChronoflowBlessing.checkpoint(true);
+            if (ChronoflowCurse.checkpoint(true)) return false;
+        }
 		
 		if (paralysed > 0) {
 			

@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -238,6 +239,7 @@ public class Dungeon {
 	
 	public static void init() {
 		ChronoflowManual.reset();
+        ChronoflowCurse.newRun(seed);
 
 		initialVersion = version = Game.versionCode;
 		challenges = SPDSettings.challenges();
@@ -632,7 +634,9 @@ public class Dungeon {
 		try {
 			version = Game.versionCode;
 			lastPlayed = Game.realTime;
-			FileUtils.bundleToFile(GamesInProgress.gameFile(save), createRunBundle(version, lastPlayed));
+			Bundle run = createRunBundle(version, lastPlayed);
+            if (ChronoflowManual.enabled()) ChronoflowCurse.storeLedger(run);
+            FileUtils.bundleToFile(GamesInProgress.gameFile(save), run);
 		} catch (IOException e) {
 			GamesInProgress.setUnknown( save );
 			ShatteredPixelDungeon.reportException(e);
@@ -717,7 +721,7 @@ public class Dungeon {
 	}
 	
 	public static void saveAll() throws IOException {
-        if (ChronoflowBlessing.pending()) return;
+        if (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) return;
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			
 			Actor.fixTime();
@@ -737,7 +741,9 @@ public class Dungeon {
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 		ChronoflowManual.reset();
 		
-		restoreRunBundle(FileUtils.bundleFromFile(GamesInProgress.gameFile(save)), fullLoad);
+		Bundle run = FileUtils.bundleFromFile(GamesInProgress.gameFile(save));
+        restoreRunBundle(run, fullLoad);
+        ChronoflowCurse.loadLedger(run, seed);
 	}
 
 	/** Common deserializer used by disk loading and detached in-memory restoration. */
@@ -899,6 +905,12 @@ public class Dungeon {
             finally { hero.HP = hp; }
         }
 
+        public byte[] captureCurseRecovery() throws IOException {
+            if (!ChronoflowCurse.pending() || Actor.processing() || !hero.isAlive())
+                throw new IOException("Cursed action not yet detached");
+            return capture(true, true);
+        }
+
         private byte[] capture(boolean normalizeInput, boolean fatalBackup) throws IOException {
             if (!sameContext() || (!Actor.chronoflowCheckpointSafe()
                     && !(normalizeInput && !fatalBackup && Actor.chronoflowHeroTurn()))) {
@@ -979,6 +991,7 @@ public class Dungeon {
 			// Restoring objects can consume RNG; restoring the saved stream LAST
 			// ensures those reconstruction draws do not appear in future play.
 			Random.restoreState(rng);
+            ChronoflowCurse.rebase(time());
 			validate();
 		}
 

@@ -34,6 +34,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurseLedger;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerBossLevel;
@@ -125,6 +129,36 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int preBlessChecks, ankhUses, blessingGold;
     private double blessingStarted, fatalTarget, bossBoundaryTime;
     private Hero fatalHero;
+    private int preCurseChecks, curseGold, curseSoundStart;
+    private double curseAnchor, curseSavedCooldown;
+    private long curseExpectedState;
+    private long[] curseAnchorRng;
+    private Hero curseHero;
+    private boolean curseFilmSeen;
+    /** Seed a real independent RNG stream for reproducible CI, not a forced trigger. */
+    private void curseStream(int triggerTurn, int length) {
+        for (long seed=1; seed<100000; seed++) {
+            ChronoflowCurseLedger sample = new ChronoflowCurseLedger(seed);
+            long initial = sample.state();
+            sample.rebase(0);
+            int turn = 1, rolled = 0;
+            for (;turn<=triggerTurn;turn++) {
+                sample.advance(turn);
+                rolled = sample.poll(true);
+                if (rolled != 0) break;
+            }
+            if (turn != triggerTurn || rolled != length) continue;
+            curseExpectedState = sample.state();
+            Bundle run = new Bundle(), data = new Bundle();
+            data.put("state", initial);
+            data.put("cooldown", 0f);
+            data.put("opportunity", 0f);
+            run.put("chronoflow_curse_ledger", data);
+            ChronoflowCurse.loadLedger(run, Dungeon.seed);
+            return;
+        }
+        throw new AssertionError("No deterministic test curse seed");
+    }
     private Ankh ankh() { return Dungeon.hero.belongings.getItem(Ankh.class); }
     private Waterskin skin() { return Dungeon.hero.belongings.getItem(Waterskin.class); }
     private void verifyBlessedRewind(double target, boolean locked) {
@@ -209,6 +243,15 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     }
 
     private void inspectReplay() {
+        if (phase == 145 || phase == 151) {
+            if (!curseFilmSeen && GameScene.chronoflowReplayFrameIndex() >= 0) {
+                curseFilmSeen = true;
+                check(!GameScene.chronoflowCanInteract() && GameScene.chronoflowReplayFrameCount() >= 1,
+                        "actual curse reverse film locks input and shows a historical frame");
+                screenshot(phase == 145 ? "27-curse-replay.png" : "30-curse-boundary-replay.png");
+            }
+            return;
+        }
         if (phase == 106) {
             int index = GameScene.chronoflowReplayFrameIndex();
             if (index < 0) return;
@@ -1155,8 +1198,114 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && watch().isBlessed() && watch().chargePercent() == 100,
                         "full blessed watch with no valid history defers to original Ankh without charge/blessing cost");
                 screenshot("26-blessed-fallback.png");
-                passed = true;
                 System.out.println("PASS: " + (checks - preBlessChecks) + " additional blessed lethal-hit checks");
+                preCurseChecks = checks;
+                Buff.detach(Dungeon.hero, Invulnerability.class);
+                quietMonsters();
+                watch().cursed = true;
+                watch().cursedKnown = true;
+                watch().consumeChronoflowCharge(100);
+                check(watch().chargePercent() == 0 && watch().defaultAction() == null
+                        && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD)
+                        && watch().desc().contains("指针时不时地逆向转动"), "cursed zero-charge watch exposes no active action");
+                curseStream(5,5);
+                phase = 144;
+                break;
+            case 144:
+                if (ChronoflowCurse.checkpointCount() == 0) break;
+                curseAnchor = gameTime();
+                curseHero = Dungeon.hero;
+                curseGold = Dungeon.gold;
+                curseAnchorRng = Random.captureState();
+                curseSoundStart = watchSounds.size();
+                curseFilmSeen = false;
+                waitCount = 0;
+                phase = 145;
+                waitTurn();
+                break;
+            case 145:
+                if (Dungeon.hero == curseHero) {
+                    check(sameTime(curseAnchor + waitCount) && waitCount < 5, "no premature cursed trigger");
+                    if (waitCount == 2) Dungeon.gold += 17;
+                    waitTurn();
+                    break;
+                }
+                check(waitCount == 5 && sameTime(curseAnchor), "actual seeded curse rolled five and restored exactly five turns");
+                check(Dungeon.gold == curseGold && watch().cursed && watch().chargePercent() == 0
+                        && watch().isBlessed() && Dungeon.hero.isAlive(), "cursed rollback restored world, no charge/blessing spent");
+                check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()), "cursed rewind restores gameplay RNG exactly");
+                check(ChronoflowCurse.randomState() == curseExpectedState && Math.abs(ChronoflowCurse.cooldownRemaining()-30)<1e-4,
+                        "curse stream and full cooldown survived the world restore");
+                check(curseFilmSeen && watchSounds.size() == curseSoundStart+2
+                        && watchSounds.get(curseSoundStart).equals(Assets.Sounds.CHRONOFLOW_REWIND)
+                        && watchSounds.get(curseSoundStart+1).equals(Assets.Sounds.CHRONOFLOW_COMPLETE),
+                        "short curse film plays only rewind and completion sounds");
+                long curseDuration = watchSoundTimes.get(curseSoundStart+1)-watchSoundTimes.get(curseSoundStart);
+                check(curseDuration >= 1_150_000_000L && curseDuration < 2_050_000_000L,
+                        "curse film is shorter than normal two-second replay");
+                screenshot("28-curse-restored.png");
+                curseHero = Dungeon.hero;
+                waitCount = 0;
+                phase = 146;
+                waitTurn();
+                break;
+            case 146:
+                check(Dungeon.hero == curseHero && sameTime(curseAnchor+waitCount)
+                        && ChronoflowCurse.randomState() == curseExpectedState
+                        && Math.abs(ChronoflowCurse.cooldownRemaining()-(30-waitCount))<1e-4,
+                        "replayed turn advances independent cooldown without rerolling");
+                if (waitCount < 3) { waitTurn(); break; }
+                curseSavedCooldown = ChronoflowCurse.cooldownRemaining();
+                ((GameScene)Game.scene()).onPause();
+                check(ChronoflowCurse.checkpointCount() == 0, "pause clears curse history without resetting ledger");
+                InterlevelScene.mode = InterlevelScene.Mode.CONTINUE;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase = 147;
+                break;
+            case 147:
+                check(Dungeon.hero != curseHero && watch().cursed && watch().chargePercent() == 0
+                        && ChronoflowCurse.randomState() == curseExpectedState
+                        && Math.abs(ChronoflowCurse.cooldownRemaining()-curseSavedCooldown)<1e-4,
+                        "actual disk reload preserves nonrewindable cooldown and RNG state");
+                Dungeon.level.seal();
+                check(ChronoflowCurse.checkpointCount() == 0, "Boss seal discards curse history");
+                curseHero = Dungeon.hero;
+                boundaryTime = gameTime();
+                waitCount = 0;
+                quietMonsters();
+                phase = 148;
+                waitTurn();
+                break;
+            case 148:
+                checkElapsed();
+                check(Dungeon.hero == curseHero && Dungeon.level.locked
+                        && ChronoflowCurse.randomState() == curseExpectedState
+                        && ChronoflowCurse.checkpointCount() == 0,
+                        "curse never rolls or records in sealed combat");
+                if (waitCount < 28) { waitTurn(); break; }
+                check(ChronoflowCurse.cooldownRemaining() == 0, "independent cooldown elapses in combat");
+                screenshot("29-curse-boss-blocked.png");
+                Dungeon.level.unseal();
+                check(ChronoflowCurse.checkpointCount() == 0, "Boss end clears history before first new anchor");
+                // Seed a new known single first eligible roll for the boundary fixture.
+                curseStream(1,5);
+                phase = 150;
+                break;
+            case 150:
+                if (ChronoflowCurse.checkpointCount() == 0) break;
+                curseAnchor = gameTime();
+                curseHero = Dungeon.hero;
+                curseFilmSeen = false;
+                phase = 151;
+                Dungeon.hero.rest(true); // pre-action checkpoint on actual auto-rest actor path
+                break;
+            case 151:
+                check(Dungeon.hero != curseHero && sameTime(curseAnchor) && !Dungeon.level.locked
+                        && ChronoflowCurse.randomState() == curseExpectedState && ChronoflowCurse.cooldownRemaining() == 30,
+                        "five-turn curse clamps to one available post-battle turn, never revives battle");
+                screenshot("31-curse-boundary-restored.png");
+                passed = true;
+                System.out.println("PASS: " + (checks - preCurseChecks) + " additional cursed rewind and persistent ledger checks");
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");
                 Gdx.app.exit();

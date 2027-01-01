@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -423,7 +424,7 @@ public abstract class Actor implements Bundlable {
 		do {
 			
 			current = null;
-			if (!interrupted && !Game.switchingScene() && !ChronoflowBlessing.pending()) {
+			if (!interrupted && !Game.switchingScene() && !ChronoflowBlessing.pending() && !ChronoflowCurse.pending()) {
 				float earliest = Float.MAX_VALUE;
 
 				synchronized (Actor.class) {
@@ -444,6 +445,7 @@ public abstract class Actor implements Bundlable {
 			if  (current != null) {
 
 				now = current.time;
+                ChronoflowCurse.advance(Dungeon.ChronoflowWorld.time());
 				ChronoflowManual.tick();
 				Actor acting = current;
 
@@ -468,7 +470,7 @@ public abstract class Actor implements Bundlable {
 					current = null;
 				} else {
 					doNext = acting.act();
-					if (ChronoflowBlessing.pending() || (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive()))) {
+					if (ChronoflowBlessing.pending() || ChronoflowCurse.pending() || (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive()))) {
 						doNext = false;
 						current = null;
 					}

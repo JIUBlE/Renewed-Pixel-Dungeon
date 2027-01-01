@@ -25,12 +25,14 @@ public final class ChronoflowReplay {
     public static final long MAX_BYTES = 32L * 1024 * 1024;
     // The approved unmodified rewind WAV is 2.10 seconds.
     public static final long DURATION_NANOS = 2_100_000_000L;
+    public static final long CURSE_DURATION_NANOS = 1_200_000_000L;
     private static final long SAMPLE_NANOS = 66_000_000L;
 
     public static final class Tape {
         private final ArrayList<Pixmap> frames = new ArrayList<>();
         private final double anchorTime;
         private final boolean rolling;
+        private final int rollingTurns;
         private final ArrayList<Double> times = new ArrayList<>();
         private final ArrayList<Boolean> stableFrames = new ArrayList<>();
         private double lastStableTime = Double.NaN;
@@ -40,9 +42,12 @@ public final class ChronoflowReplay {
         private long bytes;
         private boolean unavailable;
 
-        public Tape(double anchorTime) { this.anchorTime = anchorTime; rolling = false; }
+        public Tape(double anchorTime) { this.anchorTime = anchorTime; rolling = false; rollingTurns = 0; }
         /** Rolling tape used by blessed lethal-hit protection. */
-        public Tape() { this.anchorTime = Double.NaN; rolling = true; }
+        public Tape() { this(ChronoflowHistory.MAX_TURNS); }
+        public Tape(int rollingTurns) {
+            this.anchorTime = Double.NaN; rolling = true; this.rollingTurns = rollingTurns;
+        }
 
         public void selectAnchor(double target) {
             if (!rolling) return;
@@ -64,7 +69,7 @@ public final class ChronoflowReplay {
             // The anchor must be the first stable image. If an action happened
             // before the first draw, there is no honest anchor image to replay.
             if (rolling) {
-                while (!times.isEmpty() && times.get(0) < gameTime-ChronoflowHistory.MAX_TURNS) discard(0);
+                while (!times.isEmpty() && times.get(0) < gameTime-rollingTurns) discard(0);
             }
             if (frames.isEmpty() && (!stable || (!rolling && gameTime != anchorTime))) return;
             Pixmap full = null, small = null;
@@ -146,6 +151,7 @@ public final class ChronoflowReplay {
     private final long started = System.nanoTime();
     private boolean closed;
     private final long soundId;
+    private final long duration;
     // Signals dispatch newest listeners first. These are installed AFTER the
     // reconstructed scene's controls, and consume all three input channels.
     private final Signal.Listener<PointerEvent> pointerLock = event -> true;
@@ -153,14 +159,21 @@ public final class ChronoflowReplay {
     private final Signal.Listener<ScrollEvent> scrollLock = event -> true;
 
     public ChronoflowReplay(Tape tape, Camera camera) {
+        this(tape, camera, false);
+    }
+
+    public ChronoflowReplay(Tape tape, Camera camera, boolean cursed) {
         this.tape = tape;
+        this.duration = cursed ? CURSE_DURATION_NANOS : DURATION_NANOS;
         this.camera = camera;
         image.camera = camera;
         image.flipVertical = true; // GL readback is bottom-up.
         PointerEvent.addPointerListener(pointerLock);
         KeyEvent.addKeyListener(keyLock);
         ScrollEvent.addScrollListener(scrollLock);
-        soundId = Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_REWIND);
+        soundId = cursed ? Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_REWIND, 1f,
+                (float)DURATION_NANOS/CURSE_DURATION_NANOS)
+                : Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_REWIND);
     }
 
     public int frameCount() { return tape.size(); }
@@ -170,7 +183,7 @@ public final class ChronoflowReplay {
         if (closed || !tape.playable()) return false;
         // Hold the most recent and anchor images briefly. Even the shortest
         // manual record uses the same full, unpitched approved rewind sound.
-        double progress = Math.min(1d, Math.max(0d, (System.nanoTime()-started) / (double)DURATION_NANOS));
+        double progress = Math.min(1d, Math.max(0d, (System.nanoTime()-started) / (double)duration));
         double position = Math.min(1d, Math.max(0d, (progress - .04d) / .92d));
         int next = tape.size()-1-(int)Math.round(position*(tape.size()-1));
         if (next != index) {
@@ -192,7 +205,7 @@ public final class ChronoflowReplay {
         return true;
     }
 
-    public boolean finished() { return System.nanoTime()-started >= DURATION_NANOS && (index == 0 || !tape.playable()); }
+    public boolean finished() { return System.nanoTime()-started >= duration && (index == 0 || !tape.playable()); }
 
     /** May also be used on pause, resize or exceptional graphics failure. */
     public void close(boolean complete) {

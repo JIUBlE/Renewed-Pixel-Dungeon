@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -23,7 +24,7 @@ import java.util.ArrayList;
 
 /**
  * Original artifact. Manual actions are available only in an opt-in debug run;
- * normal spawning and curse automation remain disabled.
+ * normal spawning remains disabled.
  */
 public class ChronoflowPocketWatch extends Artifact {
     private static final String BLESSED = "chronoflow_blessed";
@@ -128,6 +129,7 @@ public class ChronoflowPocketWatch extends Artifact {
         if (!super.doUnequip(hero, collect, single)) return false;
         ChronoflowManual.interruptWatch(this);
         ChronoflowBlessing.clearHistory();
+        ChronoflowCurse.clearHistory();
         return true;
     }
 
@@ -136,6 +138,7 @@ public class ChronoflowPocketWatch extends Artifact {
         super.onDetach();
         ChronoflowManual.interruptWatch(this);
         ChronoflowBlessing.clearHistory();
+        ChronoflowCurse.clearHistory();
     }
 
     public void refreshChronoflowDisplay() { updateQuickslot(); }

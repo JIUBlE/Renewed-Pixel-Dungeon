@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -826,7 +827,7 @@ public class GameScene extends PixelScene {
 	public synchronized void onPause() {
         // Do not persist the transient intercepted fatal state. Continue the
         // pending transaction on resume, before accepting another action.
-        if (ChronoflowBlessing.pending()) return;
+        if (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) return;
 		endChronoflowReplay(false);
 		try {
 			if (!Dungeon.hero.ready) waitForActorThread(500, false);
@@ -858,8 +859,12 @@ public class GameScene extends PixelScene {
 
     /** Only after the underlying rewind transaction commits successfully. */
     public static void playChronoflowReplay(ChronoflowReplay.Tape tape) {
+        playChronoflowReplay(tape, false);
+    }
+
+    public static void playChronoflowReplay(ChronoflowReplay.Tape tape, boolean cursed) {
         if (scene != null) {
-            scene.chronoflowReplay = new ChronoflowReplay(tape, uiCamera);
+            scene.chronoflowReplay = new ChronoflowReplay(tape, uiCamera, cursed);
         } else {
             tape.clear();
             Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_COMPLETE);
@@ -891,13 +896,14 @@ public class GameScene extends PixelScene {
                 boolean stable = chronoflowCanInteract();
                 ChronoflowManual.visualFrame(stable);
                 ChronoflowBlessing.visualFrame(stable);
+                ChronoflowCurse.visualFrame(stable);
             }
     }
 
 
 	/** Only UI-ready checkpoints; never snapshot a running act or moving hero. */
 	public static boolean chronoflowCanInteract() {
-		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding && !chronoflowReplayActive() && !ChronoflowBlessing.pending()
+		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding && !chronoflowReplayActive() && !ChronoflowBlessing.pending() && !ChronoflowCurse.pending()
 				&& Dungeon.hero != null && Dungeon.hero.isAlive() && Dungeon.hero.ready
 				&& !Dungeon.hero.resting && Dungeon.hero.curAction == null
 				&& Dungeon.hero.sprite != null && !Dungeon.hero.sprite.isMoving
@@ -948,7 +954,11 @@ public class GameScene extends PixelScene {
     }
 
     public static boolean requestChronoflowDeathRebuild(Game.SceneChangeCallback callback) {
-        if (!chronoflowDeathContext() || !ChronoflowBlessing.pending()
+        return requestChronoflowAutomaticRebuild(callback);
+    }
+
+    public static boolean requestChronoflowAutomaticRebuild(Game.SceneChangeCallback callback) {
+        if (!chronoflowDeathContext() || !(ChronoflowBlessing.pending() || ChronoflowCurse.pending())
                 || Actor.processing() || (actorThread != null && actorThread.isAlive())) return false;
         return queueChronoflowRebuild(callback);
     }
@@ -1001,6 +1011,10 @@ public class GameScene extends PixelScene {
             ChronoflowBlessing.finishPending();
             return;
         }
+        if (ChronoflowCurse.pending()) {
+            ChronoflowCurse.finishPending();
+            return;
+        }
         // The restored hero remains at the input gate; do not run scene or
         // actor updates until the visual tape has reached its anchor.
         if (chronoflowReplay != null) {
@@ -1031,8 +1045,16 @@ public class GameScene extends PixelScene {
             ChronoflowBlessing.finishPending();
             return;
         }
+        if (ChronoflowCurse.pending()) {
+            ChronoflowCurse.finishPending();
+            return;
+        }
 		ChronoflowManual.stableFrame();
         ChronoflowBlessing.checkpoint(false);
+        if (ChronoflowCurse.checkpoint(false)) {
+            ChronoflowCurse.finishPending();
+            return;
+        }
 
 		if (notifyDelay > 0) notifyDelay -= Game.elapsed;
 
@@ -1198,7 +1220,7 @@ public class GameScene extends PixelScene {
 	
 	@Override
 	protected void onBackPressed() {
-        if (ChronoflowBlessing.pending()) return;
+        if (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) return;
 		if (!cancel()) {
 			add( new WndGame() );
 		}
@@ -1774,7 +1796,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public static void handleCell( int cell ) {
-		if (chronoflowRebuilding || chronoflowReplayActive() || ChronoflowBlessing.pending()) return;
+		if (chronoflowRebuilding || chronoflowReplayActive() || ChronoflowBlessing.pending() || ChronoflowCurse.pending()) return;
 		cellSelector.select( cell, PointerEvent.LEFT );
 	}
 	
@@ -1881,7 +1903,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public static void checkKeyHold(){
-        if (ChronoflowBlessing.pending()) return;
+        if (ChronoflowBlessing.pending() || ChronoflowCurse.pending()) return;
 		cellSelector.processKeyHold();
 	}
 	
