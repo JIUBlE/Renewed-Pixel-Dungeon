@@ -25,5 +25,6 @@ tasks.register('seedManifestReference', JavaExec) {
     workingDir = file('src/main/assets')
     args file("${buildDir}/seed-manifest-v3.tsv").absolutePath,
             project.findProperty('manifestStart') ?: '0',
-            project.findProperty('manifestCount') ?: '2'
+            project.findProperty('manifestCount') ?: '2',
+            project.findProperty('auditCount') ?: '16'
 }

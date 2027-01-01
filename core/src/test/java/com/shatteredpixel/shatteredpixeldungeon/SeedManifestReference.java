@@ -106,7 +106,7 @@ public final class SeedManifestReference {
      * This diagnostic does not claim that item attributes/positions match just because
      * the content card states match; those are separate verification stages.
      */
-    private static void audit(long seed) {
+    private static boolean audit(long seed) {
         int art=Generator.Category.ARTIFACT.ordinal();
         fresh(seed, ArtifactReservations.VERSION);
         Generator.initializeContentDeck();
@@ -152,7 +152,7 @@ public final class SeedManifestReference {
                 seed,preview.size(),deckMismatch,artifactMismatch,categories,previewNanos/1e6,worldNanos/1e6);
         if(deckMismatch!=0) {
             System.out.println("RESERVATION_NOT_CERTIFIED seed="+seed+"; preview and world differ");
-            return;
+            return false;
         }
         // With an admitted mask, artificially exhaust the gameplay artifact pool
         // before the first real floor and add independent runtime draws throughout.
@@ -176,7 +176,7 @@ public final class SeedManifestReference {
                 System.out.println("MANIFEST_DIFF seed="+seed+" floor="+d);
                 for(String row:lacking) System.out.println("EXPECTED_ONLY "+row);
                 for(String row:surplus) System.out.println("ACTUAL_ONLY "+row);
-                throw new AssertionError("reserved actual item manifest diverged at "+seed+"/"+d);
+                return false;
             }
             if(!preview.get(d).equals(Generator.inspectContentDeck()))
                 throw new AssertionError("reserved content diverged at "+seed+"/"+d);
@@ -189,9 +189,10 @@ public final class SeedManifestReference {
                 throw new AssertionError("exhausted gameplay pool revived");
         }
         System.out.println("PASS: RESERVED_CONTENT seed="+seed+" protected all 20 ordinary-floor card states and actual item manifests against runtime draws");
+        return true;
     }
 
-    private static void run(Path scratch, Path output, long start, int count) throws Exception {
+    private static void run(Path scratch, Path output, long start, int count, int auditCount) throws Exception {
         new Game(null,null);
         Game.version="4.0.4-Renewed-experiment"; Game.versionCode=937;
         GameSettings.set(Gdx.app.getPreferences("seed-manifest-reference"));
@@ -214,14 +215,18 @@ public final class SeedManifestReference {
         }
         System.out.println("Actual-world baseline manifest exported: "+count+" seeds x 20 main floors");
         // Separate audit; v3 manifest schema and reference remain unchanged.
-        for(long seed=start;seed<start+Math.min(count,4);seed++) audit(seed);
+        int passed=0;
+        for(long seed=start;seed<start+auditCount;seed++) if(audit(seed)) passed++;
+        System.out.println("CONTENT_AUDIT_TOTAL passed="+passed+" total="+auditCount);
+        if(passed!=auditCount) throw new AssertionError("content audit has "+(auditCount-passed)+" non-certified seeds");
     }
 
     public static void main(String[] args) throws Exception {
-        if(args.length!=3) throw new IllegalArgumentException("output start count");
+        if(args.length!=3 && args.length!=4) throw new IllegalArgumentException("output start count [auditCount]");
         Path output=Path.of(args[0]).toAbsolutePath();
         long start=Long.parseLong(args[1]); int count=Integer.parseInt(args[2]);
-        if(start<0||count<1||count>10000||start>5429503678976L-count) throw new IllegalArgumentException("seed window");
+        int auditCount=args.length==4 ? Integer.parseInt(args[3]) : Math.min(count,4);
+        if(start<0||count<1||count>10000||auditCount<0||auditCount>10000||start>5429503678976L-Math.max(count,auditCount)) throw new IllegalArgumentException("seed window");
         Path scratch=Files.createTempDirectory("renewed-seed-manifest-");
         CountDownLatch finished=new CountDownLatch(1);
         AtomicReference<Throwable> error=new AtomicReference<>();
@@ -229,7 +234,7 @@ public final class SeedManifestReference {
         cfg.preferencesDirectory=scratch.resolve("prefs").toString()+"/";
         HeadlessApplication app=new HeadlessApplication(new ApplicationAdapter(){
             @Override public void create(){
-                try { run(scratch,output,start,count); }
+                try { run(scratch,output,start,count,auditCount); }
                 catch(Throwable t){error.set(t);}
                 finally{finished.countDown();Gdx.app.exit();}
             }

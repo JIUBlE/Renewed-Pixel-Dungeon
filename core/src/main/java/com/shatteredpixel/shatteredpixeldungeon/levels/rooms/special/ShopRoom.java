@@ -381,7 +381,12 @@ public class ShopRoom extends SpecialRoom {
 	protected static Bag ChooseBag(Belongings pack){
 
 		//generate a hashmap of all valid bags.
-		HashMap<Bag, Integer> bags = new HashMap<>();
+		// In v4 equal inventory savings use the fixed class insertion order.
+        // Identity-hash iteration otherwise lets identical seed/profile runs pick
+        // different bags depending on unrelated object allocations.
+        HashMap<Bag, Integer> bags = Dungeon.generationVersion >=
+                com.shatteredpixel.shatteredpixeldungeon.items.ArtifactReservations.VERSION
+                ? new java.util.LinkedHashMap<>() : new HashMap<>();
 		if (!Dungeon.LimitedDrops.VELVET_POUCH.dropped()) bags.put(new VelvetPouch(), 1);
 		if (!Dungeon.LimitedDrops.SCROLL_HOLDER.dropped()) bags.put(new ScrollHolder(), 0);
 		if (!Dungeon.LimitedDrops.POTION_BANDOLIER.dropped()) bags.put(new PotionBandolier(), 0);
