@@ -83,7 +83,13 @@ impl LayoutRun{
     pub fn new(seed:u64)->Self{
         // Dungeon.init offsets by one, then consumes label/color/gem permutations.
         let mut rng=Rng::game(seed.wrapping_add(1));
-        for _ in 0..3{for n in (1..=12).rev(){rng.bounded(n);}}
+        // Same rejection limits as Java nextInt(n), but the permutation
+        // values are unused here. No division/remainder on the hot path.
+        const LIMITS:[u32;12]={
+            let mut a=[0;12];let mut n=1u32;
+            while n<=12{a[(n-1) as usize]=((1u64<<31)/n as u64*n as u64-1) as u32;n+=1;}a
+        };
+        for _ in 0..3{for &limit in LIMITS.iter().rev(){rng.discard_bounded_limit(limit);}}
         let mut equip=EQUIP;let mut consum=CONSUMABLE;shuffle(&mut equip,&mut rng);shuffle(&mut consum,&mut rng);
         let mut special=[Empty;19];special[0]=consum[0];
         for i in 0..equip.len(){special[2*i+1]=equip[i];special[2*i+2]=consum[i+1];}

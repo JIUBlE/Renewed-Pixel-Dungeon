@@ -52,6 +52,13 @@ impl Rng {
         }
     }
 
+    /// Skip nextInt(bound) when its value is unused, retaining rejection
+    /// exactly. limit = floor(2^31 / bound) * bound - 1.
+    #[inline]
+    pub(crate) fn discard_bounded_limit(&mut self,limit:u32){
+        while self.bits(31)>limit{}
+    }
+
     /// Exponentiation by squaring of the affine LCG transition.
     pub fn advance(&mut self, mut count: u32) {
         let mut multiplier = MULTIPLIER;

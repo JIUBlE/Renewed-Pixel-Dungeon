@@ -18,9 +18,41 @@ const fn initial_mask()->u32{
     m
 }
 const INITIAL_MASK:u32=initial_mask();
-struct ArtifactState{general:General,mask:u32,deck_rng:Rng}
+// Packed cumulative thresholds: ten 6-bit lanes for the non-gold categories.
+// All partial sums are <= 25. The sixth bit is a borrow guard; subtracting
+// a replicated (target + 1) yields one parallel comparison per lane.
+// A gold draw only decrements total; every other draw decrements its suffix.
+const fn lane_ones()->u64{let mut x=0;let mut i=0;while i<10{x|=1u64<<(6*i);i+=1;}x}
+const LANE_ONES:u64=lane_ones();
+const LANE_HIGH:u64=LANE_ONES<<5;
+const fn cumulative(first:bool)->(u64,u8){
+    let w=if first{GENERAL_FIRST}else{GENERAL_SECOND};
+    let mut i=0;let mut sum=0u8;let mut lanes=0;
+    while i<CATEGORIES.len(){sum+=w[CATEGORIES[i]];assert!(sum<32);lanes|=(sum as u64)<<(6*i);i+=1;}
+    (lanes,sum+w[GOLD])
+}
+const GENERAL_CUM:[(u64,u8);2]=[cumulative(false),cumulative(true)];
+struct ArtifactGeneral{lanes:u64,total:u8,first:bool}
+impl ArtifactGeneral{
+    fn new(seed:u64)->Self{
+        let first=Rng::game(seed^GENERAL).bounded(2)==0;
+        let(lanes,total)=GENERAL_CUM[first as usize];Self{lanes,total,first}
+    }
+    #[inline]
+    fn draw(&mut self,rng:&mut Rng)->bool{
+        if self.total==0{self.first=!self.first;(self.lanes,self.total)=GENERAL_CUM[self.first as usize];}
+        let target=(rng.float()*f32::from(self.total)) as u64;
+        self.total-=1;
+        if target>=self.lanes>>54{return false} // gold
+        let comparisons=((self.lanes|LANE_HIGH)-(target+1)*LANE_ONES)&LANE_HIGH;
+        let slot=(comparisons.trailing_zeros()/6) as usize;
+        self.lanes-=LANE_ONES&(!0u64<<(6*slot));
+        slot==5 // ARTIFACT position in CATEGORIES
+    }
+}
+struct ArtifactState{general:ArtifactGeneral,mask:u32,deck_rng:Rng}
 impl ArtifactState{
-    fn new(seed:u64)->Self{Self{general:General::new(seed),mask:INITIAL_MASK,deck_rng:Rng::game(category_seed(seed,ARTIFACT))}}
+    fn new(seed:u64)->Self{Self{general:ArtifactGeneral::new(seed),mask:INITIAL_MASK,deck_rng:Rng::game(category_seed(seed,ARTIFACT))}}
     #[inline]
     fn draw(&mut self,rng:&mut Rng,depth:u32)->Option<Item>{
         if self.mask==0{return None}
@@ -34,7 +66,7 @@ impl ArtifactState{
     }
     #[inline]
     fn general(&mut self,rng:&mut Rng,depth:u32)->Option<Item>{
-        if self.general.draw(rng)==ARTIFACT{self.draw(rng,depth)}else{None}
+        if self.general.draw(rng){self.draw(rng,depth)}else{None}
     }
 }
 // These skips are exact local RNG transcripts, not probability estimates.
@@ -66,11 +98,11 @@ const fn default_weights()->[f32;N]{
 }
 const DEFAULT_WEIGHTS:[f32;N]=default_weights();
 
-fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
+fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
     let mut state=ArtifactState::new(seed);
     let mut layout=LayoutRun::new(seed);
     let mut floor_rng=Rng::game(seed);floor_rng.advance(2);
-    macro_rules! output{($i:expr)=>{if let Some(i)=$i{if emit(fields(i)){return Ok(())}}}}
+    macro_rules! output{($i:expr)=>{if let Some(i)=$i{if emit(i){return Ok(())}}}}
     for depth in 1..=24{
         if state.mask==0{return Ok(())}
         let floor=floor_rng.long();
@@ -82,7 +114,7 @@ fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
             let mut rng=item_rng(floor,ordinal);
             if let Some(mut item)=state.general(&mut rng,depth){
                 if natural_cleansing(floor,depth,ordinal){item.cursed=false;}
-                if emit(fields(item)){return Ok(())}
+                if emit(item){return Ok(())}
             }
         }
         let rooms=layout.rooms_at(floor,depth,feeling);
@@ -90,7 +122,7 @@ fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
             if let Some(mut i)=state.draw(&mut rng,depth){
                 i.level=match i.name(){"TimekeepersHourglass"|"EtherealChains"=>3,"SandalsOfNature"=>2,_=>5};
                 i.cursed=false;
-                if emit(fields(i)){return Ok(())}
+                if emit(i){return Ok(())}
             }
         }
         // Match numeric room IDs. Only the following sources can consume an
@@ -116,7 +148,7 @@ fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
                         ring_random(&mut rng);
                         if let Some(mut i)=state.draw(&mut rng,depth){
                             if rng.float()<0.1{i.cursed=false;}
-                            if emit(fields(i)){return Ok(())}
+                            if emit(i){return Ok(())}
                         }
                     }
                 }
@@ -138,7 +170,7 @@ fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
                     if rng.bounded(10)==2{
                         if let Some(mut i)=state.draw(&mut rng,depth){
                             i.cursed=false;
-                            if emit(fields(i)){return Ok(())}
+                            if emit(i){return Ok(())}
                         }
                     }
                 }
@@ -151,9 +183,8 @@ fn visit(seed:u64,mut emit:impl FnMut(ItemRecord)->bool)->Result<(),String>{
 pub(super) fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,String>{
     if INITIAL_MASK&(1<<target.slot)==0{return Ok(false)}
     let mut found=false;
-    let name=target.name();
     visit(seed,|i|{
-        if i.name!=name{return false}
+        if i.id!=target{return false}
         found=i.level>=min_level&&(!uncursed||!i.cursed);
         // Even a rejected draw consumes this unique artifact permanently.
         true
@@ -171,7 +202,7 @@ mod tests{
             }
             false
         };
-        if projected{visit(seed,&mut collect).unwrap();}
+        if projected{visit(seed,|i|collect(fields(i))).unwrap();}
         else{
             let mut world=super::super::world::WorldPlan::new(seed);
             while let Some(floor)=world.next_floor().unwrap(){
@@ -182,6 +213,15 @@ mod tests{
             }
         }
         records
+    }
+    #[test]
+    fn packed_general_equals_card_draw(){
+        for seed in 0..10000{
+            let mut fast=ArtifactGeneral::new(seed);let mut exact=General::new(seed);
+            let mut a=Rng::game(seed^0x534541524348);let mut b=a;
+            for _ in 0..200{assert_eq!(fast.draw(&mut a),exact.draw(&mut b)==ARTIFACT,"{seed}");}
+            assert_eq!(a,b);
+        }
     }
     #[test]
     fn all_artifact_projections_10000(){

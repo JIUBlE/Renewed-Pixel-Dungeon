@@ -6,6 +6,7 @@ on:
       - 'seed-search/**'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/**'
       - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedWorldSourceReference.java'
+      - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedLayoutReference.java'
       - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedPhysicalPlacementReference.java'
       - 'core/build.gradle'
       - '.github/workflows/renewed-world-v5.yml'
@@ -51,6 +52,12 @@ jobs:
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 100000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 100000 "$(nproc)"
       - name: Million-candidate exact artifact search benchmark
+        run: |
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 1000000 "$(nproc)"
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world TimekeepersHourglass 3 any 1000000 "$(nproc)"
+      - name: Native CPU optimized artifact benchmark (desktop only)
+        env:
+          RUSTFLAGS: "-C target-cpu=native"
         run: |
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 1000000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world TimekeepersHourglass 3 any 1000000 "$(nproc)"

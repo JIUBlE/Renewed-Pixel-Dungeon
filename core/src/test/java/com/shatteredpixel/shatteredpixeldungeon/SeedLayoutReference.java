@@ -62,7 +62,7 @@ public final class SeedLayoutReference {
                     try(Generator.ContentScope scope=Generator.openContentDeck()) {
                         level.auditContentSources((source,ordinal,large,before,after,loot,extra)->{
                             if(source.equals("Supply")) supply[0]=supplies(loot);
-                            else if(ordinal>=0&&!source.equals("NaturalContainer")) rooms.add(source);
+                            else if(ordinal>=0&&!source.equals("NaturalContainer")&&!source.equals("RoomAux")) rooms.add(source);
                         });
                         scope.commit();
                     }
