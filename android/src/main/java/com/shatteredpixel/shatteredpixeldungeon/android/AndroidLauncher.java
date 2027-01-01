@@ -61,14 +61,6 @@ public class AndroidLauncher extends AndroidApplication {
 	protected void onCreate (Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 
-        // Set before creating the game and before a new hero is initialized.
-        // No production or ordinary debug APK enables the playtest fixture.
-        if (BuildConfig.DEBUG && BuildConfig.CHRONOFLOW_PLAYTEST) {
-            System.setProperty("chronoflow.playtest", "true");
-            System.setProperty("chronoflow.testtools", "true");
-            System.setProperty("chronoflow.level", "0");
-        }
-
 		try {
 			GdxNativesLoader.load();
 			FreeType.initFreeType();
@@ -175,8 +167,9 @@ public class AndroidLauncher extends AndroidApplication {
 
 		AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
 		config.depth = 0;
-        // The playtest replay can downsample on GLES3; libGDX falls back to GLES2.
-        if (BuildConfig.DEBUG && BuildConfig.CHRONOFLOW_PLAYTEST) config.useGL30 = true;
+        // Use the tested GPU downsampling path where GLES3 is supported.
+        // libGDX falls back to GLES2 on older devices.
+        config.useGL30 = true;
 
 		//we manage this ourselves
 		config.useImmersiveMode = false;

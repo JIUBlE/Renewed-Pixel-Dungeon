@@ -41,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
@@ -359,8 +360,9 @@ public class Trinity extends ArmorAbility {
 					if (Statistics.itemTypesDiscovered.contains(cls)) {
 						discoveredClasses.add(cls);
 					}
-					//no tome specifically
+					// The unique watch requires its own persistent timeline and is not a temporary effect.
 					discoveredClasses.remove(HolyTome.class);
+					discoveredClasses.remove(ChronoflowPocketWatch.class);
 				}
 			}
 

@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
+import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentLedger;
 import com.watabou.utils.Bundle;
@@ -61,10 +62,12 @@ public class TemporalFragment extends Item {
         if (!watch.absorbFragment()) {
             GLog.p(Messages.get(this, "maxlevel"));
         } else {
+            Catalog.countUse(watch.getClass());
             GLog.p(Messages.get(this, "levelup"));
             Sample.INSTANCE.play(Assets.Sounds.DEWDROP);
             GameScene.pickUp(this, pos);
         }
+        Catalog.setSeen(getClass());
         Statistics.itemTypesDiscovered.add(getClass());
         hero.spendAndNext(pickupDelay());
         return true;

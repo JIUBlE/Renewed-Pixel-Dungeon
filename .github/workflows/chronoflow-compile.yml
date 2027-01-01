@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/chronoflow-pocket-watch
+      - develop
     paths-ignore:
       - 'design/**'
   workflow_dispatch:

@@ -25,12 +25,6 @@ tasks.register('debug', JavaExec) {
     systemProperty 'Implementation-Version', appVersionCode
     systemProperty 'Developer-Email', appDevEmail
 
-    // This opt-in fixture affects new debug runs only, never release builds.
-    if (project.hasProperty('chronoflowPlaytest')) {
-        systemProperty 'chronoflow.playtest', 'true'
-        systemProperty 'chronoflow.level', project.findProperty('chronoflowLevel') ?: '0'
-    }
-
     if (osName.contains('mac')) {
         jvmArgs '-XstartOnFirstThread'
     }
@@ -142,7 +136,7 @@ tasks.register('chronoflowGraphicalSmoke', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass.set('com.shatteredpixel.shatteredpixeldungeon.desktop.ChronoflowGraphicalSmoke')
-    systemProperty 'Specification-Version', appVersionName + "-INDEV"
+    systemProperty 'Specification-Version', appVersionName
     systemProperty 'Implementation-Version', appVersionCode
     systemProperty 'chronoflow.screenshots', layout.buildDirectory.dir('chronoflow-graphical').get().asFile.absolutePath
     if (osName.contains('mac')) {

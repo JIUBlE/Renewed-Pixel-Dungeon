@@ -22,7 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -141,15 +140,6 @@ public enum HeroClass {
 			case CLERIC:
 				initCleric( hero );
 				break;
-		}
-
-		// Opt-in desktop debug fixture only; never changes normal artifact generation.
-		if (ChronoflowManual.enabled()) {
-			com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch watch =
-					new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch();
-			int testLevel = Math.max(0, Math.min(10, Integer.getInteger("chronoflow.level", 0)));
-			for (int n = 0; n < testLevel; n++) watch.upgrade();
-			watch.identify().collect();
 		}
 
 		if (SPDSettings.quickslotWaterskin()) {

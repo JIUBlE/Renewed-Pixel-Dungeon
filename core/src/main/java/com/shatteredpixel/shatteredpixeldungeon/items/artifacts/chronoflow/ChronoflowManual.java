@@ -15,7 +15,6 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.Random;
 
 /**
@@ -47,10 +46,6 @@ public final class ChronoflowManual {
             this.world = new Dungeon.ChronoflowWorld();
             this.sealed = level.locked;
         }
-    }
-
-    public static boolean enabled() {
-        return DeviceCompat.isDebug() && Boolean.getBoolean("chronoflow.playtest");
     }
 
     public static boolean timeConflict(Hero hero) {
@@ -107,7 +102,7 @@ public final class ChronoflowManual {
     private static boolean immune(Hero hero) { return hero.buff(MagicImmune.class) != null; }
 
     private static boolean usable(Hero hero, ChronoflowPocketWatch watch) {
-        return enabled() && hero == Dungeon.hero && hero != null && hero.isAlive()
+        return hero == Dungeon.hero && hero != null && hero.isAlive()
                 && watch.isEquipped(hero) && !watch.cursed && !immune(hero) && !timeConflict(hero)
                 && GameScene.chronoflowCanInteract();
     }

@@ -26,7 +26,7 @@ public final class ChronoflowFragments {
     private ChronoflowFragments() {}
 
     public static int placeOnNewFloor(RegularLevel level) {
-        if (!ChronoflowManual.enabled() || !ChronoflowFragmentPlan.ordinaryMainFloor(Dungeon.depth, Dungeon.branch)
+        if (!ChronoflowFragmentPlan.ordinaryMainFloor(Dungeon.depth, Dungeon.branch)
                 || Dungeon.hero == null || Dungeon.level != null) return 0;
 
         Hero hero = Dungeon.hero;

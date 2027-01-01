@@ -648,7 +648,7 @@ public class Dungeon {
 			lastPlayed = Game.realTime;
             ChronoflowFragmentLedger.identify(level);
 			Bundle run = createRunBundle(version, lastPlayed);
-            if (ChronoflowManual.enabled()) ChronoflowCurse.storeLedger(run);
+            ChronoflowCurse.storeLedger(run);
             ChronoflowFragmentLedger.store(run);
             FileUtils.bundleToFile(GamesInProgress.gameFile(save), run);
 		} catch (IOException e) {

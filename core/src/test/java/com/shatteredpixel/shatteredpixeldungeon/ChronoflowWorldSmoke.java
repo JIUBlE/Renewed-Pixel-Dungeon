@@ -12,6 +12,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
@@ -105,12 +108,11 @@ public final class ChronoflowWorldSmoke {
         // Instantiate only the Game singleton for static helpers; do not create
         // a real GL scene or run the Game application listener.
         new Game(null, null);
-        Game.version = "4.0.4-INDEV";
+        Game.version = "4.0.4-Workshop.1";
         Game.versionCode = 937; // upstream v4.0.4
         GameSettings.set(Gdx.app.getPreferences("chronoflow-smoke"));
         FileUtils.setDefaultFileProperties(Files.FileType.Absolute, scratch.resolve("saves").toString() + "/");
         SPDSettings.challenges(0);
-        System.setProperty("chronoflow.playtest", "false");
         Dungeon.seed = 123456789L;
         GamesInProgress.selectedClass = HeroClass.WARRIOR;
         Dungeon.init();
@@ -264,7 +266,51 @@ public final class ChronoflowWorldSmoke {
         check(Dungeon.hero.ready && !history.contains(frame), "input boundary and discarded anchor");
         check(priorFiles.equals(saveFiles(scratch.resolve("saves"))), "no save files written by rewind");
         System.out.println("PASS: " + checks + " real Dungeon world round-trip checks");
+        testArtifactRegistration();
         testNaturalFragments();
+    }
+
+    private static void testArtifactRegistration() {
+        check(!com.watabou.utils.DeviceCompat.isDebug(), "normal build gameplay, no debug version");
+        check(Catalog.ARTIFACTS.items().contains(ChronoflowPocketWatch.class),
+                "watch is in the ordinary artifact catalog");
+        check(Catalog.MISC_CONSUMABLES.items().contains(TemporalFragment.class),
+                "fragment is in the ordinary consumable catalog");
+        Bundle old = new Bundle();
+        Generator.storeInBundle(old);
+        float[] deck = new float[13]; // every old artifact exhausted
+        old.put("artifact_probs", deck);
+        Generator.restoreFromBundle(old);
+        Artifact only = Generator.randomArtifact();
+        check(only instanceof ChronoflowPocketWatch && only.level()==0,
+                "legacy deck preserves exhausted artifacts and adds one normal +0 watch");
+        check(((ChronoflowPocketWatch) only).chargePercent()==100,
+                "naturally generated watch begins with negotiated initial charge");
+        check(Generator.randomArtifact()==null, "legacy deck permits no duplicate watch");
+        Bundle legacy = new Bundle();
+        Generator.storeInBundle(legacy);
+        float[] preKey = new float[12];
+        legacy.put("artifact_probs", preKey);
+        Generator.restoreFromBundle(legacy);
+        Bundle migrated = new Bundle();
+        Generator.storeInBundle(migrated);
+        float[] state = migrated.getFloatArray("artifact_probs");
+        check(state.length==14 && state[9]==1f && state[13]==1f,
+                "pre-key save migration retains upstream key insertion and appends watch");
+        Generator.fullReset();
+        Bundle fresh = new Bundle();
+        Generator.storeInBundle(fresh);
+        state = fresh.getFloatArray("artifact_probs");
+        check(state.length==14 && state[13]==1f && state[2]==0f && state[5]==0f,
+                "watch weight 1 and class-exclusive artifact weights preserved");
+        java.util.HashSet<Class<?>> found = new java.util.HashSet<>();
+        int watches=0;
+        for (Artifact item; (item=Generator.randomArtifact()) != null;) {
+            check(found.add(item.getClass()), "ordinary artifact pool contains unique class");
+            if (item instanceof ChronoflowPocketWatch) watches++;
+        }
+        check(watches==1 && found.size()==12, "ordinary pool includes one watch and eleven original random artifacts");
+        Generator.fullReset();
     }
 
     private static int fragmentCount(Level level) {
@@ -293,14 +339,12 @@ public final class ChronoflowWorldSmoke {
     /** Generate real seeded game levels with the new hook, not mock plans. */
     private static void testNaturalFragments() throws Exception {
         int oldChecks=checks;
-        System.setProperty("chronoflow.playtest", "false");
         Dungeon.level=null;
         Dungeon.seed=20270101L;
         GamesInProgress.selectedClass=HeroClass.WARRIOR;
         Dungeon.init();
-        System.setProperty("chronoflow.playtest", "true");
         check(Dungeon.hero.belongings.getItem(ChronoflowPocketWatch.class)==null,
-                "fixture begins with no watch despite enabling playtest after starting");
+                "normal new game begins without a watch");
         Dungeon.depth=1;
         Level first=Dungeon.newLevel();
         check(fragmentCount(first)==0 && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==0,

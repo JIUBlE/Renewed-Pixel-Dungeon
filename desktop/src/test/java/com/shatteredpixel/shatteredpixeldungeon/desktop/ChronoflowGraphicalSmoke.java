@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -444,7 +446,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
 
     private ChronoflowPocketWatch watch() {
         ChronoflowPocketWatch item = Dungeon.hero.belongings.getItem(ChronoflowPocketWatch.class);
-        if (item == null) throw new AssertionError("Debug watch not granted");
+        if (item == null) throw new AssertionError("Test fixture watch not found");
         return item;
     }
 
@@ -748,26 +750,6 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         hourglassOptions = null;
     }
 
-    private void openTestMenu() throws Exception {
-        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_TEST_TOOLS);
-        List<WndOptions> options = new ArrayList<>();
-        for (Gizmo child : children(Game.scene())) if (child instanceof WndOptions) options.add((WndOptions) child);
-        check(options.size() == 1, "explicit test tools opt-in opens actual options window");
-        hourglassOptions = options.get(0);
-        windowReadyAfter = System.nanoTime() + 300_000_000L;
-    }
-
-    private void clickTestOption(String key) throws Exception {
-        String label = Messages.get(ChronoflowPocketWatch.class, key);
-        List<RedButton> matching = new ArrayList<>();
-        for (Gizmo child : children(hourglassOptions))
-            if (child instanceof RedButton && ((RedButton) child).text().equals(label)) matching.add((RedButton)child);
-        check(matching.size() == 1, "localized test option visible: " + key);
-        pointerClick(matching.get(0));
-        check(hourglassOptions.parent == null, "test option closes normally: " + key);
-        hourglassOptions = null;
-    }
-
     private void assertTimeConflict(String kind) {
         check(ChronoflowManual.timeConflict(Dungeon.hero), kind + " recognized as time conflict");
         check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD), kind + " removes active record option");
@@ -782,8 +764,18 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 0:
                 if (!soundProbeReady()) return;
                 check(Dungeon.depth == 1 && Dungeon.hero.isAlive(), "generated floor entered through InterlevelScene");
+                check(Dungeon.hero.belongings.getItem(ChronoflowPocketWatch.class)==null, "normal fresh run has no free watch");
+                check(!com.watabou.utils.DeviceCompat.isDebug(), "graphical fixture runs with production gameplay");
+                // Fixture injection lives exclusively in src/test, never in shipped game code.
+                ChronoflowPocketWatch fixture = new ChronoflowPocketWatch();
+                fixture.level(10);
+                Generator.removeArtifact(ChronoflowPocketWatch.class);
+                check(fixture.identify().collect(), "test-only fixture collected through the ordinary inventory path");
+                check(Catalog.ARTIFACTS.items().contains(ChronoflowPocketWatch.class)
+                        && Catalog.isSeen(ChronoflowPocketWatch.class), "normally identified watch appears in artifact catalog");
+                check(Catalog.MISC_CONSUMABLES.items().contains(TemporalFragment.class), "fragment is registered in consumable catalog");
                 check(Messages.lang() == Languages.CHI_SMPL && watch().name().contains("时光洪流怀表"), "simplified Chinese watch localization");
-                check(watch().level() == 10 && watch().chargePercent() == 100, "debug +10 watch in real inventory");
+                check(watch().level() == 10 && watch().chargePercent() == 100, "test-only +10 fixture in real inventory");
                 check(!watch().isEquipped(Dungeon.hero), "watch initially in backpack");
                 open();
                 phase++;
@@ -1344,11 +1336,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(sameTime(blessingStarted + 1) && watch().isBlessed()
                         && watch().name().contains("受祝福") && watch().info().equals(Messages.get(watch(), "desc_blessed")) && watch().info().endsWith("重新拥有可能。"),
                         "one-turn vanilla-style blessing and independent Chinese description");
-                System.setProperty("chronoflow.testtools", "true");
-                check(watch().info().equals(Messages.get(watch(), "desc_blessed"))
-                        && !watch().info().contains("若怀表能量已满"),
-                        "test-tools mode also shows only the updated poetic blessing text");
-                System.clearProperty("chronoflow.testtools");
+                check(!watch().info().contains("若怀表能量已满"), "production blessing shows only the updated poetic text");
                 check(watch().glowing() != null && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_BLESS),
                         "blessed glow and unavailable repeat blessing");
                 screenshot("22-blessed-watch.png");
@@ -1760,60 +1748,19 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         "actual disk reload preserves upgrade and global fragment budget without recreating collected fragment");
                 screenshot("36-fragment-reloaded.png");
                 System.out.println("PASS: " + (checks - preFragmentChecks) + " additional natural fragment pickup/rewind/save checks");
-                check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
-                        "normal desktop opt-in watch has no test tools unless separately requested");
-                System.setProperty("chronoflow.testtools", "true");
-                check(watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
-                        "explicit test-tools flag exposes the localized watch action");
+                check(Catalog.isSeen(TemporalFragment.class)
+                        && Catalog.useCount(ChronoflowPocketWatch.class) > 0, "normal fragment absorption registers journal discovery and watch upgrade");
+                check(!watch().actions(Dungeon.hero).contains("TEST_TOOLS"), "production watch has no test action");
                 unchangedTime=gameTime();
-                openTestMenu();
-                phase=162;
-                break;
-            case 162:
-                screenshot("37-playtest-tools.png");
-                clickTestOption("test_refill");
-                check(watch().chargePercent()==100 && sameTime(unchangedTime), "debug UI refills watch without advancing game time");
-                openTestMenu();
-                phase=163;
-                break;
-            case 163:
-                int beforeToolsFragments=groundFragments();
-                clickTestOption("test_fragment");
-                check(groundFragments()==beforeToolsFragments+1 && sameTime(unchangedTime)
-                        && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget,
-                        "debug UI creates a real ground fragment without consuming turn or natural drop budget");
-                openTestMenu();
-                phase=164;
-                break;
-            case 164:
-                skin().empty();
-                clickTestOption("test_dew");
-                check(skin().isFull() && sameTime(unchangedTime), "debug UI fills actual waterskin without changing time");
-                openTestMenu();
-                phase=165;
-                break;
-            case 165:
-                clickTestOption("test_curse");
-                check(watch().cursed && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD),
-                        "test curse still applies ordinary cursed-watch restrictions");
-                openTestMenu();
-                phase=166;
-                break;
-            case 166:
-                clickTestOption("test_uncurse");
-                check(!watch().cursed && sameTime(unchangedTime), "debug UI removes watch curse");
-                openTestMenu();
-                phase=167;
-                break;
-            case 167:
-                clickTestOption("test_maxlevel");
-                check(watch().level()==10 && sameTime(unchangedTime), "debug UI provides max level immediately");
-                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_RECORD);
-                check(ChronoflowManual.isRecording(watch())
-                        && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_TEST_TOOLS),
-                        "test tools cannot alter an active recording");
-                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_CANCEL_RECORD);
-                System.clearProperty("chronoflow.testtools");
+                int originalCharge=watch().chargePercent();
+                int originalLevel=watch().level();
+                watch().execute(Dungeon.hero,"TEST_TOOLS");
+                check(sameTime(unchangedTime) && watch().chargePercent()==originalCharge
+                        && watch().level()==originalLevel && children(Game.scene()).stream().noneMatch(g -> g instanceof WndOptions),
+                        "obsolete test action cannot open a menu or alter the watch");
+                // Continue late regression fixtures using test-only direct setup.
+                watch().level(10);
+                watch().charge(Dungeon.hero,25f);
                 // Return to floor one, then execute the actual chasm transition
                 // with a +10 blessed watch at 16% charge and two HP.
                 Level.beforeTransition();
@@ -1933,8 +1880,6 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         Path screenshots = Path.of(System.getProperty("chronoflow.screenshots")).toAbsolutePath();
         java.nio.file.Files.createDirectories(screenshots);
         String base = scratch.toString() + "/";
-        System.setProperty("chronoflow.playtest", "true");
-        System.setProperty("chronoflow.level", "10");
         Game.version = System.getProperty("Specification-Version");
         Game.versionCode = Integer.parseInt(System.getProperty("Implementation-Version"));
         SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base + SPDSettings.DEFAULT_PREFS_FILE, Files.FileType.Absolute)));

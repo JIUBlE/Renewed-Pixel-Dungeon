@@ -30,7 +30,8 @@ public class UpdateImpl {
 	}
 
 	public static boolean supportsUpdates(){
-		return true;
+		// Workshop has no independent update/news feed yet. Do not offer upstream releases.
+		return false;
 	}
 
 }

@@ -155,7 +155,7 @@ public final class ChronoflowBlessing {
         clearFall();
         Hero hero = Dungeon.hero;
         ChronoflowPocketWatch watch = equipped(hero);
-        if (!ChronoflowManual.enabled() || request != null || !GameScene.chronoflowDeathContext()
+        if (request != null || !GameScene.chronoflowDeathContext()
                 || !eligible(hero, watch) || !hero.isAlive()) return;
         History source = history != null && history.matches(hero, watch) ? history : new History(hero, watch);
         boolean reused = source == history;
@@ -232,7 +232,7 @@ public final class ChronoflowBlessing {
     public static void checkpoint(boolean automaticTurn) {
         // Don't block the render thread on an actor-thread serialization when
         // the actor is moving/resting. The input gate is a fallback only.
-        if (!ChronoflowManual.enabled() || request != null || !GameScene.chronoflowDeathContext()) return;
+        if (request != null || !GameScene.chronoflowDeathContext()) return;
         if (!automaticTurn && !GameScene.chronoflowCanInteract()) return;
         if (automaticTurn && !Actor.chronoflowHeroTurn()) return;
         captureCheckpoint(automaticTurn);
@@ -300,7 +300,7 @@ public final class ChronoflowBlessing {
     /** Called at entry to Hero.die, before any Ankh, ranking, bones, or death UI. */
     public static synchronized boolean intercept(Hero hero, Object cause) {
         if (protects(hero)) return true;
-        if (!ChronoflowManual.enabled() || request != null || hero != Dungeon.hero || hero.HP > 0
+        if (request != null || hero != Dungeon.hero || hero.HP > 0
                 || !GameScene.chronoflowDeathContext()) return false;
         ChronoflowPocketWatch watch = equipped(hero);
         if (!eligible(hero, watch)) return false;
@@ -319,8 +319,6 @@ public final class ChronoflowBlessing {
         catch (IllegalArgumentException e) { return false; }
         if (!ChronoflowRules.canTriggerBlessing(true, watch.cursed, watch.isBlessed(),
                 ChronoflowManual.timeConflict(hero), target != null)) {
-            if (target == null && Boolean.getBoolean("chronoflow.testtools"))
-                GLog.p(Messages.get(ChronoflowPocketWatch.class, "test_history", debugHistory()));
             return false;
         }
         request = new Request(history, target, hero, cause, time);
@@ -421,8 +419,7 @@ public final class ChronoflowBlessing {
         Hero h = Dungeon.hero;
         if (h == null) return;
         h.HP = 0;
-        if (Boolean.getBoolean("chronoflow.testtools"))
-            GLog.p(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
+        GLog.p(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
         Object cause = r.cause;
         if (reconstructed && r.causeId >= 0) {
             Actor restored = Actor.findById(r.causeId);

@@ -102,7 +102,7 @@ public final class ChronoflowCurse {
     }
 
     public static synchronized void advance(double time) {
-        if (ChronoflowManual.enabled()) ledger.advance(time);
+        ledger.advance(time);
     }
 
     /** Called after any in-memory restoration, including manual/blessed rewind. */
@@ -129,7 +129,7 @@ public final class ChronoflowCurse {
      * the same opportunity; skipped/unsafe turns do not cause catch-up rolls.
      */
     public static synchronized boolean checkpoint(boolean automaticTurn) {
-        if (!ChronoflowManual.enabled() || pending() || ChronoflowBlessing.pending()
+        if (pending() || ChronoflowBlessing.pending()
                 || !GameScene.chronoflowDeathContext()) return pending();
         Hero hero = Dungeon.hero;
         ChronoflowPocketWatch watch = equipped(hero);

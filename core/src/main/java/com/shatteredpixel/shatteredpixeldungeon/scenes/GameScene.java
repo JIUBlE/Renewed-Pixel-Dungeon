@@ -890,7 +890,7 @@ public class GameScene extends PixelScene {
             }
         }
         super.draw();
-        if (ChronoflowManual.enabled() && chronoflowReplay == null && !showingWindow()
+        if (chronoflowReplay == null && !showingWindow()
                 && !Game.switchingScene() && !chronoflowRebuilding)
             {
                 boolean stable = chronoflowCanInteract();
