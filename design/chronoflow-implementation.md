@@ -345,3 +345,77 @@ variants. No new production mechanism or balance value was changed.
 [Eleven actual screenshots (14-day CI artifact)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53099392243/artifacts/18385338630).
 The next implementation is the reverse-visual replay and approved three
 sound effects, followed by the separate blessed/curse history and ledger.
+
+
+## Phase 7 — real reverse film and approved sound integration (2027-01-01)
+
+Final implementation commit: `d971846404b219c3151b82a3c2cda5a867aa3426`.
+[Passing final CI run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53101331528)
+compiled SPD-classes, core and desktop, passed 4,024 independent rule/RNG
+assertions, 24 real-world round-trip checks and **242 real desktop graphical
+and boundary checks** (80 graphical + 162 boundary). Earlier intermediate
+runs [219 checks](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53100383156)
+and [240 checks](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53100858297)
+also passed.
+
+### Presentation implementation
+
+- The already-tested rewind transaction still restores the original world
+  and charges the reconstructed watch exactly once. The film is **visual
+  only**: it shows actual previously rendered, clean dungeon frames in
+  reverse order, including movement, combat, pickups, camera and historical
+  HUD. It never advances or resimulates the game or consumes gameplay RNG.
+  The restored scene and actor input gate stay locked until the film ends.
+- A tape exists only while recording; windows are excluded. Capture at
+  stable input boundaries and at most about 15 motion samples/second.
+  Opaque RGB pixel frames use integer-ratio nearest-neighbour reduction,
+  at most 640 pixels on the long side. Keep at most 72 frames and a 32 MiB
+  budget of retained RGB frame bytes; thin older intermediate frames while
+  retaining the anchor. Temporary full-screen GL readback and the current
+  GPU texture are additional allocations, not included in this budget.
+  The completed film lasts 2.10 seconds and ends on the original anchor.
+- The three **exact approved WAVs** are included under
+  `core/src/main/assets/sounds/`: record V2, rewind V1, completion V2.
+  Use the ordinary Sample API and game sound-volume/mute settings; no new
+  sound generation or pitch changes. Record plays only on successful
+  start, rewind only after the underlying transaction succeeds, completion
+  after the film reaches its anchor. Cancellation/expiry do not play rewind
+  or completion. Individual rewind audio stops when a committed film is
+  interrupted. The test verifies byte-for-byte SHA-256 and dispatch timing
+  using the audio-disabled desktop backend, not physical speaker output.
+- Pointer, key and scroll listeners consume input during the film; normal
+  scene/actor updates are suspended. Pause or scene destruction releases
+  all visual resources and unlocks input; an already committed rewind is
+  not undone or charged again. A recording without a clean anchor image
+  (e.g. same-frame action) or unsupported capture falls back to the restored
+  world with timed sound/input lock, rather than inventing historical images.
+  No visual frames are serialized into game saves. The ordinary message log
+  retains its history across rewind; it is not a gameplay-state snapshot.
+
+### Real combat/pickup footage
+
+The desktop fixture placed a one-HP, temporarily paralyzed Rat and a
+13-gold heap on an adjacent visible cell of the actual generated dungeon.
+Normal hero cell selection, weapon attack and item pickup killed the rat and
+collected the heap. The reverse film showed the actual later frame (13 gold,
+rat defeated), then the original anchor (0 gold, living rat and ground heap).
+The restored world contained the same rat ID, HP, cell and live sprite, plus
+the original gold heap and sprite; hero gold, position, XP and game time were
+restored; only the watch's full charge was spent. Verified actual framebuffer
+orientation, descending frame indexes, endpoint similarity, input lock,
+asset hashes, three-sound order, mute, interruption during a committed film,
+visual budget, and all previous boundary regressions.
+
+| Real playback start | Real playback anchor | Restored actual world |
+| --- | --- | --- |
+| ![Reverse film starts after combat and pickup](screenshots/chronoflow-replay/18-combat-replay-present.png) | ![Reverse film returns to recorded anchor](screenshots/chronoflow-replay/19-combat-replay-anchor.png) | ![Actual world after rewind](screenshots/chronoflow-replay/20-combat-restored-world.png) |
+
+[All 20 original test screenshots (Actions artifact, 14-day retention)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53101331528/artifacts/18385864960).
+
+The desktop run is a disposable deterministic fixture, not a completed
+normal playthrough or an Android hardware performance/audio test. Short
+films are sampled rather than lossless high-FPS screen recordings; mobile
+GL readback performance, physical audio latency, and orientation changes
+remain to be reviewed. The experimental watch remains debug opt-in, normal
+drops unchanged. Next: rolling history and blessed automatic death rewind,
+then cursed rewind and fragment discovery. Do not merge or release yet.
