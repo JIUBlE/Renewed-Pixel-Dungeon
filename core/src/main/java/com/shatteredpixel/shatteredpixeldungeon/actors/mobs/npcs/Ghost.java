@@ -230,6 +230,7 @@ public class Ghost extends NPC {
 		public static Armor.Glyph glyph;
 		
 		public static void reset() {
+			pendingPlacement = false;
 			spawned = false;
 			
 			weapon = null;
@@ -300,15 +301,41 @@ public class Ghost extends NPC {
 			}
 		}
 		
-		public static void spawn( SewerLevel level, Room room ) {
-			if (!spawned && Dungeon.depth > 1 && Random.Int( 5 - Dungeon.depth ) == 0) {
-				
+        // Transient placement flag: saved state only contains an already constructed floor.
+        private static boolean pendingPlacement;
+
+        public static void prepareContent() {
+            pendingPlacement = false;
+            if (!spawned && Dungeon.depth > 1 && Random.Int(5 - Dungeon.depth) == 0) {
+                generateReward();
+                pendingPlacement = true;
+            }
+        }
+
+        public static void spawn(SewerLevel level, Room room) {
+            if (Dungeon.generationVersion >= 3 && Dungeon.branch == 0) {
+                if (pendingPlacement) {
+                    place(level, room);
+                    pendingPlacement = false;
+                }
+                return;
+            }
+            if (!spawned && Dungeon.depth > 1 && Random.Int(5 - Dungeon.depth) == 0) {
+                place(level, room);
+                generateReward();
+            }
+        }
+
+        private static void place(SewerLevel level, Room room) {
 				Ghost ghost = new Ghost();
 				do {
 					ghost.pos = level.pointToCell(room.random());
 				} while (ghost.pos == -1 || level.solid[ghost.pos] || !level.openSpace[ghost.pos] || ghost.pos == level.exit());
 				level.mobs.add( ghost );
 				
+        }
+
+        private static void generateReward() {
 				spawned = true;
 				//dungeon depth determines type of quest.
 				//depth2=fetid rat, 3=gnoll trickster, 4=great crab
@@ -361,9 +388,8 @@ public class Ghost extends NPC {
 					glyph = null;
 				}
 
-			}
-		}
-		
+        }
+
 		public static void process() {
 			if (spawned && given && !processed && (depth == Dungeon.depth)) {
 				GLog.n( Messages.get(Ghost.class, "find_me") );
@@ -407,3 +433,4 @@ public class Ghost extends NPC {
 		}
 	}
 }
+

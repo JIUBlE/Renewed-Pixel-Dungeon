@@ -274,6 +274,7 @@ public final class ChronoflowWorldSmoke {
         testContentFirstNaturalLoot();
         testNaturalFragments();
         testV2Rooms();
+        testV3DeckIsolation();
     }
 
     private static java.util.List<String> drawWithoutMap(long seed, int layoutCalls) {
@@ -461,6 +462,99 @@ public final class ChronoflowWorldSmoke {
         System.out.println("PASS: "+(checks-start)+" experimental v2 room placement and floor checks");
     }
 
+    private static void v3Run(long seed) {
+        Dungeon.level = null;
+        Dungeon.seed = seed;
+        GamesInProgress.selectedClass = HeroClass.WARRIOR;
+        Dungeon.init();
+        Dungeon.generationVersion = com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION;
+        Generator.initializeContentDeck();
+    }
+
+    private static java.util.List<String> contentWands(long source, int n, boolean commit) {
+        java.util.ArrayList<String> result = new java.util.ArrayList<>();
+        try (Generator.ContentScope scope = Generator.openContentDeck()) {
+            Random.pushGenerator(source);
+            try {
+                for (int i=0; i<n; i++) {
+                    Item item = Generator.random(Generator.Category.WAND);
+                    result.add(item.getClass().getName()+":"+item.level()+":"+item.cursed+":"+item.quantity());
+                }
+            } finally { Random.popGenerator(); }
+            if (commit) scope.commit();
+        }
+        return result;
+    }
+
+    private static java.util.List<String> deckScenario(boolean noise) {
+        v3Run(31415926L);
+        java.util.ArrayList<String> records = new java.util.ArrayList<>();
+        for (int depth=1; depth<=24; depth++) {
+            Dungeon.depth=depth;
+            if (noise) {
+                for (int i=0;i<13;i++) {
+                    Generator.random(Generator.Category.WAND);
+                    Generator.random(Generator.Category.POTION);
+                    Generator.random(Generator.Category.SCROLL);
+                    Generator.random(Generator.Category.WEP_T3);
+                }
+            }
+            records.addAll(contentWands(777+depth, 4, true));
+        }
+        return records;
+    }
+
+    private static void testV3DeckIsolation() {
+        int start = checks;
+        check(deckScenario(false).equals(deckScenario(true)),
+                "content wand classes and item properties remain identical across 24 floors despite gameplay draws");
+
+        v3Run(9977L);
+        java.util.List<String> trial = contentWands(58, 22, false);
+        check(trial.equals(contentWands(58, 22, true)), "uncommitted content draws rollback");
+        Bundle save = new Bundle();
+        Generator.storeInBundle(save);
+        java.util.List<String> expected = contentWands(77, 12, true);
+        Generator.restoreFromBundle(save);
+        check(expected.equals(contentWands(77, 12, true)), "v3 save bundle restores content cards and draw offsets");
+        Bundle before = new Bundle();
+        Generator.storeInBundle(before);
+        Artifact runtime = Generator.randomArtifact();
+        check(runtime != null, "runtime artifact witness");
+        java.util.Set<Class<?>> seen = new java.util.HashSet<>();
+        seen.add(runtime.getClass());
+        try (Generator.ContentScope scope = Generator.openContentDeck()) {
+            Artifact artifact;
+            while ((artifact = Generator.randomArtifact()) != null)
+                check(seen.add(artifact.getClass()), "content and runtime share unique artifact pool");
+            scope.commit();
+        }
+        check(Generator.randomArtifact()==null, "committed content artifacts are also exhausted in runtime");
+        Generator.restoreFromBundle(before);
+        Artifact uncommitted;
+        try (Generator.ContentScope scope = Generator.openContentDeck()) {
+            uncommitted = Generator.randomArtifact();
+        }
+        check(uncommitted != null && Generator.randomArtifact().getClass()==uncommitted.getClass(),
+                "aborted content scope rolls back artifact reservation");
+
+        // All 20 ordinary main floors, two actual runs; no old saves enabled.
+        for(long seed : new long[]{20270101L,123456789L}) {
+            v3Run(seed);
+            for(int d=1;d<=24;d++) {
+                if (d%5==0) continue;
+                Dungeon.depth=d;
+                Level level=Dungeon.newLevel();
+                check(level.length()>0 && level instanceof RegularLevel,
+                        "v3 content deck builds main floor "+seed+"/"+d);
+                Bundle roundtrip=new Bundle();
+                Generator.storeInBundle(roundtrip);
+                Generator.restoreFromBundle(roundtrip);
+            }
+        }
+        System.out.println("PASS: "+(checks-start)+" real v3 cross-floor deck isolation, save/rollback and dungeon checks");
+    }
+
     public static void main(String[] args) throws Exception {
         Path scratch = java.nio.file.Files.createTempDirectory("chronoflow-world-smoke-");
         CountDownLatch finished = new CountDownLatch(1);
@@ -474,7 +568,7 @@ public final class ChronoflowWorldSmoke {
                 finally { finished.countDown(); Gdx.app.exit(); }
             }
         }, config);
-        if (!finished.await(60, TimeUnit.SECONDS)) {
+        if (!finished.await(120, TimeUnit.SECONDS)) {
             app.exit();
             throw new AssertionError("Timed out waiting for real game-model test");
         }

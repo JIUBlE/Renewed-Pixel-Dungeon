@@ -64,6 +64,9 @@ public class SacrificialFire extends Blob {
 
 	private Item prize;
 
+    /** Existing conditional reward, without generating or claiming a replacement. */
+    public Item contentPrize() { return prize; }
+
 	@Override
 	public Notes.Landmark landmark() {
 		return Notes.Landmark.SACRIFICIAL_FIRE;
@@ -230,3 +233,4 @@ public class SacrificialFire extends Blob {
 	}
 
 }
+

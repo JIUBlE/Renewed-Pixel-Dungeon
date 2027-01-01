@@ -42,11 +42,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 public class CrystalVaultRoom extends SpecialRoom {
+    private java.util.List<Item> plannedMimic;
 
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
 		Random.shuffle(prizeClasses);
-		return java.util.Arrays.asList(prize(), prize());
+		Item a = prize(), b = prize();
+        if (Dungeon.generationVersion >= 3) {
+            float chance = 0.1f * RatSkull.exoticChanceMultiplier();
+            if (chance > 0.1f) chance = (chance+0.1f)/2f;
+            chance *= MimicTooth.mimicChanceMultiplier();
+            if (Random.Float() < chance) plannedMimic = Mimic.planContents(CrystalMimic.class,b);
+        }
+        return java.util.Arrays.asList(a,b);
 	}
 
 
@@ -80,8 +88,9 @@ public class CrystalVaultRoom extends SpecialRoom {
 		float altChance = 1/10f * RatSkull.exoticChanceMultiplier();
 		if (altChance > 0.1f) altChance = (altChance+0.1f)/2f; //rat skull is 1/2 as effective here
 		altChance *= MimicTooth.mimicChanceMultiplier(); //mimic tooth has full effectiveness
-		if (Random.Float() < altChance){
-			level.mobs.add(Mimic.spawnAt(i2Pos, CrystalMimic.class, i2));
+		if (plannedContent() != null && Dungeon.generationVersion >= 3 ? plannedMimic != null : Random.Float() < altChance){
+            if (plannedMimic != null) level.mobs.add(Mimic.spawnPlanned(i2Pos,CrystalMimic.class,plannedMimic));
+            else level.mobs.add(Mimic.spawnAt(i2Pos, CrystalMimic.class, i2));
 		} else {
 			level.drop(i2, i2Pos).type = Heap.Type.CRYSTAL_CHEST;
 		}

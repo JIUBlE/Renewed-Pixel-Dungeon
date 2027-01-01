@@ -101,6 +101,7 @@ public abstract class RegularLevel extends Level {
 
 	// Transient: the list exists only while a new floor is being constructed.
 	private List<Item> naturalLoot;
+    private List<com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan> naturalContainers;
 	private ArrayList<Room> contentRooms;
 
 	final void prepareRoomContent(long floorSeed) {
@@ -108,19 +109,32 @@ public abstract class RegularLevel extends Level {
 		contentRooms = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
 				com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.roomSelectionSeed(floorSeed),
 				this::initRooms);
+        if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
+            com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
+                    floorSeed ^ 0x51554553544C4F33L, () -> { prepareQuestContent(); return null; });
+        }
 		for (int ordinal = 0; ordinal < contentRooms.size(); ordinal++) {
 			contentRooms.get(ordinal).prepareContent(this,
 					com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.rewardSeed(floorSeed, ordinal));
 		}
 	}
 
+    protected void prepareQuestContent() {}
+
 	final void prepareNaturalLoot(long floorSeed) {
 		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
 		naturalLoot = NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);
+        if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
+            naturalContainers = new ArrayList<>();
+            for (int i = 0; i < naturalLoot.size(); i++)
+                naturalContainers.add(com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan.prepare(
+                        floorSeed, i, Dungeon.depth, naturalLoot.get(i)));
+        }
 	}
 
 	final void clearNaturalLoot() {
 		naturalLoot = null;
+        naturalContainers = null;
 		if (contentRooms != null) for (Room room : contentRooms) room.clearPreparedContent();
 		contentRooms = null;
 	}
@@ -427,6 +441,25 @@ public abstract class RegularLevel extends Level {
 				map[cell] = Terrain.GRASS;
 				losBlocking[cell] = false;
 			}
+
+            if (naturalContainers != null) {
+                com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalContainerPlan planned = naturalContainers.get(i);
+                if (planned.carrier != null) {
+                    mobs.add(Mimic.spawnPlanned(cell, planned.carrier, planned.items));
+                } else {
+                    Heap dropped = drop(toDrop, cell);
+                    if (planned.heap == Heap.Type.LOCKED_CHEST) {
+                        if (heaps.get(cell) == dropped) {
+                            dropped.type = Heap.Type.LOCKED_CHEST;
+                            addItemToSpawn(new GoldenKey(Dungeon.depth));
+                        }
+                    } else {
+                        dropped.type = planned.heap;
+                        if (planned.heap == Heap.Type.SKELETON) dropped.setHauntedIfCursed();
+                    }
+                }
+                continue;
+            }
 
 			Heap.Type type = null;
 			switch (Random.Int( 20 )) {

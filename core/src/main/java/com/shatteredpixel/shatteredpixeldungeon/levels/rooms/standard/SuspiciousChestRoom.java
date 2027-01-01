@@ -32,11 +32,16 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Random;
 
 public class SuspiciousChestRoom extends StandardRoom {
+    private java.util.List<Item> plannedMimic;
 
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
 		Item prize = level.findPrizeItem();
-		return java.util.Collections.singletonList(prize == null ? new Gold().random() : prize);
+		Item item = prize == null ? new Gold().random() : prize;
+        if (com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion >= 3 &&
+                Random.Float() < 1/3f*MimicTooth.mimicChanceMultiplier())
+            plannedMimic = Mimic.planContents(Mimic.class,item);
+        return java.util.Collections.singletonList(item);
 	}
 
 
@@ -70,8 +75,10 @@ public class SuspiciousChestRoom extends StandardRoom {
 		Painter.set(level, center, Terrain.PEDESTAL);
 
 		float mimicChance = 1/3f * MimicTooth.mimicChanceMultiplier();
-		if (Random.Float() < mimicChance) {
-			level.mobs.add(Mimic.spawnAt(center, i));
+		if (plannedContent() != null && com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion >= 3
+                ? plannedMimic != null : Random.Float() < mimicChance) {
+            if (plannedMimic != null) level.mobs.add(Mimic.spawnPlanned(center,Mimic.class,plannedMimic));
+            else level.mobs.add(Mimic.spawnAt(center, i));
 		} else {
 			level.drop(i, center).type = Heap.Type.CHEST;
 		}

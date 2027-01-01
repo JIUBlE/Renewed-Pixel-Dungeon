@@ -37,6 +37,7 @@ import com.watabou.utils.Random;
 public class TreasuryRoom extends SpecialRoom {
 	private Heap.Type plannedHeapType;
 	private int plannedMainCount;
+    private java.util.List<java.util.List<Item>> plannedMimics;
 
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
@@ -47,7 +48,15 @@ public class TreasuryRoom extends SpecialRoom {
 			Item item = level.findPrizeItem(TrinketCatalyst.class);
 			items.add(item == null ? new Gold().random() : item);
 		}
-		if (plannedHeapType == Heap.Type.HEAP)
+		if (Dungeon.generationVersion >= 3) {
+            plannedMimics = new java.util.ArrayList<>();
+            for (Item item : items) {
+                plannedMimics.add(plannedHeapType == Heap.Type.CHEST && Dungeon.depth > 1
+                        && Random.Float() < 1/5f*MimicTooth.mimicChanceMultiplier()
+                        ? Mimic.planContents(Mimic.class,item) : null);
+            }
+        }
+        if (plannedHeapType == Heap.Type.HEAP)
 			for (int i = 0; i < 6; i++) items.add(new Gold(Random.IntRange(5, 12)));
 		return items;
 	}
@@ -72,8 +81,10 @@ public class TreasuryRoom extends SpecialRoom {
 			do {
 				pos = level.pointToCell(random());
 			} while (level.map[pos] != Terrain.EMPTY || level.heaps.get( pos ) != null || level.findMob(pos) != null);
-			if (heapType == Heap.Type.CHEST && Dungeon.depth > 1 && Random.Float() < mimicChance){
-				level.mobs.add(Mimic.spawnAt(pos, item));
+			if (plannedMimics != null ? plannedMimics.get(i) != null :
+                    heapType == Heap.Type.CHEST && Dungeon.depth > 1 && Random.Float() < mimicChance){
+                if (plannedMimics != null) level.mobs.add(Mimic.spawnPlanned(pos,Mimic.class,plannedMimics.get(i)));
+                else level.mobs.add(Mimic.spawnAt(pos, item));
 			} else {
 				level.drop( item, pos ).type = heapType;
 			}

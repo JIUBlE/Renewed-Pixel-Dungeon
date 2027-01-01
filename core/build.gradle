@@ -16,3 +16,14 @@ tasks.register('chronoflowWorldSmoke', JavaExec) {
     mainClass.set('com.shatteredpixel.shatteredpixeldungeon.ChronoflowWorldSmoke')
     workingDir = file('src/main/assets')
 }
+
+
+tasks.register('seedManifestReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedManifestReference')
+    workingDir = file('src/main/assets')
+    args file("${buildDir}/seed-manifest-v3.tsv").absolutePath,
+            project.findProperty('manifestStart') ?: '0',
+            project.findProperty('manifestCount') ?: '2'
+}

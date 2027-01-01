@@ -175,6 +175,10 @@ public class CrystalMimic extends Mimic {
 
 	@Override
 	protected void generatePrize( boolean useDecks ) {
+        cleanRewards(items);
+    }
+
+    static void cleanRewards(java.util.List<Item> items) {
 		//Crystal mimic already contains a prize item. Just guarantee it isn't cursed.
 		for (Item i : items){
 			i.cursed = false;
@@ -204,3 +208,4 @@ public class CrystalMimic extends Mimic {
 	}
 
 }
+

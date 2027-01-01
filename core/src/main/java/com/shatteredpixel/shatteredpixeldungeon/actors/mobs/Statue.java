@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.RatSkull;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment;
@@ -199,6 +201,42 @@ public class Statue extends Mob {
 		resistances.add(Grim.class);
 	}
 
+    public static java.util.List<Item> planEquipment() {
+        float altChance = 1/10f * RatSkull.exoticChanceMultiplier();
+        if (altChance > 0.1f) altChance = (altChance+0.1f)/2f;
+        boolean armored = Random.Float() < altChance;
+        long seed = Random.Long();
+        return com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(seed, () -> {
+            java.util.ArrayList<Item> result = new java.util.ArrayList<>();
+            Weapon weapon = (MeleeWeapon)Generator.random(Generator.Category.WEAPON);
+            weapon.cursed = false;
+            weapon.enchant(Enchantment.random());
+            result.add(weapon);
+            if (armored) {
+                Armor armor = Generator.randomArmor();
+                armor.cursed = false;
+                armor.inscribe(Armor.Glyph.random());
+                result.add(armor);
+            }
+            return result;
+        });
+    }
+
+    public static Statue fromPlannedEquipment(java.util.List<Item> plan) {
+        if (plan.size() < 1 || plan.size() > 2 || !(plan.get(0) instanceof Weapon))
+            throw new IllegalArgumentException("invalid statue equipment");
+        Statue statue;
+        if (plan.size() == 2) {
+            if (!(plan.get(1) instanceof Armor)) throw new IllegalArgumentException("invalid statue armor");
+            ArmoredStatue armored = new ArmoredStatue();
+            armored.armor = (Armor)plan.get(1);
+            statue = armored;
+        } else statue = new Statue();
+        statue.weapon = (Weapon)plan.get(0);
+        statue.levelGenStatue = true;
+        return statue;
+    }
+
 	public static Statue random(){
 		return random( true );
 	}
@@ -222,3 +260,4 @@ public class Statue extends Mob {
 	}
 	
 }
+

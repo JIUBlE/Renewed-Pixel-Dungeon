@@ -305,6 +305,8 @@ public class Dungeon {
 		Badges.reset();
 		
 		GamesInProgress.selectedClass.initHero( hero );
+        if (generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION)
+            Generator.initializeContentDeck();
 	}
 
 	public static boolean isChallenged( int mask ) {
@@ -417,7 +419,15 @@ public class Dungeon {
 
 		Statistics.qualifiedForBossRemainsBadge = false;
 		
-		level.create();
+        if (generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION
+                && branch == 0 && depth >= 1 && depth <= 26) {
+            try (Generator.ContentScope scope = Generator.openContentDeck()) {
+                level.create();
+                scope.commit();
+            }
+        } else {
+            level.create();
+        }
         if (firstGeneration && level instanceof RegularLevel)
             ChronoflowFragments.placeOnNewFloor((RegularLevel)level);
 		

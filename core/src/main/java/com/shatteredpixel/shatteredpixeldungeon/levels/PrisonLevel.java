@@ -85,6 +85,9 @@ public class PrisonLevel extends RegularLevel {
 		return Wandmaker.Quest.spawnRoom(super.initRooms());
 	}
 
+    @Override
+    protected void prepareQuestContent() { Wandmaker.Quest.prepareContent(); }
+
 	@Override
 	protected void createMobs() {
 		Wandmaker.Quest.spawnWandmaker(this, roomEntrance);

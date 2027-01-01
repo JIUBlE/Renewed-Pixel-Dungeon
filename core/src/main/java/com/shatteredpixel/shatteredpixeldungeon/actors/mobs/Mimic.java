@@ -304,17 +304,7 @@ public class Mimic extends Mob {
 	}
 
 	public static Mimic spawnAt( int pos, Class mimicType, boolean useDecks, Item... items){
-		Mimic m;
-		if (mimicType == GoldenMimic.class){
-			m = new GoldenMimic();
-		} else if (mimicType == CrystalMimic.class) {
-			m = new CrystalMimic();
-		} else if (mimicType == EbonyMimic.class) {
-			m = new EbonyMimic();
-		} else {
-			m = new Mimic();
-		}
-
+		Mimic m = carrier(mimicType);
 		m.items = new ArrayList<>( Arrays.asList(items) );
 		m.setLevel( Dungeon.scalingDepth() );
 		m.pos = pos;
@@ -329,7 +319,50 @@ public class Mimic extends Mob {
 		return m;
 	}
 
+    private static Mimic carrier(Class mimicType) {
+		Mimic m;
+		if (mimicType == GoldenMimic.class){
+			m = new GoldenMimic();
+		} else if (mimicType == CrystalMimic.class) {
+			m = new CrystalMimic();
+		} else if (mimicType == EbonyMimic.class) {
+			m = new EbonyMimic();
+		} else {
+			m = new Mimic();
+		}
+
+        return m;
+    }
+
+    /** Generate the reward list before a map or carrier actor exists. */
+    public static java.util.List<Item> planContents(Class<? extends Mimic> type, Item initial) {
+        ArrayList<Item> stock = new ArrayList<>();
+        stock.add(initial);
+        if (type == CrystalMimic.class) {
+            CrystalMimic.cleanRewards(stock);
+        } else {
+            addBaseRewards(stock, true);
+            if (type == GoldenMimic.class) GoldenMimic.enhanceRewards(stock);
+            else if (type != Mimic.class) throw new IllegalArgumentException("not a static mimic source");
+        }
+        return java.util.Collections.unmodifiableList(stock);
+    }
+
+    /** No random item generation occurs in this placement path. */
+    public static Mimic spawnPlanned(int pos, Class<? extends Mimic> type, java.util.List<Item> stock) {
+        Mimic m = carrier(type);
+        m.items = new ArrayList<>(stock);
+        m.setLevel(Dungeon.scalingDepth());
+        m.pos = pos;
+        if (MimicTooth.stealthyMimics()) m.stealthy = true;
+        return m;
+    }
+
 	protected void generatePrize( boolean useDecks ){
+        addBaseRewards(items, useDecks);
+    }
+
+    private static void addBaseRewards(java.util.List<Item> items, boolean useDecks) {
 		Item reward = null;
 		do {
 			switch (Random.Int(5)) {
@@ -359,3 +392,4 @@ public class Mimic extends Mob {
 	}
 
 }
+

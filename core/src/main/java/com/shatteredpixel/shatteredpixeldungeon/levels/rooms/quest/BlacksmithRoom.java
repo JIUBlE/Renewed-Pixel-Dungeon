@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -40,6 +41,24 @@ import com.watabou.utils.Random;
 import java.util.Arrays;
 
 public class BlacksmithRoom extends StandardRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+        if (com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion < 3) return null;
+        java.util.ArrayList<Item> result = new java.util.ArrayList<>();
+        for (int i=0; i<2; i++) result.add(randomEquipment());
+        return result;
+	}
+
+    private static Item randomEquipment() {
+        return Generator.random( Random.oneOf(
+							Generator.Category.ARMOR,
+							Generator.Category.WEAPON,
+							Generator.Category.MISSILE
+					) );
+    }
+
+
 	
 	@Override
 	public int minWidth() {
@@ -79,12 +98,7 @@ public class BlacksmithRoom extends StandardRoom {
 			equipPos += level.width();
 		}
 		for (int i=0; i < 2; i++) {
-			level.drop(
-					Generator.random( Random.oneOf(
-							Generator.Category.ARMOR,
-							Generator.Category.WEAPON,
-							Generator.Category.MISSILE
-					) ), equipPos );
+			level.drop(plannedContent() == null ? randomEquipment() : plannedContent().get(i), equipPos );
 			Painter.set(level, equipPos, Terrain.PEDESTAL);
 			equipPos--;
 		}
@@ -288,3 +302,4 @@ public class BlacksmithRoom extends StandardRoom {
 	}
 
 }
+

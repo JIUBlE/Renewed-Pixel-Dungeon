@@ -624,7 +624,127 @@ public class Generator {
 	private static HashMap<Category,Float> defaultCatProbs = new LinkedHashMap<>();
 	private static HashMap<Category,Float> categoryProbs = new LinkedHashMap<>();
 
+    // v3: natural/quest/room draws share a dedicated run deck, not the gameplay deck.
+    // Artifacts remain globally unique via one authoritative pool until every future
+    // source can be reserved. The normal deck is swapped only under a synchronous
+    // floor-construction scope; no actor, save, or query may interleave with it.
+    private static RunDeck contentDeck;
+    private static ContentScope contentScope;
+    private static final String CONTENT_DECK = "content_deck_v3";
+
+    private static RunDeck snapshotDeck() {
+        Category[] values = Category.values();
+        float[] general = new float[values.length];
+        RunDeck.Cards[] cards = new RunDeck.Cards[values.length];
+        for (Category c : values) {
+            int k = c.ordinal();
+            general[k] = categoryProbs.get(c);
+            cards[k] = new RunDeck.Cards(c.probs, c.using2ndProbs, c.seed, c.dropped);
+        }
+        return new RunDeck(usingFirstDeck, general, cards);
+    }
+
+    private static void installDeck(RunDeck deck) {
+        if (deck.size() != Category.values().length) throw new IllegalArgumentException("deck shape");
+        usingFirstDeck = deck.first;
+        float[] general = deck.categories();
+        for (Category c : Category.values()) {
+            int k = c.ordinal();
+            RunDeck.Cards cards = deck.cards(k);
+            categoryProbs.put(c, general[k]);
+            c.probs = cards.weights();
+            c.using2ndProbs = cards.alternate;
+            c.seed = cards.seed;
+            c.dropped = cards.drawn;
+        }
+    }
+
+    /** Must be taken after starting-hero equipment, before any floor or gameplay draws. */
+    public static void initializeContentDeck() {
+        if (contentScope != null || contentDeck != null) throw new IllegalStateException("content deck already initialized");
+        contentDeck = snapshotDeck();
+    }
+
+    public static boolean contentDeckInitialized() { return contentDeck != null; }
+
+    public static final class ContentScope implements AutoCloseable {
+        private final RunDeck gameplay;
+        private boolean committed, closed;
+
+        private ContentScope() {
+            if (contentScope != null || contentDeck == null)
+                throw new IllegalStateException("content deck unavailable or already active");
+            gameplay = snapshotDeck();
+            installDeck(contentDeck.sharing(Category.ARTIFACT.ordinal(), gameplay));
+            contentScope = this;
+        }
+
+        public void commit() {
+            if (closed || contentScope != this) throw new IllegalStateException("inactive deck scope");
+            committed = true;
+        }
+
+        @Override public void close() {
+            if (closed || contentScope != this) throw new IllegalStateException("inactive deck scope");
+            // Snapshot before restoring; if it fails, restore the untouched gameplay deck.
+            try {
+                if (committed) {
+                    RunDeck next = snapshotDeck();
+                    installDeck(gameplay.sharing(Category.ARTIFACT.ordinal(), next));
+                    contentDeck = next;
+                } else {
+                    installDeck(gameplay);
+                }
+            } catch (RuntimeException ex) {
+                installDeck(gameplay);
+                throw ex;
+            } finally {
+                closed = true;
+                contentScope = null;
+            }
+        }
+    }
+
+    public static ContentScope openContentDeck() { return new ContentScope(); }
+
+    private static Bundle encodeDeck(RunDeck deck) {
+        Bundle out = new Bundle();
+        out.put("first", deck.first);
+        out.put("general", deck.categories());
+        for (Category cat : Category.values()) {
+            RunDeck.Cards cards = deck.cards(cat.ordinal());
+            Bundle b = new Bundle();
+            b.put("weights", cards.weights());
+            b.put("alt", cards.alternate);
+            if (cards.seed != null) b.put("seed", cards.seed.longValue());
+            b.put("drawn", cards.drawn);
+            out.put(cat.name(), b);
+        }
+        return out;
+    }
+
+    private static RunDeck decodeDeck(Bundle in) {
+        if (in.isNull() || !in.contains("general") || !in.contains("first"))
+            throw new IllegalStateException("missing v3 content deck");
+        float[] general = in.getFloatArray("general");
+        RunDeck.Cards[] cards = new RunDeck.Cards[Category.values().length];
+        for (Category cat : Category.values()) {
+            Bundle b = in.getBundle(cat.name());
+            if (b.isNull() || !b.contains("weights") || !b.contains("drawn") || !b.contains("alt"))
+                throw new IllegalStateException("missing category " + cat.name());
+            float[] weights = b.getFloatArray("weights");
+            if (weights.length != cat.probs.length || (cat.seed != null && !b.contains("seed")))
+                throw new IllegalStateException("incompatible category " + cat.name());
+            cards[cat.ordinal()] = new RunDeck.Cards(weights, b.getBoolean("alt"),
+                    b.contains("seed") ? b.getLong("seed") : null, b.getInt("drawn"));
+        }
+        return new RunDeck(in.getBoolean("first"), general, cards);
+    }
+
+
 	public static void fullReset() {
+        if (contentScope != null) throw new IllegalStateException("cannot reset an active content deck");
+        contentDeck = null;
 		usingFirstDeck = Random.Int(2) == 0;
 		generalReset();
 		for (Category cat : Category.values()) {
@@ -711,6 +831,10 @@ public class Generator {
 				//do not use decks for that ring, as the # of artifacts genned can vary by gameplay
 				return item != null ? item : randomUsingDefaults(Category.RING);
 			default:
+                if (Dungeon.generationVersion >= RunDeck.VERSION && cat.defaultProbs != null && cat.seed != null) {
+                    int i = drawSeededSlot(cat, false);
+                    return randomizeClass(cat.classes[i]);
+                }
 				if (cat.defaultProbs != null && cat.seed != null){
 					Random.pushGenerator(cat.seed);
 					for (int i = 0; i < cat.dropped; i++) Random.Long();
@@ -729,6 +853,11 @@ public class Generator {
 					cat.dropped++;
 				}
 
+				return randomizeClass(itemCls);
+		}
+	}
+
+    private static Item randomizeClass(Class<?> itemCls) {
 				if (ExoticPotion.regToExo.containsKey(itemCls)){
 					if (Random.Float() < ExoticCrystals.consumableExoticChance()){
 						itemCls = ExoticPotion.regToExo.get(itemCls);
@@ -740,8 +869,16 @@ public class Generator {
 				}
 
 				return ((Item) Reflection.newInstance(itemCls)).random();
-		}
-	}
+    }
+
+    private static int drawSeededSlot(Category cat, boolean unique) {
+        RunDeck.Draw draw = RunDeck.draw(new RunDeck.Cards(cat.probs, cat.using2ndProbs, cat.seed, cat.dropped),
+                cat.defaultProbs, cat.defaultProbs2, unique);
+        cat.probs = draw.next.weights();
+        cat.using2ndProbs = draw.next.alternate;
+        cat.dropped = draw.next.drawn;
+        return draw.slot;
+    }
 
 	//overrides any deck systems and always uses default probs
 	// except for artifacts, which must always use a deck
@@ -858,6 +995,10 @@ public class Generator {
 	public static Artifact randomArtifact() {
 
 		Category cat = Category.ARTIFACT;
+        if (Dungeon.generationVersion >= RunDeck.VERSION && cat.seed != null) {
+            int i = drawSeededSlot(cat, true);
+            return i < 0 ? null : (Artifact) Reflection.newInstance((Class<? extends Artifact>) cat.classes[i]).random();
+        }
 
 		if (cat.defaultProbs != null && cat.seed != null){
 			Random.pushGenerator(cat.seed);
@@ -900,6 +1041,11 @@ public class Generator {
 	private static final String CATEGORY_DROPPED = "_dropped";
 
 	public static void storeInBundle(Bundle bundle) {
+        if (contentScope != null) throw new IllegalStateException("cannot save during content generation");
+        if (Dungeon.generationVersion >= RunDeck.VERSION) {
+            if (contentDeck == null) throw new IllegalStateException("missing content deck");
+            bundle.put(CONTENT_DECK, encodeDeck(contentDeck.sharing(Category.ARTIFACT.ordinal(), snapshotDeck())));
+        }
 		bundle.put(FIRST_DECK, usingFirstDeck);
 
 		Float[] genProbs = categoryProbs.values().toArray(new Float[0]);
@@ -977,5 +1123,9 @@ public class Generator {
 			}
 		}
 		
+        if (Dungeon.generationVersion >= RunDeck.VERSION) {
+            contentDeck = decodeDeck(bundle.getBundle(CONTENT_DECK));
+        }
+
 	}
 }

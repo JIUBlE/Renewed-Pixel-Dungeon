@@ -136,6 +136,9 @@ public class SewerLevel extends RegularLevel {
 						1, 1, 1, 1, 1};
 	}
 
+    @Override
+    protected void prepareQuestContent() { Ghost.Quest.prepareContent(); }
+
 	@Override
 	protected void createMobs() {
 		Ghost.Quest.spawn( this, roomExit );
@@ -309,3 +312,4 @@ public class SewerLevel extends RegularLevel {
 		}
 	}
 }
+

@@ -25,11 +25,18 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 
 public class StatueRoom extends SpecialRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+        return Dungeon.generationVersion >= 3 ? Statue.planEquipment() : null;
+	}
+
 
 	public void paint( Level level ) {
 
@@ -67,8 +74,9 @@ public class StatueRoom extends SpecialRoom {
 			
 		}
 		
-		Statue statue = Statue.random();
+		Statue statue = plannedContent() == null ? Statue.random() : Statue.fromPlannedEquipment(plannedContent());
 		statue.pos = cx + cy * level.width();
 		level.mobs.add( statue );
 	}
 }
+

@@ -47,6 +47,28 @@ import java.util.Arrays;
 public class MassGraveRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+        if (com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion < 3) return null;
+        return generateLoot();
+	}
+
+    private static java.util.List<Item> generateLoot() {
+		ArrayList<Item> items = new ArrayList<>();
+		//100% corpse dust, 2x100% 1 coin, 2x30% coins, 1x60% random item, 1x30% armor
+		items.add(new CorpseDust());
+		items.add(new Gold(1));
+		items.add(new Gold(1));
+		if (Random.Float() <= 0.3f) items.add(new Gold());
+		if (Random.Float() <= 0.3f) items.add(new Gold());
+		if (Random.Float() <= 0.6f) items.add(Generator.random());
+		if (Random.Float() <= 0.3f) items.add(Generator.randomArmor());
+
+        return items;
+    }
+
+
+
+	@Override
 	public int minWidth() { return 11; }
 	public int maxWidth() { return 11; }
 	public int minHeight() { return 10; }
@@ -98,15 +120,7 @@ public class MassGraveRoom extends SpecialRoom {
 			level.mobs.add( skele );
 		}
 
-		ArrayList<Item> items = new ArrayList<>();
-		//100% corpse dust, 2x100% 1 coin, 2x30% coins, 1x60% random item, 1x30% armor
-		items.add(new CorpseDust());
-		items.add(new Gold(1));
-		items.add(new Gold(1));
-		if (Random.Float() <= 0.3f) items.add(new Gold());
-		if (Random.Float() <= 0.3f) items.add(new Gold());
-		if (Random.Float() <= 0.6f) items.add(Generator.random());
-		if (Random.Float() <= 0.3f) items.add(Generator.randomArmor());
+		java.util.List<Item> items = plannedContent() == null ? generateLoot() : plannedContent();
 
 		for (Item item : items){
 			int pos;
@@ -266,3 +280,4 @@ public class MassGraveRoom extends SpecialRoom {
 		}
 	}
 }
+

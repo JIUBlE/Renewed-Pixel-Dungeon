@@ -46,6 +46,15 @@ jobs:
         run: sh ./gradlew --no-daemon --stacktrace :SPD-classes:compileJava :core:compileJava :desktop:compileJava
       - name: Exercise actual dungeon snapshots without graphics
         run: sh ./gradlew --no-daemon --stacktrace :core:chronoflowWorldSmoke
+      - name: Export actual initial item manifest for Rust reference
+        run: sh ./gradlew --no-daemon --stacktrace :core:seedManifestReference -PmanifestCount=2
+      - name: Preserve initial item manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: renewed-v3-seed-manifest
+          path: core/build/seed-manifest-v3.tsv
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare software OpenGL and a virtual display
         run: |
           sudo apt-get update -qq

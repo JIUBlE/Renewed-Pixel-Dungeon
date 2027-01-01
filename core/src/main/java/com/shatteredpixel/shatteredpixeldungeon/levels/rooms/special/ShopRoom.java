@@ -76,6 +76,12 @@ public class ShopRoom extends SpecialRoom {
 
 
 	protected ArrayList<Item> itemsToSpawn;
+
+    /** Observational stock snapshot. Does not generate a shop or consume its deck. */
+    public java.util.List<Item> contentStock() {
+        return itemsToSpawn == null ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new ArrayList<>(itemsToSpawn));
+    }
 	
 	@Override
 	public int minWidth() {

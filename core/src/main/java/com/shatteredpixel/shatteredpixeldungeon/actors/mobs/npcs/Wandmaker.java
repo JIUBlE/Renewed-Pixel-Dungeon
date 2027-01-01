@@ -229,6 +229,8 @@ public class Wandmaker extends NPC {
 		public static Wand wand2;
 		
 		public static void reset() {
+			questRoomSpawned = false;
+			rewardPrepared = false;
 			spawned = false;
 			type = 0;
 
@@ -293,6 +295,35 @@ public class Wandmaker extends NPC {
 		}
 		
 		private static boolean questRoomSpawned;
+        private static boolean rewardPrepared;
+
+        public static void prepareContent() {
+            rewardPrepared = false;
+            if (questRoomSpawned) {
+                generateRewards();
+                rewardPrepared = true;
+            }
+        }
+
+        private static void generateRewards() {
+				given = false;
+				wand1 = (Wand) Generator.random(Generator.Category.WAND);
+				wand1.cursed = false;
+				wand1.upgrade();
+
+				wand2 = (Wand) Generator.random(Generator.Category.WAND);
+				ArrayList<Item> toUndo = new ArrayList<>();
+				while (wand2.getClass() == wand1.getClass()) {
+					toUndo.add(wand2);
+					wand2 = (Wand) Generator.random(Generator.Category.WAND);
+				}
+				for (Item i :toUndo){
+					Generator.undoDrop(i);
+				}
+				wand2.cursed = false;
+				wand2.upgrade();
+        }
+
 		
 		public static void spawnWandmaker( Level level, Room room ) {
 			if (questRoomSpawned) {
@@ -329,24 +360,8 @@ public class Wandmaker extends NPC {
 				level.mobs.add( npc );
 
 				spawned = true;
-
-				given = false;
-				wand1 = (Wand) Generator.random(Generator.Category.WAND);
-				wand1.cursed = false;
-				wand1.upgrade();
-
-				wand2 = (Wand) Generator.random(Generator.Category.WAND);
-				ArrayList<Item> toUndo = new ArrayList<>();
-				while (wand2.getClass() == wand1.getClass()) {
-					toUndo.add(wand2);
-					wand2 = (Wand) Generator.random(Generator.Category.WAND);
-				}
-				for (Item i :toUndo){
-					Generator.undoDrop(i);
-				}
-				wand2.cursed = false;
-				wand2.upgrade();
-				
+                if (!rewardPrepared) generateRewards();
+                rewardPrepared = false;
 			}
 		}
 		
@@ -460,3 +475,4 @@ public class Wandmaker extends NPC {
 		}
 	}
 }
+
