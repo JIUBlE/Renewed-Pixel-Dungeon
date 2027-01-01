@@ -25,12 +25,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrapMechanism;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
 import com.watabou.utils.Point;
 
 public class SecretSummoningRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(Generator.random());
+	}
+
 	
 	//minimum of 3x3 traps, max of 6x6 traps
 	
@@ -50,7 +57,7 @@ public class SecretSummoningRoom extends SecretRoom {
 		Painter.fill(level, this, 1, Terrain.SECRET_TRAP);
 		
 		Point center = center();
-		level.drop(Generator.random(), level.pointToCell(center)).setHauntedIfCursed().type = Heap.Type.SKELETON;
+		level.drop((plannedContent() == null ? Generator.random() : plannedContent().get(0)), level.pointToCell(center)).setHauntedIfCursed().type = Heap.Type.SKELETON;
 
 		float revealedChance = TrapMechanism.revealHiddenTrapChance();
 		float revealInc = 0;
@@ -72,3 +79,4 @@ public class SecretSummoningRoom extends SecretRoom {
 	}
 	
 }
+

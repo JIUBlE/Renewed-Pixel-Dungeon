@@ -42,6 +42,19 @@ import java.util.ArrayList;
 public class ToxicGasRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		Item main = new Gold().random();
+		items.add(main.quantity(main.quantity()*2));
+		for (int i = 0; i < 2; i++){
+			Item item = level.findPrizeItem(TrinketCatalyst.class);
+			items.add(item == null ? new Gold().random() : item);
+		}
+		return items;
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -94,12 +107,12 @@ public class ToxicGasRoom extends SpecialRoom {
 		}
 
 		goldPositions.remove((Integer) furthestPos);
-		Item mainGold = new Gold().random();
-		mainGold.quantity(mainGold.quantity()*2);
+		Item mainGold = plannedContent() == null ? new Gold().random() : plannedContent().get(0);
+		if (plannedContent() == null) mainGold.quantity(mainGold.quantity()*2);
 		level.drop(mainGold, furthestPos).type = Heap.Type.SKELETON;
 
 		for (int i = 0; i < 2; i++){
-			Item item = level.findPrizeItem(TrinketCatalyst.class);
+			Item item = plannedContent() == null ? level.findPrizeItem(TrinketCatalyst.class) : plannedContent().get(i+1);
 			if (item == null) item = new Gold().random();
 			level.drop(item, goldPositions.remove(0)).type = Heap.Type.CHEST;
 		}
@@ -176,3 +189,4 @@ public class ToxicGasRoom extends SpecialRoom {
 
 	}
 }
+

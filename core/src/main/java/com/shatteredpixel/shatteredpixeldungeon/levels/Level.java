@@ -306,7 +306,13 @@ public abstract class Level implements Bundlable {
 				}
 			}
 		
-			if (plannedLevel != null) plannedLevel.prepareNaturalLoot(floorSeed);
+			if (plannedLevel != null) {
+				plannedLevel.prepareNaturalLoot(floorSeed);
+				if (com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
+						Dungeon.generationVersion, Dungeon.branch, Dungeon.depth)) {
+					plannedLevel.prepareRoomContent(floorSeed);
+				}
+			}
 
 			do {
 				width = height = length = 0;

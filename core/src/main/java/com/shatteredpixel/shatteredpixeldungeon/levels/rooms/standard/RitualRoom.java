@@ -32,6 +32,12 @@ import com.watabou.utils.Random;
 public class RitualRoom extends PatchRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize(level));
+	}
+
+
+	@Override
 	public int minWidth() {
 		return Math.max(super.minWidth(), 9);
 	}
@@ -103,12 +109,18 @@ public class RitualRoom extends PatchRoom {
 	}
 
 	protected void placeloot(Level level, Point p){
+		Item prize = plannedContent() == null ? prize(level) : plannedContent().get(0);
+
+		level.drop(prize, level.pointToCell(p));
+	}
+
+	private Item prize(Level level) {
 		Item prize = Random.Int(2) == 0 ? level.findPrizeItem() : null;
 
 		if (prize == null){
 			prize = Generator.random( Random.oneOf(Generator.Category.POTION, Generator.Category.SCROLL));
 		}
 
-		level.drop(prize, level.pointToCell(p));
+		return prize;
 	}
 }

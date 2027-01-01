@@ -47,6 +47,12 @@ import com.watabou.utils.Reflection;
 
 public class TrapsRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize( level ));
+	}
+
+
 	//size is a bit limited to prevent too many or too few traps
 	@Override
 	public int minWidth() { return 6; }
@@ -113,10 +119,10 @@ public class TrapsRoom extends SpecialRoom {
 			if (lastRow == Terrain.CHASM) {
 				Painter.set( level, pos, Terrain.EMPTY );
 			}
-			level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
+			level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), pos ).type = Heap.Type.CHEST;
 		} else {
 			Painter.set( level, pos, Terrain.PEDESTAL );
-			level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
+			level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), pos ).type = Heap.Type.CHEST;
 		}
 		
 		level.addItemToSpawn( new PotionOfLevitation() );
@@ -170,3 +176,4 @@ public class TrapsRoom extends SpecialRoom {
 			{GrimTrap.class}
 	};
 }
+

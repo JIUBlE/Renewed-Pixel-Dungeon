@@ -32,20 +32,35 @@ import com.watabou.utils.Random;
 
 public class StorageRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		boolean honeyPot = Random.Int(2) == 0;
+		int n = Random.IntRange(3, 4);
+		for (int i = 0; i < n; i++) {
+			items.add(honeyPot ? new Honeypot() : prize(level));
+			honeyPot = false;
+		}
+		return items;
+	}
+
+
 	public void paint( Level level ) {
 		
 		Painter.fill( level, this, Terrain.WALL );
 		Painter.fill( level, this, 1, Terrain.EMPTY_SP );
 
-		boolean honeyPot = Random.Int( 2 ) == 0;
+		boolean honeyPot = plannedContent() == null && Random.Int( 2 ) == 0;
 		
-		int n = Random.IntRange( 3, 4 );
+		int n = plannedContent() == null ? Random.IntRange( 3, 4 ) : plannedContent().size();
 		for (int i=0; i < n; i++) {
 			int pos;
 			do {
 				pos = level.pointToCell(random());
 			} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get(pos) != null);
-			if (honeyPot){
+			if (plannedContent() != null){
+				level.drop(plannedContent().get(i), pos);
+			} else if (honeyPot){
 				level.drop( new Honeypot(), pos);
 				honeyPot = false;
 			} else {
@@ -73,3 +88,4 @@ public class StorageRoom extends SpecialRoom {
 		) );
 	}
 }
+

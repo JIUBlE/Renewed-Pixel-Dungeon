@@ -37,6 +37,12 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 public class SecretMazeRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize());
+	}
+
 	
 	@Override
 	public int minWidth() {
@@ -95,6 +101,16 @@ public class SecretMazeRoom extends SecretRoom {
 			}
 		}
 		
+		Item prize = plannedContent() == null ? prize() : plannedContent().get(0);
+
+		level.drop(prize, level.pointToCell(bestDistP)).type = Heap.Type.CHEST;
+		
+		PathFinder.setMapSize(level.width(), level.height());
+		
+		entrance().set(Door.Type.HIDDEN);
+	}
+
+	private Item prize() {
 		Item prize;
 		//1 floor set higher in probability, never cursed
 		//1 floor set higher in probability, never cursed
@@ -117,10 +133,6 @@ public class SecretMazeRoom extends SecretRoom {
 			prize.upgrade();
 		}
 		
-		level.drop(prize, level.pointToCell(bestDistP)).type = Heap.Type.CHEST;
-		
-		PathFinder.setMapSize(level.width(), level.height());
-		
-		entrance().set(Door.Type.HIDDEN);
+		return prize;
 	}
 }

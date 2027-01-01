@@ -35,6 +35,16 @@ import com.watabou.utils.Random;
 
 public class PitRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		items.add(mainPrize());
+		int n = Random.IntRange(1, 2);
+		for (int i = 0; i < n; i++) items.add(prize(level));
+		return items;
+	}
+
+
 	@Override //increase min size slightly to prevent tiny 3x3 wraith fights
 	public int minWidth() { return 6; }
 	public int minHeight() { return 6; }
@@ -65,6 +75,18 @@ public class PitRoom extends SpecialRoom {
 		
 		int remains = level.pointToCell(center());
 		
+		Item mainLoot = plannedContent() == null ? mainPrize() : plannedContent().get(0);
+		level.drop(mainLoot, remains).setHauntedIfCursed().type = Heap.Type.SKELETON;
+		
+		int n = plannedContent() == null ? Random.IntRange( 1, 2 ) : plannedContent().size() - 1;
+		for (int i=0; i < n; i++) {
+			level.drop( plannedContent() == null ? prize(level) : plannedContent().get(i+1), remains ).setHauntedIfCursed();
+		}
+
+		level.drop( new CrystalKey( Dungeon.depth ), remains );
+	}
+	
+	private static Item mainPrize() {
 		Item mainLoot = null;
 		do {
 			switch (Random.Int(3)){
@@ -84,16 +106,9 @@ public class PitRoom extends SpecialRoom {
 					break;
 			}
 		} while ( mainLoot == null || Challenges.isItemBlocked(mainLoot));
-		level.drop(mainLoot, remains).setHauntedIfCursed().type = Heap.Type.SKELETON;
-		
-		int n = Random.IntRange( 1, 2 );
-		for (int i=0; i < n; i++) {
-			level.drop( prize( level ), remains ).setHauntedIfCursed();
-		}
-
-		level.drop( new CrystalKey( Dungeon.depth ), remains );
+		return mainLoot;
 	}
-	
+
 	private static Item prize( Level level ) {
 		return Generator.random( Random.oneOf(
 			Generator.Category.POTION,
@@ -115,3 +130,4 @@ public class PitRoom extends SpecialRoom {
 		return false; //We want the player to be able to see the well through the door
 	}
 }
+

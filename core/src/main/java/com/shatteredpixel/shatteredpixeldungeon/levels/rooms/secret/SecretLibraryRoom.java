@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTransmutat
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Random;
@@ -44,6 +45,30 @@ import com.watabou.utils.Reflection;
 import java.util.HashMap;
 
 public class SecretLibraryRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int n = Random.IntRange(2, 3);
+		HashMap<Class<? extends Scroll>, Float> chances = new java.util.LinkedHashMap<>();
+		java.util.ArrayList<Class<? extends Scroll>> order = new java.util.ArrayList<>(scrollChances.keySet());
+		order.sort(java.util.Comparator.comparing(Class::getName));
+		for (Class<? extends Scroll> cls : order) chances.put(cls, scrollChances.get(cls));
+		for (int i = 0; i < n; i++){
+			Class<?extends Scroll> scrollCls = Random.chances(chances);
+			chances.put(scrollCls, 0f);
+
+			if (ExoticScroll.regToExo.containsKey(scrollCls)){
+				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
+					scrollCls = ExoticScroll.regToExo.get(scrollCls);
+				}
+			}
+
+			items.add(Reflection.newInstance(scrollCls));
+		}
+		return items;
+	}
+
 	
 	@Override
 	public int minWidth() {
@@ -85,7 +110,7 @@ public class SecretLibraryRoom extends SecretRoom {
 		}
 		entrance.set( Door.Type.HIDDEN );
 		
-		int n = Random.IntRange( 2, 3 );
+		int n = plannedContent() == null ? Random.IntRange( 2, 3 ) : plannedContent().size();
 		HashMap<Class<? extends Scroll>, Float> chances = new HashMap<>(scrollChances);
 		for (int i=0; i < n; i++) {
 			int pos;
@@ -93,17 +118,22 @@ public class SecretLibraryRoom extends SecretRoom {
 				pos = level.pointToCell(random());
 			} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
 			
-			Class<?extends Scroll> scrollCls = Random.chances(chances);
-			chances.put(scrollCls, 0f);
-
-			if (ExoticScroll.regToExo.containsKey(scrollCls)){
-				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-					scrollCls = ExoticScroll.regToExo.get(scrollCls);
+			if (plannedContent() != null){
+				level.drop(plannedContent().get(i), pos);
+			} else {
+				Class<?extends Scroll> scrollCls = Random.chances(chances);
+				chances.put(scrollCls, 0f);
+	
+				if (ExoticScroll.regToExo.containsKey(scrollCls)){
+					if (Random.Float() < ExoticCrystals.consumableExoticChance()){
+						scrollCls = ExoticScroll.regToExo.get(scrollCls);
+					}
 				}
+	
+				level.drop( Reflection.newInstance(scrollCls), pos );
 			}
-
-			level.drop( Reflection.newInstance(scrollCls), pos );
 		}
 	}
 	
 }
+

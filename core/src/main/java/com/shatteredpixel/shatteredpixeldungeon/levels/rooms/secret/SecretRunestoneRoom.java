@@ -25,11 +25,18 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 
 public class SecretRunestoneRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Arrays.asList(Generator.randomUsingDefaults(Generator.Category.STONE), Generator.randomUsingDefaults(Generator.Category.STONE), new StoneOfEnchantment());
+	}
+
 	
 	@Override
 	public void paint(Level level) {
@@ -68,17 +75,17 @@ public class SecretRunestoneRoom extends SecretRoom {
 		do{
 			dropPos = level.pointToCell(random());
 		} while (level.map[dropPos] != Terrain.EMPTY);
-		level.drop( Generator.randomUsingDefaults(Generator.Category.STONE), dropPos);
+		level.drop(plannedContent() == null ? Generator.randomUsingDefaults(Generator.Category.STONE) : plannedContent().get(0), dropPos);
 		
 		do{
 			dropPos = level.pointToCell(random());
 		} while (level.map[dropPos] != Terrain.EMPTY || level.heaps.get(dropPos) != null);
-		level.drop( Generator.randomUsingDefaults(Generator.Category.STONE), dropPos);
+		level.drop(plannedContent() == null ? Generator.randomUsingDefaults(Generator.Category.STONE) : plannedContent().get(1), dropPos);
 		
 		do{
 			dropPos = level.pointToCell(random());
 		} while (level.map[dropPos] != Terrain.EMPTY_SP);
-		level.drop( new StoneOfEnchantment(), dropPos);
+		level.drop(plannedContent() == null ? new StoneOfEnchantment() : plannedContent().get(2), dropPos);
 		
 		entrance.set(Door.Type.HIDDEN);
 	}
@@ -98,3 +105,4 @@ public class SecretRunestoneRoom extends SecretRoom {
 		return super.canPlaceCharacter(p, l) && l.map[l.pointToCell(p)] != Terrain.EMPTY_SP;
 	}
 }
+

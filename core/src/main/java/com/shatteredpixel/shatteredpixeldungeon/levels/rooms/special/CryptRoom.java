@@ -36,6 +36,12 @@ import com.watabou.utils.Point;
 
 public class CryptRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize( level ));
+	}
+
+
 	public void paint( Level level ) {
 		
 		Painter.fill( level, this, Terrain.WALL );
@@ -68,7 +74,7 @@ public class CryptRoom extends SpecialRoom {
 			cy = top + 2;
 		}
 		
-		level.drop( prize( level ), cx + cy * level.width() ).type = Heap.Type.TOMB;
+		level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), cx + cy * level.width() ).type = Heap.Type.TOMB;
 	}
 	
 	private static Item prize( Level level ) {
@@ -96,3 +102,4 @@ public class CryptRoom extends SpecialRoom {
 		return prize;
 	}
 }
+

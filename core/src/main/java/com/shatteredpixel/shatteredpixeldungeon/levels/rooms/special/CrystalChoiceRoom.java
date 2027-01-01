@@ -38,6 +38,27 @@ import com.watabou.utils.Random;
 public class CrystalChoiceRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int n = Random.NormalIntRange(3, 4);
+		for (int i = 0; i < n; i++){
+			Item reward = Generator.random(Random.oneOf(
+					Generator.Category.POTION,
+					Generator.Category.SCROLL
+			));
+			items.add(reward);
+		}
+		Item hidden = Generator.random(Random.oneOf(
+				Generator.Category.WAND,
+				Generator.Category.RING,
+				Generator.Category.ARTIFACT
+		));
+		items.add(hidden);
+		return items;
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -102,9 +123,9 @@ public class CrystalChoiceRoom extends SpecialRoom {
 			room2 = tmp;
 		}
 
-		int n = Random.NormalIntRange(3, 4);
+		int n = plannedContent() == null ? Random.NormalIntRange(3, 4) : plannedContent().size() - 1;
 		for (int i = 0; i < n; i++){
-			Item reward = Generator.random(Random.oneOf(
+			Item reward = plannedContent() != null ? plannedContent().get(i) : Generator.random(Random.oneOf(
 					Generator.Category.POTION,
 					Generator.Category.SCROLL
 			));
@@ -119,7 +140,7 @@ public class CrystalChoiceRoom extends SpecialRoom {
 			level.drop(reward, pos);
 		}
 
-		Item hidden = Generator.random(Random.oneOf(
+		Item hidden = plannedContent() != null ? plannedContent().get(n) : Generator.random(Random.oneOf(
 				Generator.Category.WAND,
 				Generator.Category.RING,
 				Generator.Category.ARTIFACT
@@ -136,3 +157,4 @@ public class CrystalChoiceRoom extends SpecialRoom {
 
 	}
 }
+

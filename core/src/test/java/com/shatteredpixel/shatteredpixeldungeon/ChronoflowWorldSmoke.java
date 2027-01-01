@@ -273,6 +273,7 @@ public final class ChronoflowWorldSmoke {
         testArtifactRegistration();
         testContentFirstNaturalLoot();
         testNaturalFragments();
+        testV2Rooms();
     }
 
     private static java.util.List<String> drawWithoutMap(long seed, int layoutCalls) {
@@ -412,6 +413,52 @@ public final class ChronoflowWorldSmoke {
             check(watch.absorbFragment() && watch.level()==level, "actual artifact absorbs level "+level);
         check(!watch.absorbFragment() && watch.level()==10, "max artifact never reaches +11");
         System.out.println("PASS: "+(checks-oldChecks)+" actual seeded fragment generation and level-up checks");
+    }
+
+    private static final class PlannedCrypt extends com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CryptRoom {
+        Item reward() { return plannedContent().get(0); }
+    }
+
+    private static void testV2Rooms() {
+        int start = checks;
+        Dungeon.level = null;
+        Dungeon.seed = 20270101L;
+        GamesInProgress.selectedClass = HeroClass.WARRIOR;
+        Dungeon.init();
+        Dungeon.generationVersion = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.VERSION;
+        TestLevel fixture = new TestLevel();
+        fixture.prepare();
+        Dungeon.level = fixture;
+        PlannedCrypt room = new PlannedCrypt();
+        room.prepareContent(fixture, 1234L); // before any room coordinates are assigned
+        Item reward = room.reward();
+        check(reward != null, "crypt reward selected before geometry");
+        room.set(1, 1, 7, 7);
+        room.connected.put(EntranceRoom.createEntrance(), new Room.Door(1, 4));
+        for (int i=0; i<2500; i++) Random.Int();
+        room.paint(fixture);
+        boolean found = false;
+        for (Heap heap : fixture.heaps.valueList()) {
+            if (heap.type == Heap.Type.TOMB && heap.items.contains(reward)) found = true;
+        }
+        check(found, "real crypt painter places the planned object, not a new roll");
+        room.clearPreparedContent();
+
+        for (long seed : new long[]{20270101L, 123456789L}) {
+            Dungeon.level = null;
+            Dungeon.seed = seed;
+            GamesInProgress.selectedClass = HeroClass.WARRIOR;
+            Dungeon.init();
+            Dungeon.generationVersion = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.VERSION;
+            for (int d=1; d<=24; d++) {
+                if (d%5==0) continue;
+                Dungeon.depth=d;
+                Level level=Dungeon.newLevel();
+                check(level.length()>0 && level instanceof RegularLevel,
+                        "v2 builds real main floor " + seed + "/" + d);
+            }
+        }
+        System.out.println("PASS: "+(checks-start)+" experimental v2 room placement and floor checks");
     }
 
     public static void main(String[] args) throws Exception {

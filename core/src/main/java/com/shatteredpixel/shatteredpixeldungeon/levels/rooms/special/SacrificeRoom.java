@@ -38,6 +38,12 @@ import com.watabou.utils.Random;
 public class SacrificeRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize(level));
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -76,7 +82,7 @@ public class SacrificeRoom extends SpecialRoom {
 		Painter.fill( level, c.x - 1, c.y - 1, 3, 3, Terrain.EMBERS );
 		Painter.set( level, c, Terrain.PEDESTAL );
 
-		Blob.seed( level.pointToCell(c), 6 + Dungeon.depth * 4, SacrificialFire.class, level ).setPrize(prize(level));
+		Blob.seed( level.pointToCell(c), 6 + Dungeon.depth * 4, SacrificialFire.class, level ).setPrize((plannedContent() == null ? prize(level) : plannedContent().get(0)));
 
 		door.set( Door.Type.EMPTY );
 	}
@@ -107,3 +113,4 @@ public class SacrificeRoom extends SpecialRoom {
 	}
 
 }
+

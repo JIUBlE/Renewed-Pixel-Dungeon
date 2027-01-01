@@ -43,6 +43,15 @@ import java.util.Collection;
 
 public class LaboratoryRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int n = Random.NormalIntRange( 1, 2 );
+		for (int i = 0; i < n; i++) items.add(prize( level ));
+		return items;
+	}
+
+
 	public void paint( Level level ) {
 		
 		Painter.fill( level, this, Terrain.WALL );
@@ -73,14 +82,14 @@ public class LaboratoryRoom extends SpecialRoom {
 						level.heaps.get( pos ) != null);
 		level.drop( new EnergyCrystal().quantity(5), pos );
 
-		int n = Random.NormalIntRange( 1, 2 );
+		int n = plannedContent() == null ? Random.NormalIntRange( 1, 2 ) : plannedContent().size();
 		for (int i=0; i < n; i++) {
 			do {
 				pos = level.pointToCell(random());
 			} while (
 				level.map[pos] != Terrain.EMPTY_SP ||
 				level.heaps.get( pos ) != null);
-			level.drop( prize( level ), pos );
+			level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(i)), pos );
 		}
 		
 		//guide pages
@@ -135,3 +144,4 @@ public class LaboratoryRoom extends SpecialRoom {
 		return prize;
 	}
 }
+

@@ -32,6 +32,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 
 public class SecretHoneypotRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Arrays.asList(new Honeypot.ShatteredPot(), new Honeypot(), new Bomb().random());
+	}
+
 	
 	@Override
 	public void paint(Level level) {
@@ -43,7 +49,7 @@ public class SecretHoneypotRoom extends SecretRoom {
 		brokenPotPos.x = (brokenPotPos.x + entrance().x) / 2;
 		brokenPotPos.y = (brokenPotPos.y + entrance().y) / 2;
 		
-		Honeypot.ShatteredPot pot = new Honeypot.ShatteredPot();
+		Item pot = plannedContent() == null ? new Honeypot.ShatteredPot() : plannedContent().get(0);
 		level.drop(pot, level.pointToCell(brokenPotPos));
 		
 		Bee bee = new Bee();
@@ -54,9 +60,9 @@ public class SecretHoneypotRoom extends SecretRoom {
 		
 		bee.setPotInfo(level.pointToCell(brokenPotPos), null);
 		
-		placeItem(new Honeypot(), level);
+		placeItem(plannedContent() == null ? new Honeypot() : plannedContent().get(1), level);
 		
-		placeItem( new Bomb().random(), level);
+		placeItem(plannedContent() == null ? new Bomb().random() : plannedContent().get(2), level);
 		
 		entrance().set(Door.Type.HIDDEN);
 	}
@@ -70,3 +76,4 @@ public class SecretHoneypotRoom extends SecretRoom {
 		level.drop(item, itemPos);
 	}
 }
+

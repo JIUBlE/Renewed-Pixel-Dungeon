@@ -36,6 +36,12 @@ import com.watabou.utils.Random;
 
 public class PoolRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize( level ));
+	}
+
+
 	private static final int NPIRANHAS	= 3;
 	
 	@Override
@@ -85,7 +91,7 @@ public class PoolRoom extends SpecialRoom {
 		}
 		
 		int pos = x + y * level.width();
-		level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
+		level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), pos ).type = Heap.Type.CHEST;
 		Painter.set( level, pos, Terrain.PEDESTAL );
 		
 		level.addItemToSpawn( new PotionOfInvisibility() );
@@ -142,3 +148,4 @@ public class PoolRoom extends SpecialRoom {
 		return prize;
 	}
 }
+

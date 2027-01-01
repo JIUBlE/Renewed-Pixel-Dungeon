@@ -33,6 +33,15 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Random;
 
 public class RunestoneRoom extends SpecialRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int n = Random.NormalIntRange(2, 3);
+		for (int i = 0; i < n; i++) items.add(prize(level));
+		return items;
+	}
+
 	
 	@Override
 	public int minWidth() { return 6; }
@@ -51,13 +60,13 @@ public class RunestoneRoom extends SpecialRoom {
 		Painter.drawInside( level, this, entrance(), 2, Terrain.EMPTY_SP);
 		Painter.fill( level, this, 2, Terrain.EMPTY );
 		
-		int n = Random.NormalIntRange(2, 3);
+		int n = plannedContent() == null ? Random.NormalIntRange(2, 3) : plannedContent().size();
 		int dropPos;
 		for (int i = 0; i < n; i++) {
 			do {
 				dropPos = level.pointToCell(random());
 			} while (level.map[dropPos] != Terrain.EMPTY || level.heaps.get( dropPos ) != null);
-			level.drop(prize(level), dropPos);
+			level.drop((plannedContent() == null ? prize(level) : plannedContent().get(i)), dropPos);
 		}
 		
 		entrance().set( Door.Type.LOCKED );
@@ -77,3 +86,4 @@ public class RunestoneRoom extends SpecialRoom {
 		return prize;
 	}
 }
+

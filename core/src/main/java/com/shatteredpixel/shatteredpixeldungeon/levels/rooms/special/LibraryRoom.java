@@ -36,6 +36,16 @@ import com.watabou.utils.Random;
 
 public class LibraryRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int n = Random.NormalIntRange(1, 3);
+		items.add(Random.Int(2) == 0 ? new ScrollOfIdentify() : new ScrollOfRemoveCurse());
+		for (int i = 1; i < n; i++) items.add(prize(level));
+		return items;
+	}
+
+
 	public void paint( Level level ) {
 		
 		Painter.fill( level, this, Terrain.WALL );
@@ -46,14 +56,16 @@ public class LibraryRoom extends SpecialRoom {
 		Painter.fill( level, left + 1, top+1, width() - 2, 1 , Terrain.BOOKSHELF );
 		Painter.drawInside(level, this, entrance, 1, Terrain.EMPTY_SP );
 		
-		int n = Random.NormalIntRange( 1, 3 );
+		int n = plannedContent() == null ? Random.NormalIntRange( 1, 3 ) : plannedContent().size();
 		for (int i=0; i < n; i++) {
 			int pos;
 			do {
 				pos = level.pointToCell(random());
 			} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
 			Item item;
-			if (i == 0)
+			if (plannedContent() != null)
+				item = plannedContent().get(i);
+			else if (i == 0)
 				item = Random.Int(2) == 0 ? new ScrollOfIdentify() : new ScrollOfRemoveCurse();
 			else
 				item = prize( level );
@@ -78,3 +90,4 @@ public class LibraryRoom extends SpecialRoom {
 		return prize;
 	}
 }
+

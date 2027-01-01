@@ -35,6 +35,23 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Random;
 
 public class TreasuryRoom extends SpecialRoom {
+	private Heap.Type plannedHeapType;
+	private int plannedMainCount;
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		plannedHeapType = Random.Int(2) == 0 ? Heap.Type.CHEST : Heap.Type.HEAP;
+		plannedMainCount = Random.IntRange(2, 3);
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		for (int i = 0; i < plannedMainCount; i++){
+			Item item = level.findPrizeItem(TrinketCatalyst.class);
+			items.add(item == null ? new Gold().random() : item);
+		}
+		if (plannedHeapType == Heap.Type.HEAP)
+			for (int i = 0; i < 6; i++) items.add(new Gold(Random.IntRange(5, 12)));
+		return items;
+	}
+
 
 	public void paint( Level level ) {
 		
@@ -43,12 +60,12 @@ public class TreasuryRoom extends SpecialRoom {
 		
 		Painter.set( level, center(), Terrain.STATUE );
 		
-		Heap.Type heapType = Random.Int( 2 ) == 0 ? Heap.Type.CHEST : Heap.Type.HEAP;
+		Heap.Type heapType = plannedContent() == null ? (Random.Int( 2 ) == 0 ? Heap.Type.CHEST : Heap.Type.HEAP) : plannedHeapType;
 		
-		int n = Random.IntRange( 2, 3 );
+		int n = plannedContent() == null ? Random.IntRange( 2, 3 ) : plannedMainCount;
 		float mimicChance = 1/5f * MimicTooth.mimicChanceMultiplier();
 		for (int i=0; i < n; i++) {
-			Item item = level.findPrizeItem(TrinketCatalyst.class);
+			Item item = plannedContent() == null ? level.findPrizeItem(TrinketCatalyst.class) : plannedContent().get(i);
 			if (item == null) item = new Gold().random();
 
 			int pos;
@@ -68,7 +85,7 @@ public class TreasuryRoom extends SpecialRoom {
 				do {
 					pos = level.pointToCell(random());
 				} while (level.map[pos] != Terrain.EMPTY);
-				level.drop( new Gold( Random.IntRange( 5, 12 ) ), pos );
+				level.drop( plannedContent() == null ? new Gold( Random.IntRange( 5, 12 ) ) : plannedContent().get(n+i), pos );
 			}
 		}
 		
@@ -76,3 +93,4 @@ public class TreasuryRoom extends SpecialRoom {
 		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
 	}
 }
+

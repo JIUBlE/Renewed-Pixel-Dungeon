@@ -119,6 +119,12 @@ public abstract class RegularPainter extends Painter {
 			rooms = new ArrayList<>();
 		}
 		
+		if (com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
+				Dungeon.generationVersion, Dungeon.branch, Dungeon.depth)) {
+			for (Room r : rooms) {
+				if (r instanceof SpecialRoom && r.connected.isEmpty()) return false;
+			}
+		}
 		Random.shuffle(rooms);
 		
 		for (Room r : rooms.toArray(new Room[0])) {
@@ -506,3 +512,4 @@ public abstract class RegularPainter extends Painter {
 	}
 	
 }
+

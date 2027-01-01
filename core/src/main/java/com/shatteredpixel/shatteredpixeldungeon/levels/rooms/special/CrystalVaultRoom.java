@@ -43,6 +43,13 @@ import java.util.Arrays;
 
 public class CrystalVaultRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		Random.shuffle(prizeClasses);
+		return java.util.Arrays.asList(prize(), prize());
+	}
+
+
 	//fixed size to improve presentation and provide space for crystal mimics
 	@Override
 	public int minHeight() { return 7; }
@@ -57,11 +64,9 @@ public class CrystalVaultRoom extends SpecialRoom {
 		Painter.fill( level, this, 2, Terrain.EMPTY );
 		
 		int c = level.pointToCell(center());
-		Random.shuffle(prizeClasses);
-		
-		Item i1, i2;
-		i1 = prize();
-		i2 = prize();
+		if (plannedContent() == null) Random.shuffle(prizeClasses);
+		Item i1 = plannedContent() == null ? prize() : plannedContent().get(0);
+		Item i2 = plannedContent() == null ? prize() : plannedContent().get(1);
 
 		int i1Pos, i2Pos;
 		int doorPos = level.pointToCell(entrance());
@@ -104,3 +109,4 @@ public class CrystalVaultRoom extends SpecialRoom {
 					Generator.Category.RING,
 					Generator.Category.ARTIFACT));
 }
+

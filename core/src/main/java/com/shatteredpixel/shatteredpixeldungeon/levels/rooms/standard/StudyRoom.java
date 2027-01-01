@@ -30,6 +30,14 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 public class StudyRoom extends StandardRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		Item prize = Random.Int(2) == 0 ? level.findPrizeItem() : null;
+		if (prize == null) prize = Generator.random(Random.oneOf(Generator.Category.POTION, Generator.Category.SCROLL));
+		return java.util.Collections.singletonList(prize);
+	}
+
 	
 	@Override
 	public int minWidth() {
@@ -78,7 +86,7 @@ public class StudyRoom extends StandardRoom {
 		Point center = center();
 		Painter.set( level, center, Terrain.PEDESTAL );
 		
-		Item prize = (Random.Int(2) == 0) ? level.findPrizeItem() : null;
+		Item prize = plannedContent() != null ? plannedContent().get(0) : ((Random.Int(2) == 0) ? level.findPrizeItem() : null);
 		
 		if (prize != null) {
 			level.drop(prize, (center.x + center.y * level.width()));
@@ -89,3 +97,4 @@ public class StudyRoom extends StandardRoom {
 		}
 	}
 }
+

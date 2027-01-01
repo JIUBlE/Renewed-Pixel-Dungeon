@@ -50,6 +50,19 @@ import com.watabou.utils.Random;
 public class MagicalFireRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		boolean honeyPot = Random.Int(2) == 0;
+		int n = Random.IntRange(3, 4);
+		for (int i = 0; i < n; i++) {
+			items.add(honeyPot ? new Honeypot() : prize(level));
+			honeyPot = false;
+		}
+		return items;
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -93,16 +106,18 @@ public class MagicalFireRoom extends SpecialRoom {
 
 		Painter.fill(level, behindFire, Terrain.EMPTY_SP);
 
-		boolean honeyPot = Random.Int( 2 ) == 0;
+		boolean honeyPot = plannedContent() == null && Random.Int( 2 ) == 0;
 
-		int n = Random.IntRange( 3, 4 );
+		int n = plannedContent() == null ? Random.IntRange( 3, 4 ) : plannedContent().size();
 
 		for (int i=0; i < n; i++) {
 			int pos;
 			do {
 				pos = level.pointToCell(behindFire.random(0));
 			} while (level.heaps.get(pos) != null);
-			if (honeyPot){
+			if (plannedContent() != null){
+				level.drop(plannedContent().get(i), pos);
+			} else if (honeyPot){
 				level.drop( new Honeypot(), pos);
 				honeyPot = false;
 			} else
@@ -287,3 +302,4 @@ public class MagicalFireRoom extends SpecialRoom {
 	}
 
 }
+

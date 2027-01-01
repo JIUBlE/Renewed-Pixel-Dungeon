@@ -14,5 +14,10 @@ compile() {
 compile "$UTIL/Random.java" "$UTIL/SnapshotRandom.java" \
   "$ROOT/tools/chronoflow-tests/stubs/com/watabou/noosa/Game.java" \
   "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/generation/NaturalLootPlan.java" \
-  "$ROOT/tools/loot-tests/NaturalLootPlanTest.java"
+  "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/generation/FloorContentPlan.java" \
+  "$ROOT/tools/loot-tests/NaturalLootPlanTest.java" \
+  "$ROOT/tools/loot-tests/FloorContentPlanTest.java" \
+  "$ROOT/tools/loot-tests/ContentStreamVectors.java"
 java -cp "$BUILD" NaturalLootPlanTest
+java -cp "$BUILD" FloorContentPlanTest
+if [ "${1:-}" = "--vectors" ]; then java -cp "$BUILD" ContentStreamVectors; fi

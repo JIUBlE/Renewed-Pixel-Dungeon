@@ -66,6 +66,15 @@ import java.util.HashMap;
 
 public class ShopRoom extends SpecialRoom {
 
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		// The inventory-dependent bag and hourglass entries remain conditional.
+		// Generate them once before layout, as the original size calculation needs the stock.
+		itemsToSpawn = generateItems();
+		return new java.util.ArrayList<>(itemsToSpawn);
+	}
+
+
 	protected ArrayList<Item> itemsToSpawn;
 	
 	@Override
@@ -408,3 +417,4 @@ public class ShopRoom extends SpecialRoom {
 	}
 
 }
+

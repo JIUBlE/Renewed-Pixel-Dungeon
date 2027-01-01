@@ -50,6 +50,12 @@ import com.watabou.utils.Rect;
 public class SentryRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Collections.singletonList(prize( level ));
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -156,7 +162,7 @@ public class SentryRoom extends SpecialRoom {
 		level.mobs.add( sentry );
 
 		Painter.set(level, treasurePos, Terrain.PEDESTAL);
-		level.drop( prize( level ), level.pointToCell(treasurePos) ).type = Heap.Type.CHEST;
+		level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), level.pointToCell(treasurePos) ).type = Heap.Type.CHEST;
 
 		level.addItemToSpawn(new PotionOfHaste());
 
@@ -361,3 +367,4 @@ public class SentryRoom extends SpecialRoom {
 	}
 
 }
+

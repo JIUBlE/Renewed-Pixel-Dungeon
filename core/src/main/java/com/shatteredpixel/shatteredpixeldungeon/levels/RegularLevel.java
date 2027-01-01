@@ -101,6 +101,18 @@ public abstract class RegularLevel extends Level {
 
 	// Transient: the list exists only while a new floor is being constructed.
 	private List<Item> naturalLoot;
+	private ArrayList<Room> contentRooms;
+
+	final void prepareRoomContent(long floorSeed) {
+		if (contentRooms != null) throw new IllegalStateException("Room plan already prepared");
+		contentRooms = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
+				com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.roomSelectionSeed(floorSeed),
+				this::initRooms);
+		for (int ordinal = 0; ordinal < contentRooms.size(); ordinal++) {
+			contentRooms.get(ordinal).prepareContent(this,
+					com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.rewardSeed(floorSeed, ordinal));
+		}
+	}
 
 	final void prepareNaturalLoot(long floorSeed) {
 		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
@@ -109,6 +121,8 @@ public abstract class RegularLevel extends Level {
 
 	final void clearNaturalLoot() {
 		naturalLoot = null;
+		if (contentRooms != null) for (Room room : contentRooms) room.clearPreparedContent();
+		contentRooms = null;
 	}
 	
 	protected Builder builder;
@@ -121,7 +135,7 @@ public abstract class RegularLevel extends Level {
 		
 		builder = builder();
 		
-		ArrayList<Room> initRooms = initRooms();
+		ArrayList<Room> initRooms = contentRooms == null ? initRooms() : new ArrayList<>(contentRooms);
 		Random.shuffle(initRooms);
 		
 		do {

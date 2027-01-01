@@ -34,6 +34,13 @@ import com.watabou.utils.Random;
 public class SuspiciousChestRoom extends StandardRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		Item prize = level.findPrizeItem();
+		return java.util.Collections.singletonList(prize == null ? new Gold().random() : prize);
+	}
+
+
+	@Override
 	public int minWidth() {
 		return Math.max(5, super.minWidth());
 	}
@@ -52,7 +59,7 @@ public class SuspiciousChestRoom extends StandardRoom {
 			door.set( Door.Type.REGULAR );
 		}
 
-		Item i = level.findPrizeItem();
+		Item i = plannedContent() != null ? plannedContent().get(0) : level.findPrizeItem();
 
 		if ( i == null ){
 			i = new Gold().random();
@@ -70,3 +77,4 @@ public class SuspiciousChestRoom extends StandardRoom {
 		}
 	}
 }
+

@@ -27,12 +27,33 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.plants.BlandfruitBush;
 import com.watabou.utils.Point;
 
 public class SecretLarderRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		int extraFood = (int)(Hunger.STARVING - Hunger.HUNGRY) * (1 + Dungeon.depth / 5);
+		
+		while (extraFood > 0){
+			Food food;
+			if (extraFood >= Hunger.STARVING){
+				food = new Pasty();
+				extraFood -= Hunger.STARVING;
+			} else {
+				food = new ChargrilledMeat();
+				extraFood -= (Hunger.STARVING - Hunger.HUNGRY);
+			}
+			items.add(food);
+		}
+		return items;
+	}
+
 	
 	@Override
 	public int minHeight() {
@@ -56,17 +77,8 @@ public class SecretLarderRoom extends SecretRoom {
 		
 		level.plant(new BlandfruitBush.Seed(), level.pointToCell(c));
 		
-		int extraFood = (int)(Hunger.STARVING - Hunger.HUNGRY) * (1 + Dungeon.depth / 5);
-		
-		while (extraFood > 0){
-			Food food;
-			if (extraFood >= Hunger.STARVING){
-				food = new Pasty();
-				extraFood -= Hunger.STARVING;
-			} else {
-				food = new ChargrilledMeat();
-				extraFood -= (Hunger.STARVING - Hunger.HUNGRY);
-			}
+		java.util.List<Item> foods = plannedContent() == null ? generateContent(level) : plannedContent();
+		for (Item food : foods){
 			int foodPos;
 			do {
 				foodPos = level.pointToCell(random());
@@ -79,3 +91,4 @@ public class SecretLarderRoom extends SecretRoom {
 	
 	
 }
+

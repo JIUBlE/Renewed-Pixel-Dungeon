@@ -24,10 +24,17 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 
 public class SecretArtilleryRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		return java.util.Arrays.asList(new Bomb.DoubleBomb(), Generator.randomMissile(true), Generator.randomMissile(true));
+	}
+
 	
 	@Override
 	public void paint(Level level) {
@@ -44,12 +51,13 @@ public class SecretArtilleryRoom extends SecretRoom {
 					|| level.heaps.get(itemPos) != null);
 			
 			if( i == 0 ){
-				level.drop(new Bomb.DoubleBomb(), itemPos);
+				level.drop(plannedContent() == null ? new Bomb.DoubleBomb() : plannedContent().get(i), itemPos);
 			} else {
-				level.drop(Generator.randomMissile(true), itemPos);
+				level.drop(plannedContent() == null ? Generator.randomMissile(true) : plannedContent().get(i), itemPos);
 			}
 		}
 		
 		entrance().set(Door.Type.HIDDEN);
 	}
 }
+

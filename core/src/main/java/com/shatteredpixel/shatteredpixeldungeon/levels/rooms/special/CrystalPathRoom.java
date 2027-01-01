@@ -46,6 +46,82 @@ import java.util.Comparator;
 public class CrystalPathRoom extends SpecialRoom {
 
 	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		//random potion/scroll in rooms 1-4, with lower value ones going into earlier rooms
+		ArrayList<Item> potions = new ArrayList<>();
+		ArrayList<Item> scrolls = new ArrayList<>();
+
+		ArrayList<Item> duplicates = new ArrayList<>();
+
+		if (Random.Int(2) == 0){
+			addRewardItem(Generator.Category.POTION, potions, duplicates);
+			scrolls.add(Random.Float() < ExoticCrystals.consumableExoticChance()
+					? new ScrollOfMetamorphosis() : new ScrollOfTransmutation());
+		} else {
+			potions.add(Random.Float() < ExoticCrystals.consumableExoticChance()
+					? new PotionOfDivineInspiration() : new PotionOfExperience());
+			addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
+		}
+		addRewardItem(Generator.Category.POTION, potions, duplicates);
+		addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
+		addRewardItem(Generator.Category.POTION, potions, duplicates);
+		addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
+
+		//need to undo the changes to spawn chances that the duplicates created
+		for (Item i : duplicates){
+			if (i instanceof ExoticPotion){
+				Generator.undoDrop(ExoticPotion.exoToReg.get(i.getClass()));
+			} else if (i instanceof ExoticScroll){
+				Generator.undoDrop(ExoticScroll.exoToReg.get(i.getClass()));
+			} else {
+				Generator.undoDrop(i);
+			}
+		}
+
+		//rarer potions/scrolls go later in the order
+		Collections.sort(potions, new Comparator<Item>() {
+			@Override
+			public int compare(Item a, Item b) {
+				int aVal = 0, bVal = 0;
+				Class aCls = a.getClass(), bCls = b.getClass();
+				if (a instanceof ExoticPotion){
+					aCls = ExoticPotion.exoToReg.get(aCls);
+				}
+				if (b instanceof ExoticPotion){
+					bCls = ExoticPotion.exoToReg.get(bCls);
+				}
+				for (int i = 0; i < Generator.Category.POTION.classes.length; i++){
+					if (aCls == Generator.Category.POTION.classes[i]) aVal = (int)Generator.Category.POTION.defaultProbsTotal[i];
+					if (bCls == Generator.Category.POTION.classes[i]) bVal = (int)Generator.Category.POTION.defaultProbsTotal[i];
+				}
+				return bVal - aVal;
+			}
+		});
+		Collections.sort(scrolls, new Comparator<Item>() {
+			@Override
+			public int compare(Item a, Item b) {
+				int aVal = 0, bVal = 0;
+				Class aCls = a.getClass(), bCls = b.getClass();
+				if (a instanceof ExoticScroll){
+					aCls = ExoticScroll.exoToReg.get(aCls);
+				}
+				if (b instanceof ExoticScroll){
+					bCls = ExoticScroll.exoToReg.get(bCls);
+				}
+				for (int i = 0; i < Generator.Category.SCROLL.classes.length; i++){
+					if (aCls == Generator.Category.SCROLL.classes[i]) aVal = (int)Generator.Category.SCROLL.defaultProbsTotal[i];
+					if (bCls == Generator.Category.SCROLL.classes[i]) bVal = (int)Generator.Category.SCROLL.defaultProbsTotal[i];
+				}
+				return bVal - aVal;
+			}
+		});
+
+		potions.addAll(scrolls);
+		return potions;
+	}
+
+
+	@Override
 	public int minWidth() { return 7; }
 	public int minHeight() { return 7; }
 
@@ -162,74 +238,9 @@ public class CrystalPathRoom extends SpecialRoom {
 		Painter.set(level, prize1, Terrain.PEDESTAL);
 		Painter.set(level, prize2, Terrain.PEDESTAL);
 
-		//random potion/scroll in rooms 1-4, with lower value ones going into earlier rooms
-		ArrayList<Item> potions = new ArrayList<>();
-		ArrayList<Item> scrolls = new ArrayList<>();
-
-		ArrayList<Item> duplicates = new ArrayList<>();
-
-		if (Random.Int(2) == 0){
-			addRewardItem(Generator.Category.POTION, potions, duplicates);
-			scrolls.add(Random.Float() < ExoticCrystals.consumableExoticChance()
-					? new ScrollOfMetamorphosis() : new ScrollOfTransmutation());
-		} else {
-			potions.add(Random.Float() < ExoticCrystals.consumableExoticChance()
-					? new PotionOfDivineInspiration() : new PotionOfExperience());
-			addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
-		}
-		addRewardItem(Generator.Category.POTION, potions, duplicates);
-		addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
-		addRewardItem(Generator.Category.POTION, potions, duplicates);
-		addRewardItem(Generator.Category.SCROLL, scrolls, duplicates);
-
-		//need to undo the changes to spawn chances that the duplicates created
-		for (Item i : duplicates){
-			if (i instanceof ExoticPotion){
-				Generator.undoDrop(ExoticPotion.exoToReg.get(i.getClass()));
-			} else if (i instanceof ExoticScroll){
-				Generator.undoDrop(ExoticScroll.exoToReg.get(i.getClass()));
-			} else {
-				Generator.undoDrop(i);
-			}
-		}
-
-		//rarer potions/scrolls go later in the order
-		Collections.sort(potions, new Comparator<Item>() {
-			@Override
-			public int compare(Item a, Item b) {
-				int aVal = 0, bVal = 0;
-				Class aCls = a.getClass(), bCls = b.getClass();
-				if (a instanceof ExoticPotion){
-					aCls = ExoticPotion.exoToReg.get(aCls);
-				}
-				if (b instanceof ExoticPotion){
-					bCls = ExoticPotion.exoToReg.get(bCls);
-				}
-				for (int i = 0; i < Generator.Category.POTION.classes.length; i++){
-					if (aCls == Generator.Category.POTION.classes[i]) aVal = (int)Generator.Category.POTION.defaultProbsTotal[i];
-					if (bCls == Generator.Category.POTION.classes[i]) bVal = (int)Generator.Category.POTION.defaultProbsTotal[i];
-				}
-				return bVal - aVal;
-			}
-		});
-		Collections.sort(scrolls, new Comparator<Item>() {
-			@Override
-			public int compare(Item a, Item b) {
-				int aVal = 0, bVal = 0;
-				Class aCls = a.getClass(), bCls = b.getClass();
-				if (a instanceof ExoticScroll){
-					aCls = ExoticScroll.exoToReg.get(aCls);
-				}
-				if (b instanceof ExoticScroll){
-					bCls = ExoticScroll.exoToReg.get(bCls);
-				}
-				for (int i = 0; i < Generator.Category.SCROLL.classes.length; i++){
-					if (aCls == Generator.Category.SCROLL.classes[i]) aVal = (int)Generator.Category.SCROLL.defaultProbsTotal[i];
-					if (bCls == Generator.Category.SCROLL.classes[i]) bVal = (int)Generator.Category.SCROLL.defaultProbsTotal[i];
-				}
-				return bVal - aVal;
-			}
-		});
+		java.util.List<Item> stock = plannedContent() == null ? generateContent(level) : plannedContent();
+		ArrayList<Item> potions = new ArrayList<>(stock.subList(0, 3));
+		ArrayList<Item> scrolls = new ArrayList<>(stock.subList(3, 6));
 
 		//least valuable items go into rooms 2&3, then rooms 0&1, and finally 4&5
 		int shuffle = Random.Int(2);
@@ -316,3 +327,4 @@ public class CrystalPathRoom extends SpecialRoom {
 		return false;
 	}
 }
+

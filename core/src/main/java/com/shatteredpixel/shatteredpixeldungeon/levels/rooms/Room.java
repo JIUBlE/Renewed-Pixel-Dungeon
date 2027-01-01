@@ -299,6 +299,31 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	
 	// **** Painter Logic ****
 	
+	// Transient only: the plan is consumed by paint, not persisted with an already built floor.
+	private java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> plannedContent;
+	private boolean contentPrepared;
+
+	public final void prepareContent(Level level, long seed) {
+		if (contentPrepared) throw new IllegalStateException("Room content already prepared");
+		plannedContent = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.freeze(
+				com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(seed,
+						() -> generateContent(level)));
+		contentPrepared = true;
+	}
+
+	/** Return null for a source not yet migrated; an empty list means a planned empty source. */
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> generateContent(Level level) {
+		return null;
+	}
+
+	public final void clearPreparedContent() {
+		plannedContent = null;
+	}
+
+	protected final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> plannedContent() {
+		return plannedContent;
+	}
+
 	public abstract void paint(Level level);
 	
 	//whether or not a painter can make its own modifications to a specific point

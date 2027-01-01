@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
@@ -48,6 +49,32 @@ import com.watabou.utils.Reflection;
 import java.util.HashMap;
 
 public class SecretLaboratoryRoom extends SecretRoom {
+
+	@Override
+	protected java.util.List<Item> generateContent(Level level) {
+		java.util.ArrayList<Item> items = new java.util.ArrayList<>();
+		items.add(new EnergyCrystal().quantity(Random.IntRange(3, 5)));
+		items.add(new EnergyCrystal().quantity(Random.IntRange(3, 5)));
+		int n = Random.IntRange(2, 3);
+		HashMap<Class<? extends Potion>, Float> chances = new java.util.LinkedHashMap<>();
+		java.util.ArrayList<Class<? extends Potion>> order = new java.util.ArrayList<>(potionChances.keySet());
+		order.sort(java.util.Comparator.comparing(Class::getName));
+		for (Class<? extends Potion> cls : order) chances.put(cls, potionChances.get(cls));
+		for (int i = 0; i < n; i++){
+			Class<?extends Potion> potionCls = Random.chances(chances);
+			chances.put(potionCls, 0f);
+
+			if (ExoticPotion.regToExo.containsKey(potionCls)){
+				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
+					potionCls = ExoticPotion.regToExo.get(potionCls);
+				}
+			}
+
+			items.add(Reflection.newInstance(potionCls));
+		}
+		return items;
+	}
+
 	
 	private static HashMap<Class<? extends Potion>, Float> potionChances = new HashMap<>();
 	static{
@@ -80,32 +107,37 @@ public class SecretLaboratoryRoom extends SecretRoom {
 		do {
 			pos = level.pointToCell(random());
 		} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
-		level.drop( new EnergyCrystal().quantity(Random.IntRange(3, 5)), pos );
+		level.drop( plannedContent() == null ? new EnergyCrystal().quantity(Random.IntRange(3, 5)) : plannedContent().get(0), pos );
 
 		do {
 			pos = level.pointToCell(random());
 		} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
-		level.drop( new EnergyCrystal().quantity(Random.IntRange(3, 5)), pos );
+		level.drop( plannedContent() == null ? new EnergyCrystal().quantity(Random.IntRange(3, 5)) : plannedContent().get(1), pos );
 
-		int n = Random.IntRange( 2, 3 );
+		int n = plannedContent() == null ? Random.IntRange( 2, 3 ) : plannedContent().size() - 2;
 		HashMap<Class<? extends Potion>, Float> chances = new HashMap<>(potionChances);
 		for (int i=0; i < n; i++) {
 			do {
 				pos = level.pointToCell(random());
 			} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
 			
-			Class<?extends Potion> potionCls = Random.chances(chances);
-			chances.put(potionCls, 0f);
-
-			if (ExoticPotion.regToExo.containsKey(potionCls)){
-				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-					potionCls = ExoticPotion.regToExo.get(potionCls);
+			if (plannedContent() != null){
+				level.drop(plannedContent().get(i+2), pos);
+			} else {
+				Class<?extends Potion> potionCls = Random.chances(chances);
+				chances.put(potionCls, 0f);
+	
+				if (ExoticPotion.regToExo.containsKey(potionCls)){
+					if (Random.Float() < ExoticCrystals.consumableExoticChance()){
+						potionCls = ExoticPotion.regToExo.get(potionCls);
+					}
 				}
+	
+				level.drop( Reflection.newInstance(potionCls), pos );
 			}
-
-			level.drop( Reflection.newInstance(potionCls), pos );
 		}
 		
 	}
 	
 }
+

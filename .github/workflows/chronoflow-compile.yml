@@ -6,6 +6,7 @@ on:
       - feature/chronoflow-pocket-watch
       - feature/renewed-branding
       - feature/content-first-loot
+      - feature/content-plan-v2
       - develop
     paths-ignore:
       - 'design/**'
