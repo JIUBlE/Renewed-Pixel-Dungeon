@@ -17,7 +17,7 @@ public final class ChronoflowRules {
     public static final int FALL_GRACE_TURNS = 1;
     public static final int CURSE_REWIND_TURNS = 8;
     public static final double CURSE_CHANCE = 0.03;
-    public static final int CURSE_COOLDOWN = 30;
+    public static final int CURSE_COOLDOWN = 20;
     public static final int MAX_FRAGMENTS = 10;
     public static final int REGIONS = 5;
     public static final int MAIN_FLOORS_PER_REGION = 5;

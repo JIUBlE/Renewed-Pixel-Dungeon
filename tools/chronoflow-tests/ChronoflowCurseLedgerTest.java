@@ -29,14 +29,14 @@ public final class ChronoflowCurseLedgerTest {
         double clock = 1;
         ledger.rebase(-7); // simulate an eight-turn world rollback
         clock = -7;
-        check(ledger.cooldown() == 30 && ledger.state() == after, "rewind does not reset cooldown or PRNG");
-        for (int i=1; i<30; i++) {
+        check(ledger.cooldown() == 20 && ledger.state() == after, "rewind does not reset cooldown or PRNG");
+        for (int i=1; i<20; i++) {
             ledger.advance(++clock);
-            check(ledger.cooldown() == 30-i && ledger.poll(true) == 0 && ledger.state() == after,
+            check(ledger.cooldown() == 20-i && ledger.poll(true) == 0 && ledger.state() == after,
                     "cooldown suppresses roll during replayed time");
         }
         ledger.advance(++clock);
-        check(ledger.cooldown() == 0, "after 30 newly played turns cooldown expires");
+        check(ledger.cooldown() == 0, "after 20 newly played turns cooldown expires");
         ledger.poll(true);
         check(ledger.state() != after, "new opportunity after cooldown");
         // Disk representation roundtrips state without snapshotting it into world.
@@ -44,11 +44,11 @@ public final class ChronoflowCurseLedgerTest {
         ledger.advance(clock+7.5);
         ChronoflowCurseLedger loaded = new ChronoflowCurseLedger(1);
         loaded.restore(ledger.state(), ledger.cooldown(), ledger.opportunity());
-        check(loaded.state() == ledger.state() && loaded.cooldown() == 22.5, "disk restore preserves remaining cooldown and RNG");
+        check(loaded.state() == ledger.state() && loaded.cooldown() == 12.5, "disk restore preserves remaining cooldown and RNG");
         loaded.advance(9000);
-        check(loaded.cooldown() == 22.5, "load does not count time from an unrelated actor clock");
+        check(loaded.cooldown() == 12.5, "load does not count time from an unrelated actor clock");
         loaded.advance(9007.5);
-        check(loaded.cooldown() == 15, "after loading only actual played time advances");
+        check(loaded.cooldown() == 5, "after loading only actual played time advances");
         long loadedState = loaded.state();
         loaded.advance(10000);
         check(loaded.poll(false) == 0 && loaded.state() == loadedState, "ineligible missed turns do not draw");
@@ -56,6 +56,9 @@ public final class ChronoflowCurseLedgerTest {
         loaded.advance(10001);
         loaded.poll(true);
         check(loaded.state() != loadedState, "one subsequent opportunity");
+        ChronoflowCurseLedger legacy = new ChronoflowCurseLedger(1);
+        legacy.restore(after, 27, 0);
+        check(legacy.state() == after && legacy.cooldown() == 20, "old saved cooldown clamps without resetting stream");
         // Fixed-seed population, ignoring cooldown specifically to measure the
         // independent eligible-turn Bernoulli and fixed rewind length.
         ChronoflowCurseLedger sample = new ChronoflowCurseLedger(20270101L);

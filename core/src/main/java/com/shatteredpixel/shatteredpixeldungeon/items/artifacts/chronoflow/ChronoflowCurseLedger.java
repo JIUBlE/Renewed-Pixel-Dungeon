@@ -6,6 +6,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
  * actor time, not real-world time. No calls to the game's Random.
  */
 public final class ChronoflowCurseLedger {
+    private static final int LEGACY_MAX_COOLDOWN = 30; // pre-R7 saves
     private static final long STEP = 0x9E3779B97F4A7C15L;
     private long state;
     private double cooldown, opportunity;
@@ -18,11 +19,11 @@ public final class ChronoflowCurseLedger {
     public double opportunity() { return opportunity; }
 
     public void restore(long state, double cooldown, double opportunity) {
-        if (!Double.isFinite(cooldown) || cooldown < 0 || cooldown > ChronoflowRules.CURSE_COOLDOWN
+        if (!Double.isFinite(cooldown) || cooldown < 0 || cooldown > Math.max(LEGACY_MAX_COOLDOWN, ChronoflowRules.CURSE_COOLDOWN)
                 || !Double.isFinite(opportunity) || opportunity < 0 || opportunity > 1)
             throw new IllegalArgumentException("Invalid curse ledger");
         this.state = state;
-        this.cooldown = cooldown;
+        this.cooldown = Math.min(cooldown, ChronoflowRules.CURSE_COOLDOWN);
         this.opportunity = cooldown > 0 ? 0 : opportunity;
         last = Double.NaN;
     }
@@ -38,7 +39,7 @@ public final class ChronoflowCurseLedger {
                 double remaining = cooldown - elapsed;
                 if (remaining <= 1e-9) {
                     cooldown = 0;
-                    // The gate at the end of the 30-turn interval may roll.
+                    // The gate at the end of the cooldown interval may roll.
                     opportunity = 1;
                 } else {
                     cooldown = remaining;

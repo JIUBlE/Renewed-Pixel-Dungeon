@@ -1555,7 +1555,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && watch().isBlessed() && Dungeon.hero.isAlive(), "cursed rollback restored world, no charge/blessing spent");
                 check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()),
                         "cursed film leaves exact checkpoint gameplay RNG unchanged");
-                check(ChronoflowCurse.randomState() == curseExpectedState && Math.abs(ChronoflowCurse.cooldownRemaining()-30)<1e-4,
+                check(ChronoflowCurse.randomState() == curseExpectedState && Math.abs(ChronoflowCurse.cooldownRemaining()-20)<1e-4,
                         "curse stream and full cooldown survived the world restore");
                 check(curseFilmSeen, "short curse replay displayed actual captured history");
                 check(watchSounds.size() == curseSoundStart+2
@@ -1575,7 +1575,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 146:
                 check(Dungeon.hero == curseHero && sameTime(curseAnchor+waitCount)
                         && ChronoflowCurse.randomState() == curseExpectedState
-                        && Math.abs(ChronoflowCurse.cooldownRemaining()-(30-waitCount))<1e-4,
+                        && Math.abs(ChronoflowCurse.cooldownRemaining()-(20-waitCount))<1e-4,
                         "replayed turn advances independent cooldown without rerolling");
                 if (waitCount < 3) { waitTurn(); break; }
                 curseSavedCooldown = ChronoflowCurse.cooldownRemaining();
@@ -1605,7 +1605,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && ChronoflowCurse.randomState() == curseExpectedState
                         && ChronoflowCurse.checkpointCount() == 0,
                         "curse never rolls or records in sealed combat");
-                if (waitCount < 28) { waitTurn(); break; }
+                if (waitCount < 18) { waitTurn(); break; }
                 check(ChronoflowCurse.cooldownRemaining() == 0, "independent cooldown elapses in combat");
                 screenshot("29-curse-boss-blocked.png");
                 Dungeon.level.unseal();
@@ -1624,7 +1624,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 151:
                 check(Dungeon.hero != curseHero && sameTime(curseAnchor) && !Dungeon.level.locked
-                        && ChronoflowCurse.randomState() == curseExpectedState && ChronoflowCurse.cooldownRemaining() == 30,
+                        && ChronoflowCurse.randomState() == curseExpectedState && ChronoflowCurse.cooldownRemaining() == 20,
                         "eight-turn curse clamps to one available post-battle turn, never revives battle");
                 screenshot("31-curse-boundary-restored.png");
                 System.out.println("PASS: " + (checks - preCurseChecks) + " additional cursed rewind and persistent ledger checks");

@@ -78,8 +78,9 @@ public final class ChronoflowRulesTest {
         check(ChronoflowRules.curseTriggered(0.029999),"low roll");
         check(!ChronoflowRules.curseTriggered(0.03),"probability boundary");
         check(ChronoflowRules.CURSE_REWIND_TURNS==8,"fixed eight-turn curse length");
-        close(ChronoflowRules.cooldownAfter(30,5),25,"cooldown progress");
-        close(ChronoflowRules.cooldownAfter(25,30),0,"cooldown cap");
+        check(ChronoflowRules.CURSE_COOLDOWN==20,"twenty-turn curse cooldown");
+        close(ChronoflowRules.cooldownAfter(20,5),15,"cooldown progress");
+        close(ChronoflowRules.cooldownAfter(15,20),0,"cooldown cap");
 
         int[] marginal = new int[4];
         for(int pair=0;pair<6;pair++){

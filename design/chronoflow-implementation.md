@@ -633,5 +633,6 @@ The paid blessing now intercepts lethal damage at any charge (including 0%). The
 Supersedes the historical 1.5% / uniform 1–5-turn rule above. Eligible
 standard-turn chance is 3%, with a fixed requested eight-turn rewind and
 an eight-turn mechanical/visual window. Short history clamps to the oldest
-valid checkpoint; the independent 30-turn cooldown and all other boundaries
-and watch invariants remain unchanged. No extra random draw chooses length.
+valid checkpoint. Independent cooldown is now 20 turns (old saved cooldowns
+clamp to 20 without changing the RNG state); other boundaries and watch
+invariants remain unchanged. No extra random draw chooses length.

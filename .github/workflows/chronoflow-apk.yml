@@ -5,10 +5,15 @@ on:
     paths:
       - '.github/workflows/chronoflow-apk.yml'
       - 'android/**'
+      - 'core/src/main/java/**/chronoflow/**'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: chronoflow-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   apk:
