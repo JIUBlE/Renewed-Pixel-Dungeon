@@ -93,6 +93,11 @@ public enum Sample {
 		}
 	}
 
+	/** Stop only the requested playback, without affecting other sound effects. */
+	public synchronized void stop(Object id, long playbackId) {
+		if (playbackId >= 0 && ids.containsKey(id)) ids.get(id).stop(playbackId);
+	}
+
 	public long play( Object id ) {
 		return play( id, 1 );
 	}

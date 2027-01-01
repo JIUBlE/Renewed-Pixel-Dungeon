@@ -1,0 +1,163 @@
+package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.watabou.gltextures.SmartTexture;
+import com.watabou.input.KeyEvent;
+import com.watabou.input.PointerEvent;
+import com.watabou.input.ScrollEvent;
+import com.watabou.noosa.Camera;
+import com.watabou.noosa.Image;
+import com.watabou.noosa.audio.Sample;
+import com.watabou.utils.Signal;
+
+import java.util.ArrayList;
+
+/**
+ * Presentation only: actual rendered frames, never a second simulation.
+ * CPU pixmaps exist only during a manual recording; GL textures are created
+ * lazily on the render thread during playback after a successful transaction.
+ */
+public final class ChronoflowReplay {
+    public static final int MAX_FRAMES = 72;
+    public static final int MAX_EDGE = 384;
+    // The approved unmodified rewind WAV is 2.10 seconds.
+    public static final long DURATION_NANOS = 2_100_000_000L;
+    private static final long SAMPLE_NANOS = 66_000_000L;
+
+    public static final class Tape {
+        private final ArrayList<Pixmap> frames = new ArrayList<>();
+        private final double anchorTime;
+        private double lastStableTime = Double.NaN;
+        private boolean lastStable;
+        private boolean anchorSeen;
+        private long lastSample;
+        private boolean unavailable;
+
+        public Tape(double anchorTime) { this.anchorTime = anchorTime; }
+
+        /** Called only after drawing a clean GameScene, never with a modal open. */
+        public void capture(double gameTime, boolean stable) {
+            if (unavailable) return;
+            long now = System.nanoTime();
+            if (stable && lastStable && gameTime == lastStableTime) return;
+            if (!stable && now - lastSample < SAMPLE_NANOS) return;
+            // The anchor must be the first stable image. If an action happened
+            // before the first draw, there is no honest anchor image to replay.
+            if (frames.isEmpty() && (!stable || gameTime != anchorTime)) return;
+            Pixmap full = null, small = null;
+            try {
+                int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
+                if (w < 4 || h < 4) return;
+                float ratio = Math.min(1f, (float)MAX_EDGE / Math.max(w, h));
+                // RGB888 rows are aligned for GLES texture upload. Opaque RGB
+                // also avoids undefined framebuffer alpha on some platforms.
+                int sw = Math.max(4, Math.round(w * ratio / 4f) * 4);
+                int sh = Math.max(1, Math.round(h * ratio));
+                full = Pixmap.createFromFrameBuffer(0, 0, w, h);
+                small = new Pixmap(sw, sh, Pixmap.Format.RGB888);
+                small.setBlending(Pixmap.Blending.None);
+                small.setFilter(Pixmap.Filter.NearestNeighbour);
+                small.drawPixmap(full, 0, 0, w, h, 0, 0, sw, sh);
+                // Preserve the first anchor and compress older footage if
+                // the finite visual budget fills during a long action.
+                if (frames.size() == MAX_FRAMES) {
+                    for (int i = frames.size()-2; i > 0; i -= 2) frames.remove(i).dispose();
+                }
+                frames.add(small);
+                small = null;
+                if (frames.size() == 1) anchorSeen = true;
+                lastSample = now;
+                lastStable = stable;
+                if (stable) lastStableTime = gameTime;
+            } catch (RuntimeException e) {
+                // Graphics are optional; never invalidate or spend charge on
+                // an otherwise valid mechanical recording.
+                clear();
+                unavailable = true;
+            } finally {
+                if (small != null) small.dispose();
+                if (full != null) full.dispose();
+            }
+        }
+
+        public int size() { return frames.size(); }
+        public boolean playable() { return anchorSeen && !frames.isEmpty(); }
+
+        public void clear() {
+            for (Pixmap frame : frames) if (frame != null) frame.dispose();
+            frames.clear();
+            anchorSeen = false;
+        }
+    }
+
+    private final Tape tape;
+    private final Camera camera;
+    private final Image image = new Image();
+    private SmartTexture texture;
+    private int index = -1;
+    private final long started = System.nanoTime();
+    private boolean closed;
+    private final long soundId;
+    // Signals dispatch newest listeners first. These are installed AFTER the
+    // reconstructed scene's controls, and consume all three input channels.
+    private final Signal.Listener<PointerEvent> pointerLock = event -> true;
+    private final Signal.Listener<KeyEvent> keyLock = event -> true;
+    private final Signal.Listener<ScrollEvent> scrollLock = event -> true;
+
+    public ChronoflowReplay(Tape tape, Camera camera) {
+        this.tape = tape;
+        this.camera = camera;
+        image.camera = camera;
+        image.flipVertical = true; // GL readback is bottom-up.
+        PointerEvent.addPointerListener(pointerLock);
+        KeyEvent.addKeyListener(keyLock);
+        ScrollEvent.addScrollListener(scrollLock);
+        soundId = Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_REWIND);
+    }
+
+    public int frameCount() { return tape.size(); }
+    public int frameIndex() { return index; }
+
+    public boolean draw() {
+        if (closed || !tape.playable()) return false;
+        // Hold the most recent and anchor images briefly. Even the shortest
+        // manual record uses the same full, unpitched approved rewind sound.
+        double progress = Math.min(1d, Math.max(0d, (System.nanoTime()-started) / (double)DURATION_NANOS));
+        double position = Math.min(1d, Math.max(0d, (progress - .04d) / .92d));
+        int next = tape.size()-1-(int)Math.round(position*(tape.size()-1));
+        if (next != index) {
+            if (texture != null) texture.delete();
+            texture = null;
+            Pixmap frame = tape.frames.get(next);
+            if (frame == null) throw new IllegalStateException("Non-monotonic replay frame");
+            texture = new SmartTexture(frame);
+            tape.frames.set(next, null); // texture now owns this pixmap
+            image.texture(texture);
+            // Fit without distorting history after an orientation change.
+            float scale = Math.min((float)camera.width/frame.getWidth(), (float)camera.height/frame.getHeight());
+            image.scale.set(scale, scale);
+            image.x = (camera.width-image.width())/2f;
+            image.y = (camera.height-image.height())/2f;
+            index = next;
+        }
+        image.draw();
+        return true;
+    }
+
+    public boolean finished() { return System.nanoTime()-started >= DURATION_NANOS && (index == 0 || !tape.playable()); }
+
+    /** May also be used on pause, resize or exceptional graphics failure. */
+    public void close(boolean complete) {
+        if (closed) return;
+        closed = true;
+        if (!complete) Sample.INSTANCE.stop(Assets.Sounds.CHRONOFLOW_REWIND, soundId);
+        PointerEvent.removePointerListener(pointerLock);
+        KeyEvent.removeKeyListener(keyLock);
+        ScrollEvent.removeScrollListener(scrollLock);
+        image.destroy();
+        if (texture != null) texture.delete();
+        tape.clear();
+    }
+}

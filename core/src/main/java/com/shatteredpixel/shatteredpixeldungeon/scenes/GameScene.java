@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
@@ -780,6 +781,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public void destroy() {
+		endChronoflowReplay(false);
 		
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!waitForActorThread( 4500, true )){
@@ -821,6 +823,7 @@ public class GameScene extends PixelScene {
 	
 	@Override
 	public synchronized void onPause() {
+		endChronoflowReplay(false);
 		try {
 			if (!Dungeon.hero.ready) waitForActorThread(500, false);
 			ChronoflowManual.boundary("record_cancelled");
@@ -835,10 +838,57 @@ public class GameScene extends PixelScene {
 	private static Thread actorThread;
 
 	private static boolean chronoflowRebuilding;
+    private volatile ChronoflowReplay chronoflowReplay;
+
+    public static boolean chronoflowReplayActive() {
+        return scene != null && scene.chronoflowReplay != null;
+    }
+
+    public static int chronoflowReplayFrameCount() {
+        return chronoflowReplayActive() ? scene.chronoflowReplay.frameCount() : 0;
+    }
+
+    public static int chronoflowReplayFrameIndex() {
+        return chronoflowReplayActive() ? scene.chronoflowReplay.frameIndex() : -1;
+    }
+
+    /** Only after the underlying rewind transaction commits successfully. */
+    public static void playChronoflowReplay(ChronoflowReplay.Tape tape) {
+        if (scene != null) {
+            scene.chronoflowReplay = new ChronoflowReplay(tape, uiCamera);
+        } else {
+            tape.clear();
+            Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_COMPLETE);
+        }
+    }
+
+    private void endChronoflowReplay(boolean complete) {
+        if (chronoflowReplay == null) return;
+        chronoflowReplay.close(complete);
+        chronoflowReplay = null;
+        if (complete) Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_COMPLETE);
+    }
+
+    @Override
+    public synchronized void draw() {
+        if (chronoflowReplay != null) {
+            try {
+                if (chronoflowReplay.draw()) return;
+            } catch (RuntimeException e) {
+                // The committed transaction is never undone by a visual error.
+                endChronoflowReplay(false);
+                Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_COMPLETE);
+            }
+        }
+        super.draw();
+        if (chronoflowReplay == null && !showingWindow() && !Game.switchingScene() && !chronoflowRebuilding)
+            ChronoflowManual.visualFrame(chronoflowCanInteract());
+    }
+
 
 	/** Only UI-ready checkpoints; never snapshot a running act or moving hero. */
 	public static boolean chronoflowCanInteract() {
-		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding
+		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding && !chronoflowReplayActive()
 				&& Dungeon.hero != null && Dungeon.hero.isAlive() && Dungeon.hero.ready
 				&& !Dungeon.hero.resting && Dungeon.hero.curAction == null
 				&& Dungeon.hero.sprite != null && !Dungeon.hero.sprite.isMoving
@@ -908,6 +958,12 @@ public class GameScene extends PixelScene {
 
 	@Override
 	public synchronized void update() {
+        // The restored hero remains at the input gate; do not run scene or
+        // actor updates until the visual tape has reached its anchor.
+        if (chronoflowReplay != null) {
+            if (chronoflowReplay.finished()) endChronoflowReplay(true);
+            return;
+        }
 		lastOffset = null;
 
 		if (updateItemDisplays){

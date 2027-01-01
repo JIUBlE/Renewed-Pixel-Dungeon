@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
@@ -13,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.Random;
 
@@ -36,6 +38,7 @@ public final class ChronoflowManual {
         final ChronoflowManualRecord record = new ChronoflowManualRecord();
         final boolean sealed;
         double lastCheckpoint;
+        ChronoflowReplay.Tape tape;
         Session(Hero hero, ChronoflowPocketWatch watch) {
             this.hero = hero;
             this.level = Dungeon.level;
@@ -61,10 +64,10 @@ public final class ChronoflowManual {
     }
 
     public static synchronized boolean blocksOtherTimeAbility() {
-        return pending || (session != null && session.record.active());
+        return pending || GameScene.chronoflowReplayActive() || (session != null && session.record.active());
     }
 
-    public static synchronized boolean rewinding() { return pending; }
+    public static synchronized boolean rewinding() { return pending || GameScene.chronoflowReplayActive(); }
 
     private static void log(String key) { GLog.i(Messages.get(ChronoflowPocketWatch.class, key)); }
 
@@ -99,9 +102,11 @@ public final class ChronoflowManual {
                 return;
             }
             s.lastCheckpoint = time;
+            s.tape = new ChronoflowReplay.Tape(time);
             session = s;
             log("record_started");
             watch.refreshChronoflowDisplay();
+            Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_RECORD);
         } catch (Exception e) {
             ShatteredPixelDungeon.reportException(e);
             log("snapshot_failed");
@@ -126,6 +131,7 @@ public final class ChronoflowManual {
         if (event == ChronoflowRecording.Event.LAST_TURN_WARNING) log("last_turn");
         else if (event == ChronoflowRecording.Event.EXPIRED) {
             session = null;
+            s.tape.clear();
             s.watch.consumeChronoflowCharge(event.chargeCost());
             log("record_expired");
         }
@@ -148,6 +154,16 @@ public final class ChronoflowManual {
         }
     }
 
+    /** Render-only history, outside the serialized world and gameplay RNG. */
+    public static synchronized void visualFrame(boolean stable) {
+        if (!pending && session != null && session.record.active())
+            session.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
+    }
+
+    public static synchronized int visualFrameCount() {
+        return session == null ? 0 : session.tape.size();
+    }
+
     public static synchronized void cancel(Hero hero, ChronoflowPocketWatch watch) {
         if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
         tick();
@@ -167,6 +183,7 @@ public final class ChronoflowManual {
         Session s = session;
         session = null;
         if (s == null) return;
+        s.tape.clear();
         ChronoflowRecording.Event event = s.record.interrupt();
         if (event.chargeCost() > 0) {
             s.watch.consumeChronoflowCharge(event.chargeCost());
@@ -175,7 +192,7 @@ public final class ChronoflowManual {
     }
 
     /** A fresh run or disk load must never resurrect a session-only anchor. */
-    public static synchronized void reset() { session = null; pending = false; }
+    public static synchronized void reset() { if (session != null) session.tape.clear(); session = null; pending = false; }
 
     public static synchronized void rewind(Hero hero, ChronoflowPocketWatch watch) {
         if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
@@ -217,7 +234,7 @@ public final class ChronoflowManual {
                             s.hero = Dungeon.hero;
                             s.level = Dungeon.level;
                             s.watch = equippedWatch(s.hero);
-                            if (s.watch == null) session = null;
+                            if (s.watch == null) { s.tape.clear(); session = null; }
                         }
                     }
                     rng = Random.captureState();
@@ -227,7 +244,10 @@ public final class ChronoflowManual {
                 synchronized (ChronoflowManual.class) {
                     try {
                         if (rng != null) Random.restoreState(rng);
-                        if (result == ChronoflowTransaction.Result.SUCCESS) log("rewound");
+                        if (result == ChronoflowTransaction.Result.SUCCESS) {
+                            log("rewound");
+                            GameScene.playChronoflowReplay(s.tape);
+                        }
                         else if (attempted) log("snapshot_failed");
                     } finally { pending = false; }
                 }

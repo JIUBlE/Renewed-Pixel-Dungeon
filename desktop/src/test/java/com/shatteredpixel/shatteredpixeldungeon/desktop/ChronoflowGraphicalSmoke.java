@@ -2,6 +2,8 @@ package com.shatteredpixel.shatteredpixeldungeon.desktop;
 
 import com.badlogic.gdx.Files;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences;
@@ -9,6 +11,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.PixmapIO;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -23,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -37,17 +41,23 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.input.PointerEvent;
+import com.watabou.input.KeyEvent;
+import com.watabou.input.ScrollEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.Scene;
+import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 import com.watabou.utils.Signal;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
+import java.util.Map;
+import java.security.MessageDigest;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,6 +102,115 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int savedWatchCharge;
     private Hero boundaryHero;
     private Level boundaryLevel;
+    private final List<String> watchSounds = new ArrayList<>();
+    private final List<Long> watchSoundTimes = new ArrayList<>();
+    private int[] anchorPixels, movedPixels;
+    private int previousReplayIndex = Integer.MAX_VALUE;
+    private int presentedFrames;
+    private boolean sampledNewest, sampledAnchor, testedReplayInput;
+    private long replayStarted;
+
+    @SuppressWarnings("unchecked")
+    private boolean soundProbeReady() throws Exception {
+        Field field = Sample.class.getDeclaredField("ids");
+        field.setAccessible(true);
+        Map<Object, Sound> sounds = (Map<Object, Sound>)field.get(Sample.INSTANCE);
+        String[] paths = {Assets.Sounds.CHRONOFLOW_RECORD, Assets.Sounds.CHRONOFLOW_REWIND,
+                Assets.Sounds.CHRONOFLOW_COMPLETE};
+        String[] hashes = {"f9b758e172b3ac217bb49358ac7ab864f4675130589b8aa856d9678e7fd16a80",
+                "06afddbddaadc2616cefe21aed88be693320cf04762fb3994948989ec170018a",
+                "ab90f41479fb26d76b447ab3ccc7d034283ce7b194c41571d955fd14a9ea5754"};
+        for (String path : paths) if (!sounds.containsKey(path)) return false;
+        for (int i=0; i<paths.length; i++) {
+            String path = paths[i];
+            byte[] bytes = Gdx.files.internal(path).readBytes();
+            StringBuilder hash = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) hash.append(String.format("%02x", b & 255));
+            check(hash.toString().equals(hashes[i]), "packaged original approved WAV byte-for-byte: " + path);
+            Sound original = sounds.get(path);
+            Sound probe = (Sound)Proxy.newProxyInstance(Sound.class.getClassLoader(), new Class<?>[]{Sound.class},
+                    (proxy, method, args) -> {
+                        if ("play".equals(method.getName())) {
+                            watchSounds.add(path);
+                            watchSoundTimes.add(System.nanoTime());
+                        }
+                        return method.invoke(original, args);
+                    });
+            sounds.put(path, probe);
+        }
+        // The desktop backend remains audio-disabled (no loudspeaker/music).
+        // Enable the normal Sample dispatch to observe calls to the loaded sounds.
+        Sample.INSTANCE.enable(true);
+        return true;
+    }
+
+    /** Sparse samples from the actual GL backbuffer, bottom-up in both cases. */
+    private int[] framePixels() {
+        Pixmap pixels = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
+        try {
+            int[] result = new int[32*24];
+            for (int y=0; y<24; y++) for (int x=0; x<32; x++)
+                result[y*32+x] = pixels.getPixel((2*x+1)*pixels.getWidth()/64, (2*y+1)*pixels.getHeight()/48);
+            return result;
+        } finally { pixels.dispose(); }
+    }
+
+    private static double pixelDistance(int[] a, int[] b, boolean flip) {
+        long sum=0L;
+        for (int i=0; i<a.length; i++) {
+            int other = b[flip ? (23-i/32)*32+i%32 : i];
+            for (int shift=8; shift<=24; shift+=8)
+                sum += Math.abs(((a[i]>>>shift)&255)-((other>>>shift)&255));
+        }
+        return sum/(3d*a.length);
+    }
+
+    private void inspectReplay() {
+        if (phase != 8) return;
+        int index = GameScene.chronoflowReplayFrameIndex();
+        if (index < 0) return; // scene changed after the preceding draw
+        if (index != previousReplayIndex) {
+            check(index < previousReplayIndex, "actual rendered replay frame indexes decrease");
+            previousReplayIndex = index;
+            presentedFrames++;
+        }
+        if (!sampledNewest) {
+            sampledNewest = true;
+            replayStarted = System.nanoTime();
+            check(GameScene.chronoflowReplayFrameCount() >= 2
+                    && GameScene.chronoflowReplayFrameCount() <= ChronoflowReplay.MAX_FRAMES,
+                    "reverse presentation uses bounded actual historical frames");
+            check(Dungeon.hero != oldHero && sameTime(anchorTime) && watch().chargePercent() == 0
+                    && !GameScene.chronoflowCanInteract(), "world transaction committed, input stays locked during film");
+            int[] pixels = framePixels();
+            check(pixelDistance(pixels, movedPixels, false) < 30d
+                    && pixelDistance(pixels, movedPixels, false) < pixelDistance(pixels, movedPixels, true),
+                    "newest historical image is visually upright and matches recorded world");
+            screenshot("13-replay-newest.png");
+        }
+        if (!testedReplayInput) {
+            testedReplayInput = true;
+            Point center = Camera.main.cameraToScreen((movedPos%Dungeon.level.width())*16+8,
+                    (movedPos/Dungeon.level.width())*16+8);
+            PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9010, PointerEvent.Type.DOWN, PointerEvent.LEFT));
+            PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9010, PointerEvent.Type.UP, PointerEvent.LEFT));
+            KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.ESCAPE, true));
+            KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.ESCAPE, false));
+            ScrollEvent.addScrollEvent(new ScrollEvent(PointerEvent.currentHoverPos(), 1));
+            Game.inputHandler.processAllEvents();
+            check(Dungeon.hero.pos == anchorPos && Dungeon.hero.curAction == null && Dungeon.hero.ready
+                    && sameTime(anchorTime) && !GameScene.showingWindow(), "pointer, back key and scroll cannot act during rewind presentation");
+        }
+        if (index == 0 && !sampledAnchor) {
+            sampledAnchor = true;
+            int[] pixels = framePixels();
+            check(pixelDistance(pixels, anchorPixels, false) < 30d
+                    && pixelDistance(pixels, anchorPixels, false) < pixelDistance(pixels, anchorPixels, true),
+                    "final historical image matches the original upright anchor");
+            screenshot("14-replay-anchor.png");
+        }
+    }
+
 
     private ChronoflowGraphicalSmoke(Path screenshots) {
         super(new DesktopPlatformSupport());
@@ -240,7 +359,12 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             }
             return;
         }
-        if (!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
+        if (!(Game.scene() instanceof GameScene)) return;
+        if (GameScene.chronoflowReplayActive()) {
+            inspectReplay();
+            return;
+        }
+        if (!GameScene.chronoflowCanInteract()) return;
         if ((window != null || hourglassOptions != null) && System.nanoTime() < windowReadyAfter) return;
         try {
             advance();
@@ -342,6 +466,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private void advance() throws Exception {
         switch (phase) {
             case 0:
+                if (!soundProbeReady()) return;
                 check(Dungeon.depth == 1 && Dungeon.hero.isAlive(), "generated floor entered through InterlevelScene");
                 check(Messages.lang() == Languages.CHI_SMPL && watch().name().contains("时光洪流怀表"), "simplified Chinese watch localization");
                 check(watch().level() == 10 && watch().chargePercent() == 100, "debug +10 watch in real inventory");
@@ -365,6 +490,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 click(ChronoflowPocketWatch.AC_RECORD);
                 check(ChronoflowManual.isRecording(watch()), "record button creates active session");
                 check(sameTime(unchangedTime) && watch().chargePercent() == 100, "record consumes no time or energy");
+                check(watchSounds.equals(List.of(Assets.Sounds.CHRONOFLOW_RECORD)), "approved record sound dispatched on successful record");
                 open();
                 phase++;
                 break;
@@ -373,6 +499,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 click(ChronoflowPocketWatch.AC_CANCEL_RECORD);
                 check(!ChronoflowManual.isRecording(watch()), "cancel removes active session");
                 check(sameTime(unchangedTime) && watch().chargePercent() == 50, "cancel consumes half energy but no turn");
+                check(watchSounds.size() == 1 && ChronoflowManual.visualFrameCount() == 0, "cancel releases visual tape without rewind or completion sound");
                 // Refill via existing artifact recharge API for next independent case.
                 watch().charge(Dungeon.hero, 25f);
                 check(watch().chargePercent() == 100, "artifact recharge refills the test watch");
@@ -393,16 +520,28 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 anchorGold = Dungeon.gold;
                 anchorHeroId = oldHero.id();
                 movedPos = safeAdjacent();
-                phase++;
+                phase = 51; // allow a clean, genuinely drawn anchor before moving
+                break;
+            case 51:
+                if (ChronoflowManual.visualFrameCount() == 0) break;
+                check(ChronoflowManual.visualFrameCount() == 1, "first visual frame is the clean stable anchor");
+                anchorPixels = framePixels();
+                screenshot("12-replay-anchor-recorded.png");
+                phase = 6;
                 GameScene.handleCell(movedPos);
                 break;
             case 6:
                 check(Dungeon.hero.pos == movedPos && gameTime() > anchorTime, "actual cell selection and actor movement advanced time");
                 check(ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
                         "record survives one normal movement turn at full energy");
+                phase = 61;
+                break;
+            case 61:
+                check(ChronoflowManual.visualFrameCount() >= 2, "movement produced additional actual historical images");
+                movedPixels = framePixels();
                 screenshot("04-world-after-moving.png");
                 open();
-                phase++;
+                phase = 7;
                 break;
             case 7:
                 screenshot("05-rewind-action.png");
@@ -411,6 +550,16 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 phase++;
                 break;
             case 8:
+                check(sampledNewest && sampledAnchor && testedReplayInput && presentedFrames >= 2,
+                        "reverse playback reached original anchor with real distinct rendered frames");
+                check(System.nanoTime()-replayStarted >= 1_700_000_000L, "reverse playback is timed to the approved rewind sound");
+                check(watchSounds.equals(List.of(Assets.Sounds.CHRONOFLOW_RECORD, Assets.Sounds.CHRONOFLOW_RECORD,
+                        Assets.Sounds.CHRONOFLOW_REWIND, Assets.Sounds.CHRONOFLOW_COMPLETE)),
+                        "three approved effects dispatched once in order on successful rewind");
+                check(watchSoundTimes.get(3)-watchSoundTimes.get(2) >= 2_050_000_000L,
+                        "completion sound dispatched only after 2.10-second reverse presentation");
+                check(ChronoflowManual.visualFrameCount() == 0 && !GameScene.chronoflowReplayActive(),
+                        "successful replay releases session and visual resources");
                 check(!ChronoflowManual.rewinding() && !ChronoflowManual.isRecording(watch()), "scene callback completes and consumes recording");
                 check(Dungeon.hero != oldHero && Dungeon.level != oldLevel && Game.scene() != oldScene
                         && Dungeon.hero.sprite != oldSprite && Dungeon.hero.sprite != null, "world and sprites actually rebuilt");
