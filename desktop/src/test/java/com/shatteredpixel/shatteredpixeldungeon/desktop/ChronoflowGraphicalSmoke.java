@@ -13,12 +13,19 @@ import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -27,6 +34,8 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
@@ -36,12 +45,14 @@ import com.watabou.noosa.Scene;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
+import com.watabou.utils.Signal;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
+import java.util.Collections;
 
 /**
  * Runs the real desktop GL backend and a newly generated disposable dungeon.
@@ -55,7 +66,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private static boolean passed;
 
     private final Path screenshots;
-    private final long deadline = System.nanoTime() + 75_000_000_000L;
+    private final long deadline = System.nanoTime() + 110_000_000_000L;
     private long startupUntil;
     private boolean startedRun;
     private int phase;
@@ -69,6 +80,18 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private Object oldSprite;
     private long idleUntil;
     private double postRewindActionTime;
+    private double boundaryTime;
+    private WndOptions hourglassOptions;
+    private final List<String> observedLog = Collections.synchronizedList(new ArrayList<>());
+    private final Signal.Listener<String> logObserver = text -> {
+        observedLog.add(text);
+        return false;
+    };
+    private int basicChecks;
+    private int waitCount;
+    private int savedWatchCharge;
+    private Hero boundaryHero;
+    private Level boundaryLevel;
 
     private ChronoflowGraphicalSmoke(Path screenshots) {
         super(new DesktopPlatformSupport());
@@ -148,14 +171,17 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             }
         }
         check(found.size() == 1, "exactly one visible UI action: " + action);
-        RedButton button = found.get(0);
+        pointerClick(found.get(0));
+        check(window.parent == null, "action closes its item window: " + action);
+        window = null;
+    }
+
+    private void pointerClick(RedButton button) {
         Point center = button.camera().cameraToScreen((button.left() + button.right()) / 2f,
                 (button.top() + button.bottom()) / 2f);
         PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.DOWN, PointerEvent.LEFT));
         PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.UP, PointerEvent.LEFT));
         PointerEvent.processPointerEvents();
-        check(window.parent == null, "action closes its item window: " + action);
-        window = null;
     }
 
     private void screenshot(String filename) {
@@ -215,12 +241,102 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             return;
         }
         if (!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-        if (window != null && System.nanoTime() < windowReadyAfter) return;
+        if ((window != null || hourglassOptions != null) && System.nanoTime() < windowReadyAfter) return;
         try {
             advance();
         } catch (Exception e) {
             throw new AssertionError("Graphical stage " + phase, e);
         }
+    }
+
+    private void observeMessages() {
+        // GameLog replaces its signal listeners on each newly constructed scene.
+        GLog.update.add(logObserver);
+        observedLog.clear();
+    }
+
+    private long logCount(String key) {
+        String expected = Messages.get(ChronoflowPocketWatch.class, key);
+        synchronized (observedLog) {
+            return observedLog.stream().filter(expected::equals).count();
+        }
+    }
+
+    private void quietMonsters() {
+        // The boundary test deliberately isolates timing from combat. These
+        // are actual actors on the generated map, immobilized only in this
+        // disposable run. No hero clock or level lock is simulated.
+        for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) {
+            Buff.affect(mob, Paralysis.class, 150f);
+        }
+    }
+
+    private void refill() {
+        watch().charge(Dungeon.hero, 25f);
+        check(watch().chargePercent() == 100, "test fixture refills watch via artifact recharge");
+    }
+
+    private void beginBoundaryRecord() {
+        observedLog.clear();
+        boundaryTime = gameTime();
+        waitCount = 0;
+        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
+        check(ChronoflowManual.isRecording(watch()) && sameTime(boundaryTime) && watch().chargePercent() == 100,
+                "boundary case begins at a real stable input checkpoint");
+    }
+
+    private void waitTurn() {
+        waitCount++;
+        Dungeon.hero.rest(false);
+    }
+
+    private void checkElapsed() {
+        check(sameTime(boundaryTime + waitCount), "standard actor time advanced exactly " + waitCount + " turns");
+    }
+
+    private void unavailableAt50(String label) {
+        check(!ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 50
+                && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_REWIND), label);
+        double t = gameTime();
+        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+        check(watch().chargePercent() == 50 && sameTime(t) && !ChronoflowManual.rewinding(),
+                "stale rewind cannot expend energy or replace the new world");
+    }
+
+    private TimekeepersHourglass hourglass() {
+        TimekeepersHourglass h = Dungeon.hero.belongings.getItem(TimekeepersHourglass.class);
+        if (h == null) throw new AssertionError("Missing hourglass");
+        return h;
+    }
+
+    private void openHourglass() throws Exception {
+        hourglass().execute(Dungeon.hero, TimekeepersHourglass.AC_ACTIVATE);
+        List<WndOptions> options = new ArrayList<>();
+        for (Gizmo child : children(Game.scene())) if (child instanceof WndOptions) options.add((WndOptions) child);
+        check(options.size() == 1, "normal hourglass mode selection window opened");
+        hourglassOptions = options.get(0);
+        windowReadyAfter = System.nanoTime() + 300_000_000L;
+    }
+
+    private void chooseHourglass(String key) throws Exception {
+        String label = Messages.get(TimekeepersHourglass.class, key);
+        List<RedButton> matching = new ArrayList<>();
+        for (Gizmo child : children(hourglassOptions)) {
+            if (child instanceof RedButton && ((RedButton) child).text().equals(label)) matching.add((RedButton) child);
+        }
+        check(matching.size() == 1, "hourglass option is present: " + key);
+        pointerClick(matching.get(0));
+        check(hourglassOptions.parent == null, "hourglass option received pointer click");
+        hourglassOptions = null;
+    }
+
+    private void assertTimeConflict(String kind) {
+        check(ChronoflowManual.timeConflict(Dungeon.hero), kind + " recognized as time conflict");
+        check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD), kind + " removes active record option");
+        long count = logCount("time_conflict");
+        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
+        check(!ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100
+                && logCount("time_conflict") == count+1, kind + " refuses watch use with poetic message and no cost");
     }
 
     private void advance() throws Exception {
@@ -320,8 +436,233 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(gameTime() > postRewindActionTime && Game.scene() == rebuiltScene && Dungeon.hero.ready,
                         "normal player action resumes actor thread after rewind");
                 screenshot("07-input-resumed.png");
+                basicChecks = checks;
+                System.out.println("PASS: " + basicChecks + " real desktop graphical Chronoflow checks");
+                // Begin additional boundary cases on the same real game.
+                observeMessages();
+                quietMonsters();
+                watch().level(0);
+                refill();
+                beginBoundaryRecord();
+                phase = 11;
+                waitTurn();
+                break;
+            case 11:
+                checkElapsed();
+                check(waitCount == 1 && ChronoflowManual.isRecording(watch()) && logCount("last_turn") == 1,
+                        "+0 last-turn warning is emitted once at one elapsed turn");
+                screenshot("08-last-turn-warning.png");
+                phase = 12;
+                waitTurn();
+                break;
+            case 12:
+                checkElapsed();
+                check(waitCount == 2 && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
+                        "+0 exactly two turns is still rewindable");
+                boundaryHero = Dungeon.hero;
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+                check(ChronoflowManual.rewinding(), "+0 rewind accepted at exact limit");
+                phase = 13;
+                break;
+            case 13:
+                check(Dungeon.hero != boundaryHero && sameTime(boundaryTime) && watch().level() == 0
+                        && watch().chargePercent() == 0 && !ChronoflowManual.isRecording(watch()),
+                        "+0 final-turn rewind restored actual scene and paid full charge");
+                observeMessages();
+                refill();
+                beginBoundaryRecord();
+                phase = 14;
+                waitTurn();
+                break;
+            case 14:
+                checkElapsed();
+                if (waitCount < 3) {
+                    check(ChronoflowManual.isRecording(watch()), "+0 record remains valid before expiry");
+                    waitTurn();
+                    break;
+                }
+                unavailableAt50("+0 third turn expires and costs exactly half");
+                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "+0 warning and expiry each logged once");
+                screenshot("09-record-expired.png");
+                watch().level(10);
+                refill();
+                beginBoundaryRecord();
+                phase = 15;
+                waitTurn();
+                break;
+            case 15:
+                checkElapsed();
+                if (waitCount < 16) {
+                    check(ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100, "+10 ordinary record remains active");
+                    if (waitCount == 14) check(logCount("last_turn") == 1, "+10 ordinary warning at turn 14");
+                    if (waitCount == 15) check(watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_REWIND), "+10 ordinary turn 15 inclusive");
+                    waitTurn();
+                    break;
+                }
+                unavailableAt50("+10 expires on ordinary turn 16");
+                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "+10 ordinary warning and expiry once");
+                TimekeepersHourglass h = new TimekeepersHourglass();
+                check(h.identify().collect(), "test hourglass obtained in inventory");
+                h.execute(Dungeon.hero, EquipableItem.AC_EQUIP);
+                phase = 16;
+                break;
+            case 16:
+                check(watch().isEquipped(Dungeon.hero) && hourglass().isEquipped(Dungeon.hero), "watch and normal hourglass equipped together");
+                refill();
+                beginBoundaryRecord();
+                hourglass().execute(Dungeon.hero, TimekeepersHourglass.AC_ACTIVATE);
+                check(!GameScene.showingWindow() && !ChronoflowManual.timeConflict(Dungeon.hero)
+                        && ChronoflowManual.isRecording(watch()) && logCount("reverse_conflict") == 1,
+                        "active watch blocks hourglass before mode selection");
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_CANCEL_RECORD);
+                refill();
+                openHourglass();
+                // Deliberately retain this stale option window while starting
+                // a record through the public action path: callback guard
+                // must prevent activation even when the prompt is already open.
+                beginBoundaryRecord();
+                phase = 17;
+                break;
+            case 17:
+                chooseHourglass("freeze");
+                check(ChronoflowManual.isRecording(watch()) && !ChronoflowManual.timeConflict(Dungeon.hero)
+                        && logCount("reverse_conflict") == 1, "stale hourglass mode-selection callback cannot bypass watch");
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_CANCEL_RECORD);
+                refill();
+                openHourglass();
+                phase = 18;
+                break;
+            case 18:
+                chooseHourglass("freeze");
+                check(Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class) != null, "real hourglass freeze activated");
+                assertTimeConflict("time freeze");
+                screenshot("10-hourglass-conflict.png");
+                hourglass().execute(Dungeon.hero, TimekeepersHourglass.AC_ACTIVATE);
+                phase = 19;
+                break;
+            case 19:
+                check(!ChronoflowManual.timeConflict(Dungeon.hero), "time freeze ends through normal deactivation");
+                openHourglass();
+                phase = 20;
+                break;
+            case 20:
+                boundaryTime = gameTime();
+                chooseHourglass("stasis");
+                check(Dungeon.hero.buff(TimekeepersHourglass.timeStasis.class) != null, "real hourglass stasis activated");
+                assertTimeConflict("time stasis");
+                phase = 21;
+                break;
+            case 21:
+                check(!ChronoflowManual.timeConflict(Dungeon.hero) && gameTime() > boundaryTime,
+                        "time skip completes through normal actor scheduling");
+                check(!ChronoflowManual.isRecording(watch()), "time skip never records a watch anchor");
+                Waterskin skin = Dungeon.hero.belongings.getItem(Waterskin.class);
+                check(skin != null, "starting waterskin available");
+                skin.fill();
+                watch().cursed = true;
+                observedLog.clear();
+                check(skin.isFull() && !watch().tryBless(Dungeon.hero) && skin.isFull() && !watch().isBlessed(),
+                        "cursed watch cannot be blessed, full waterskin untouched");
+                check(!watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD) && watch().defaultAction() == null,
+                        "cursed watch has no manual record action or quickslot default");
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_RECORD);
+                check(!ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100 && logCount("blocked_cursed") == 1,
+                        "forced cursed activation blocked without energy cost");
+                watch().cursed = false;
+                beginBoundaryRecord();
+                boundaryLevel = Dungeon.level;
+                LevelTransition exit = Dungeon.level.getTransition(LevelTransition.Type.REGULAR_EXIT);
+                check(exit != null && Dungeon.level.activateTransition(Dungeon.hero, exit), "real floor exit transition requested");
+                check(!ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 50 && logCount("floor_boundary") == 1,
+                        "floor exit invalidates anchor before transition save");
+                phase = 22;
+                break;
+            case 22:
+                check(Dungeon.depth == 2 && Dungeon.level != boundaryLevel, "actual new floor generated and rendered");
+                unavailableAt50("floor transition preserves cancellation energy, not old anchor");
+                // Use the normal return/teleport scene path to reach a real
+                // generated Boss floor without fighting through four floors.
+                Level.beforeTransition();
+                InterlevelScene.returnDepth = 5;
+                InterlevelScene.returnBranch = 0;
+                InterlevelScene.returnPos = -1;
+                InterlevelScene.mode = InterlevelScene.Mode.RETURN;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase = 23;
+                break;
+            case 23:
+                check(Dungeon.depth == 5 && Dungeon.level instanceof SewerBossLevel && !Dungeon.level.locked,
+                        "real generated sewers Boss floor reached before sealed battle");
+                observeMessages();
+                quietMonsters();
+                refill();
+                beginBoundaryRecord();
+                Dungeon.level.seal();
+                check(Dungeon.level.locked && logCount("boss_start") == 1, "real Boss floor seal emits battle-start message");
+                unavailableAt50("Boss battle start discards pre-battle anchor");
+                refill();
+                beginBoundaryRecord();
+                phase = 24;
+                waitTurn();
+                break;
+            case 24:
+                checkElapsed();
+                if (waitCount < 10) {
+                    check(Dungeon.level.locked && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100,
+                            "active Boss record stays full before reduced limit");
+                    if (waitCount == 9) check(logCount("last_turn") == 1, "+10 Boss last-turn warning at turn 9");
+                    waitTurn();
+                    break;
+                }
+                check(waitCount == 10 && ChronoflowManual.isRecording(watch()) && Dungeon.level.locked, "+10 Boss turn 10 inclusive");
+                boundaryHero = Dungeon.hero;
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+                check(ChronoflowManual.rewinding(), "real Boss rewind accepted at reduced exact limit");
+                phase = 25;
+                break;
+            case 25:
+                check(Dungeon.hero != boundaryHero && Dungeon.depth == 5 && Dungeon.level.locked
+                        && sameTime(boundaryTime) && watch().chargePercent() == 0,
+                        "rewind inside sealed Boss floor restores battle context and pays full charge");
+                observeMessages();
+                refill();
+                beginBoundaryRecord();
+                phase = 26;
+                waitTurn();
+                break;
+            case 26:
+                checkElapsed();
+                if (waitCount < 11) {
+                    check(ChronoflowManual.isRecording(watch()), "Boss record not yet expired");
+                    waitTurn();
+                    break;
+                }
+                unavailableAt50("+10 Boss expiry is turn 11, not normal turn 16");
+                check(logCount("last_turn") == 1 && logCount("record_expired") == 1, "Boss expiry and warning each emitted once");
+                refill();
+                beginBoundaryRecord();
+                Dungeon.level.unseal();
+                check(!Dungeon.level.locked && logCount("boss_end") == 1, "real Boss unseal emits battle-end message");
+                unavailableAt50("battle end discards in-battle anchor");
+                refill();
+                beginBoundaryRecord();
+                boundaryHero = Dungeon.hero;
+                ((GameScene) Game.scene()).onPause();
+                check(!ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 50
+                        && logCount("record_cancelled") == 1, "normal pause/exit save cancels recording exactly once");
+                savedWatchCharge = watch().chargePercent();
+                InterlevelScene.mode = InterlevelScene.Mode.CONTINUE;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase = 27;
+                break;
+            case 27:
+                check(Dungeon.hero != boundaryHero && Dungeon.depth == 5 && watch().chargePercent() == savedWatchCharge
+                        && !ChronoflowManual.isRecording(watch()), "real disk save reload retains half charge and no active anchor");
+                check(watch().level() == 10 && !Dungeon.level.locked, "reloaded post-Boss state still outside battle");
+                screenshot("11-boundaries-complete.png");
                 passed = true;
-                System.out.println("PASS: " + checks + " real desktop graphical Chronoflow checks");
+                System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
+                System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");
                 Gdx.app.exit();
                 phase++;
                 break;
