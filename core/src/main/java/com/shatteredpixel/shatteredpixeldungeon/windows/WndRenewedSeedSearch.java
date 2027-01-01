@@ -15,7 +15,6 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.function.Consumer;
 
 /** In-game, offline, bounded native seed search. No actor/render thread generation. */
 public final class WndRenewedSeedSearch extends Window {
@@ -24,10 +23,11 @@ public final class WndRenewedSeedSearch extends Window {
         return locale!=null && "zh".equals(locale.getLanguage()) ? zh : en;
     }
     private static final int PAGE=5, CHUNK=8192;
+    private interface Consumer<T>{void accept(T value);}
     private final int w=PixelScene.landscape()?190:128;
     private final ArrayList<RedButton> controls=new ArrayList<>();
     private Generator.Category category=Generator.Category.ARTIFACT;
-    private int slot, first=1,last=4,level=0,count=100000;
+    private int slot, first=1,last=4,level=0,count=100000,scope=0;
     private boolean uncursed=true;
     private long start=0;
     private RedButton itemBtn,rangeBtn,levelBtn,curseBtn,seedBtn,countBtn,runBtn,resultBtn;
@@ -45,16 +45,12 @@ public final class WndRenewedSeedSearch extends Window {
         for(int i=0;i<category.classes.length;i++)if(category.classes[i].getSimpleName().equals("ChronoflowPocketWatch"))slot=i;
         RenderedTextBlock title=PixelScene.renderTextBlock(local("革新寻种","Renewed seed search"),9);
         title.hardlight(0x82DBBF);title.maxWidth(w);title.setPos((w-title.width())/2,0);add(title);
-        RenderedTextBlock info=PixelScene.renderTextBlock(local("R5 · 战士／无挑战 · 普通楼层（不含支线与战斗掉落）",
-                "R5 · Warrior / no challenges · regular floors only (no branch or combat drops)"),6);
+        RenderedTextBlock info=PixelScene.renderTextBlock(local("R5 · 战士／无挑战／无饰物 · 已验证预生成物品",
+                "R5 · Warrior / no challenges / no trinkets · verified planned loot"),6);
         info.maxWidth(w);info.setPos(0,title.bottom()+2);add(info);
         float y=info.bottom()+2;
         itemBtn=button("",0,y,w,()->pickCategory());y+=18;
-        rangeBtn=button("",0,y,w,()->input(local("普通楼层范围","Regular floor range"),first+"-"+last,5,v->{
-            String[] parts=v.split("-");if(parts.length!=2)throw new IllegalArgumentException();
-            int a=Integer.parseInt(parts[0].trim()),b=Integer.parseInt(parts[1].trim());
-            if(a<1||b>24||a>b)throw new IllegalArgumentException();first=a;last=b;
-        }));y+=18;
+        rangeBtn=button("",0,y,w,()->pickScope());y+=18;
         float half=(w-2)/2f;
         levelBtn=button("",0,y,half,()->input(local("最低等级","Minimum level"),Integer.toString(level),2,v->{
             int n=Integer.parseInt(v);if(n<0||n>10)throw new IllegalArgumentException();level=n;
@@ -79,7 +75,7 @@ public final class WndRenewedSeedSearch extends Window {
         b.setRect(x,y,width,16);add(b);controls.add(b);return b;
     }
     private void refresh(){
-        itemBtn.text(name(category.classes[slot]));rangeBtn.text(local("楼层 ","Floors ")+first+"–"+last);
+        itemBtn.text(name(category.classes[slot]));rangeBtn.text(scopeNames()[scope]+" "+first+"–"+last);
         levelBtn.text(local("等级 ≥ +","Level ≥ +")+level);
         curseBtn.text(uncursed?local("无诅咒","Uncursed"):local("任意","Any curse"));
         seedBtn.text(local("起点 ","Start ")+DungeonSeed.convertToCode(start));
@@ -98,11 +94,35 @@ public final class WndRenewedSeedSearch extends Window {
             }
         });
     }
+    private static String[] scopeNames(){
+        return new String[]{local("主线","Main"),local("矿洞保底","Mine supplies"),local("金库保底","Vault supplies"),local("全部已验证","All verified")};
+    }
+    private void pickScope(){
+        ShatteredPixelDungeon.scene().addToFront(new WndOptions(local("来源范围","Source scope"),
+                local("矿洞仅食物；金库仅保底物资。战斗、布局条件及库存／饰物变化不计入。","Mine food and guaranteed Vault supplies only. Combat, layout conditions and inventory/trinket changes excluded."),
+                scopeNames()){
+            @Override protected void onSelect(int value){
+                scope=value;
+                if(scope==1){first=12;last=14;}
+                else if(scope==2){first=17;last=19;}
+                else if(scope==3){first=1;last=24;}
+                refresh();
+                input(local("楼层范围","Floor range"),first+"-"+last,5,v->{
+                    String[] parts=v.split("-");if(parts.length!=2)throw new IllegalArgumentException();
+                    int a=Integer.parseInt(parts[0].trim()),b=Integer.parseInt(parts[1].trim());
+                    if(a<1||b>24||a>b)throw new IllegalArgumentException();first=a;last=b;
+                });
+            }
+        });
+    }
     private void pickCategory(){
-        final Generator.Category[] categories=Arrays.stream(Generator.Category.values()).filter(c->
-                c!=Generator.Category.TRINKET&&c!=Generator.Category.GOLD&&c.classes.length>0).toArray(Generator.Category[]::new);
-        String[] names=Arrays.stream(categories).map(c->c.superClass==null?c.name():categoryLabel(c)).toArray(String[]::new);
-        options(local("物品类别","Item category"),names,0,i->pickItem(categories[i]));
+        final ArrayList<Generator.Category> categories=new ArrayList<>();
+        for(Generator.Category c:Generator.Category.values()){
+            if(c!=Generator.Category.TRINKET&&c!=Generator.Category.GOLD&&c.classes.length>0)categories.add(c);
+        }
+        String[] names=new String[categories.size()];
+        for(int i=0;i<names.length;i++)names[i]=categoryLabel(categories.get(i));
+        options(local("物品类别","Item category"),names,0,i->pickItem(categories.get(i)));
     }
     private String categoryLabel(Generator.Category c){
         String n=c.name();
@@ -124,7 +144,8 @@ public final class WndRenewedSeedSearch extends Window {
                     && c!=Generator.Category.POTION && c!=Generator.Category.SCROLL && c!=Generator.Category.STONE)continue;
             slots.add(i);
         }
-        String[] names=slots.stream().map(i->name(c.classes[i])).toArray(String[]::new);
+        String[] names=new String[slots.size()];
+        for(int i=0;i<names.length;i++)names[i]=name(c.classes[slots.get(i)]);
         options(categoryLabel(c),names,0,i->{category=c;slot=slots.get(i);refresh();});
     }
     private void options(String title,String[] values,int page,Consumer<Integer> selected){
@@ -142,7 +163,7 @@ public final class WndRenewedSeedSearch extends Window {
     }
     private void begin(){
         if(!RenewedSeedSearch.available()){status.text(local("此构建未包含兼容 Rust 引擎。","Compatible Rust engine not installed."));return;}
-        final int cat=category.ordinal(),item=slot,min=level,lo=first,hi=last;
+        final int cat=category.ordinal(),item=slot,min=level,lo=first,hi=last,sourceScope=scope;
         final boolean clean=uncursed;final long from=start,limit=Math.min(count,DungeonSeed.TOTAL_SEEDS-start);
         final int threads=Math.max(1,Math.min(8,Runtime.getRuntime().availableProcessors()));
         cancel=false;running=true;shown=null;progress=new Progress(0,0,new long[0],0,false,null);
@@ -153,17 +174,22 @@ public final class WndRenewedSeedSearch extends Window {
             try{
                 while(scanned<limit&&!cancel){
                     int n=(int)Math.min(CHUNK,limit-scanned);
-                    long[] result=RenewedSeedSearch.scan(cat,item,min,clean,lo,hi,from+scanned,n,threads);
+                    long[] result=RenewedSeedSearch.scan(cat,item,min,clean,lo,hi,from+scanned,n,threads,sourceScope);
                     matches+=result[0];scanned+=n;
                     for(int i=1;i<result.length&&seeds.size()<32;i++)seeds.add(result[i]);
-                    progress=new Progress(scanned,matches,seeds.stream().mapToLong(Long::longValue).toArray(),(System.nanoTime()-begin)/1e9,false,null);
+                    progress=new Progress(scanned,matches,snapshot(seeds),(System.nanoTime()-begin)/1e9,false,null);
                 }
             }catch(RuntimeException|LinkageError failed){error=local("引擎搜索失败。","Native search failed.");}
             finally{
-                progress=new Progress(scanned,matches,seeds.stream().mapToLong(Long::longValue).toArray(),(System.nanoTime()-begin)/1e9,true,error);
+                progress=new Progress(scanned,matches,snapshot(seeds),(System.nanoTime()-begin)/1e9,true,error);
             }
         },"Renewed seed search");
         worker.setDaemon(true);worker.start();
+    }
+    private static long[] snapshot(ArrayList<Long> values){
+        long[] result=new long[values.size()];
+        for(int i=0;i<result.length;i++)result[i]=values.get(i);
+        return result;
     }
     @Override public void update(){
         super.update();Progress p=progress;if(p==shown)return;shown=p;
@@ -178,10 +204,11 @@ public final class WndRenewedSeedSearch extends Window {
     private void showResults(int ignored){
         final long[] seeds=progress.seeds;
         if(seeds.length==0)return;
-        String[] codes=Arrays.stream(seeds).mapToObj(DungeonSeed::renewedSearchCode).toArray(String[]::new);
+        String[] codes=new String[seeds.length];
+        for(int i=0;i<codes.length;i++)codes[i]=DungeonSeed.renewedSearchCode(seeds[i]);
         options(local("匹配种子（最多32个）","Matches (first 32)"),codes,0,i->{
             Gdx.app.getClipboard().setContents(codes[i]);
-            ShatteredPixelDungeon.scene().addToFront(new WndMessage(local("已复制 R5 种子。请在战士自定义种子中粘贴，并关闭挑战。","R5 seed copied. Paste into Warrior custom seed and disable challenges.")));
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(local("已复制 R5 种子。请在战士自定义种子中粘贴，并关闭挑战。使用饰物、改变库存可能影响预测。","R5 seed copied. Paste into Warrior custom seed and disable challenges. Trinket and inventory changes may affect results.")));
         });
     }
     @Override public void destroy(){cancel=true;super.destroy();}

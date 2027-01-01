@@ -10,7 +10,7 @@ public final class RenewedSeedSearch {
         boolean ready = false;
         try {
             System.loadLibrary("renewed_seed_search");
-            ready = nativeVersion() == SeedContentStreams.VERSION;
+            ready = nativeVersion() == SeedContentStreams.VERSION && nativeInterfaceVersion() == 2;
         } catch (LinkageError | SecurityException unavailable) {
             // Other platforms and regular builds retain the normal game.
         }
@@ -19,12 +19,13 @@ public final class RenewedSeedSearch {
     private RenewedSeedSearch() {}
     public static boolean available() { return AVAILABLE; }
     private static native int nativeVersion();
-    private static native long[] nativeScan(int category,int slot,int level,boolean uncursed,
-                                           int first,int last,long start,int count,int workers);
+    private static native int nativeInterfaceVersion();
+    private static native long[] nativeScanScoped(int category,int slot,int level,boolean uncursed,
+                                           int first,int last,long start,int count,int workers,int scope);
     public static long[] scan(int category,int slot,int level,boolean uncursed,
-                              int first,int last,long start,int count,int workers) {
+                              int first,int last,long start,int count,int workers,int scope) {
         if (!AVAILABLE) throw new IllegalStateException("Renewed native search is unavailable");
-        long[] result = nativeScan(category,slot,level,uncursed,first,last,start,count,workers);
+        long[] result = nativeScanScoped(category,slot,level,uncursed,first,last,start,count,workers,scope);
         if (result == null || result.length == 0) throw new IllegalArgumentException("Invalid search condition or native search failed");
         return result;
     }

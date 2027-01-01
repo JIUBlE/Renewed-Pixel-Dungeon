@@ -111,12 +111,43 @@ pub fn matches_in(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,la
     }
     Ok(false)
 }
+/// Explicit scope. Branches only include independently verified guaranteed
+/// supplies. Geometry-dependent Vault extras never masquerade as exact hits.
+#[repr(i32)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum SearchScope{Regular=0,Mining=1,VaultBase=2,AllVerified=3}
+impl SearchScope{
+    pub fn parse(value:i32)->Option<Self>{match value{0=>Some(Self::Regular),1=>Some(Self::Mining),2=>Some(Self::VaultBase),3=>Some(Self::AllVerified),_=>None}}
+}
+pub fn matches_scoped(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,scope:SearchScope)->Result<bool,String>{
+    if first<1||last>24||first>last||target.category>=N||target.slot>=TABLES[target.category].names.len(){return Err("invalid condition".into())}
+    if matches!(scope,SearchScope::Regular|SearchScope::AllVerified){
+        if matches_in(seed,target,min_level,uncursed,first,last)?{return Ok(true)}
+    }
+    if scope==SearchScope::Regular||min_level>0{return Ok(false)}
+    let predicate=|items:&[ItemRecord]|items.iter().any(|i|i.name==target.name()&&i.level>=min_level&&(!uncursed||!i.cursed));
+    if matches!(scope,SearchScope::Mining|SearchScope::AllVerified)&&target.category==FOOD&&first<=14&&last>=12{
+        let m=super::side::mining(seed)?;
+        if first<=m.depth&&m.depth<=last&&predicate(&m.food){return Ok(true)}
+    }
+    if matches!(scope,SearchScope::VaultBase|SearchScope::AllVerified)&&first<=19&&last>=17&&
+        matches!(target.category,WEP_T2|MIS_T1|MIS_T2|ARMOR|POTION|SCROLL|SEED|STONE|FOOD){
+        let m=super::side::vault_base(seed)?;
+        if first<=m.depth&&m.depth<=last&&predicate(&m.items){return Ok(true)}
+        // All vaults have one additional healing potion by the entrance.
+        if first<=m.depth&&m.depth<=last&&target.name()=="PotionOfHealing"{return Ok(true)}
+    }
+    Ok(false)
+}
 /// Count all matching seeds and return the first 32 in ascending order.
 pub fn scan(target:ItemId,min_level:u8,uncursed:bool,count:u64,workers:usize)->Result<(u64,Vec<u64>),String>{
     scan_range(target,min_level,uncursed,1,24,0,count,workers)
 }
 pub const TOTAL_SEEDS:u64=5429503678976;
 pub fn scan_range(target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,start:u64,count:u64,workers:usize)->Result<(u64,Vec<u64>),String>{
+    scan_scoped(target,min_level,uncursed,first,last,start,count,workers,SearchScope::Regular)
+}
+pub fn scan_scoped(target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,start:u64,count:u64,workers:usize,scope:SearchScope)->Result<(u64,Vec<u64>),String>{
     if count==0||workers==0||workers>256||start>=TOTAL_SEEDS||count>TOTAL_SEEDS-start{return Err("invalid window".into())}
     if first<1||last>24||first>last||target.category>=N||target.slot>=TABLES[target.category].names.len(){return Err("invalid condition".into())}
     std::thread::scope(|scope|{
@@ -126,7 +157,7 @@ pub fn scan_range(target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,st
             let hi=start+count/w*(id+1)+(count%w).min(id+1);
             tasks.push(scope.spawn(move||->Result<(u64,Vec<u64>),String>{
                 let mut n=0;let mut examples=Vec::new();
-                for seed in lo..hi{if matches_in(seed,target,min_level,uncursed,first,last)?{n+=1;if examples.len()<32{examples.push(seed);}}}
+                for seed in lo..hi{if (if scope==SearchScope::Regular{matches_in(seed,target,min_level,uncursed,first,last)?}else{matches_scoped(seed,target,min_level,uncursed,first,last,scope)?}){n+=1;if examples.len()<32{examples.push(seed);}}}
                 Ok((n,examples))
             }));
         }
@@ -205,6 +236,24 @@ mod tests{
         assert_eq!(scan_range(ids[0],0,true,1,4,12345,10000,1).unwrap(),scan_range(ids[0],0,true,1,4,12345,10000,4).unwrap());
         assert!(scan_range(ids[0],0,true,1,4,TOTAL_SEEDS-1,2,1).is_err());
         println!("RANGE_QUERY_PARITY seeds=10000 windows=3 conditions=3 mismatched=0");
+    }
+    #[test]
+    fn scoped_queries_10000(){
+        let food=ItemId::parse("Food").unwrap();let weapon=ItemId::parse("Shortsword").unwrap();
+        for seed in 0..10000{
+            let m=super::super::side::mining(seed).unwrap();
+            let v=super::super::side::vault_base(seed).unwrap();
+            for (target,scope,depth,items) in [(food,SearchScope::Mining,m.depth,m.food.as_slice()),
+                (weapon,SearchScope::VaultBase,v.depth,v.items.as_slice())]{
+                let expected=items.iter().any(|i|i.name==target.name());
+                assert_eq!(matches_scoped(seed,target,0,true,depth,depth,scope).unwrap(),expected);
+                assert!(!matches_scoped(seed,target,0,true,1,4,scope).unwrap());
+                assert!(!matches_scoped(seed,target,1,true,1,24,scope).unwrap());
+                let regular=matches_in(seed,target,0,true,depth,depth).unwrap();
+                assert_eq!(matches_scoped(seed,target,0,true,depth,depth,SearchScope::AllVerified).unwrap(),expected||regular);
+            }
+        }
+        println!("SCOPED_QUERY_PARITY seeds=10000 scopes=3 mismatched=0");
     }
     #[test]
     #[ignore="requires a Java actual all-region source manifest"]

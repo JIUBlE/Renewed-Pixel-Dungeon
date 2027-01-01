@@ -8,9 +8,15 @@ pub extern "C" fn renewed_generation_version()->i32 {crate::NATURAL_EXPERIMENT_V
 /// Caller provides a writable array of 33 aligned i64 values.
 #[no_mangle]
 pub unsafe extern "C" fn renewed_scan_window(category:i32,slot:i32,level:i32,uncursed:i32,first:i32,last:i32,start:i64,count:i32,workers:i32,out:*mut i64)->i32{
+    renewed_scan_scoped(category,slot,level,uncursed,first,last,start,count,workers,0,out)
+}
+/// Same C ABI output contract, with explicit source scope.
+#[no_mangle]
+pub unsafe extern "C" fn renewed_scan_scoped(category:i32,slot:i32,level:i32,uncursed:i32,first:i32,last:i32,start:i64,count:i32,workers:i32,scope:i32,out:*mut i64)->i32{
+    let Some(scope)=world::SearchScope::parse(scope) else{return -1};
     if category<0||slot<0||level<0||level>255||first<1||last>24||last<first||start<0||count<=0||count>1_000_000||workers<1||workers>32||out.is_null(){return -1}
     if TABLES.get(category as usize).and_then(|t|t.names.get(slot as usize)).is_none(){return -1}
-    let result=catch_unwind(AssertUnwindSafe(||world::scan_range(ItemId{category:category as usize,slot:slot as usize},level as u8,uncursed!=0,first as u32,last as u32,start as u64,count as u64,workers as usize)));
+    let result=catch_unwind(AssertUnwindSafe(||world::scan_scoped(ItemId{category:category as usize,slot:slot as usize},level as u8,uncursed!=0,first as u32,last as u32,start as u64,count as u64,workers as usize,scope)));
     let Ok(Ok((matches,seeds)))=result else{return -1};
     *out=matches as i64;
     for (i,seed) in seeds.iter().enumerate(){*out.add(1+i)=*seed as i64;}
