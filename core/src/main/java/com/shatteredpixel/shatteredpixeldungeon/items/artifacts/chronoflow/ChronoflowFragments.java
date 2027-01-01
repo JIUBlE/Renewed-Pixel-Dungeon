@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocket
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
@@ -43,12 +44,12 @@ public final class ChronoflowFragments {
                 true, watch.level(), used);
         if (desired == 0) return 0;
 
-        ArrayList<Integer> ordinary = candidates(level, false);
-        ArrayList<Integer> secret = candidates(level, true);
         java.util.Random local = ChronoflowFragmentPlan.placementRandom(Dungeon.seed, Dungeon.depth);
         int placed = 0;
         long[] gameplayRng = Random.captureState();
         try {
+            ArrayList<Integer> ordinary = candidates(level, false);
+            ArrayList<Integer> secret = candidates(level, true);
             for (int i=0; i<desired; i++) {
                 ChronoflowRules.FragmentPlacement kind = ChronoflowRules.fragmentPlacement(local.nextInt(100));
                 ArrayList<Integer> cells = kind == ChronoflowRules.FragmentPlacement.SECRET_ROOM ? secret : ordinary;
@@ -83,8 +84,15 @@ public final class ChronoflowFragments {
         for (int cell=0; cell<level.length(); cell++) {
             if (!level.passable[cell] || level.solid[cell] || level.avoid[cell] || level.pit[cell]
                     || level.heaps.get(cell) != null || level.traps.get(cell) != null
-                    || level.plants.get(cell) != null || level.findMob(cell) != null
-                    || level.getTransition(cell) != null) continue;
+                    || level.plants.get(cell) != null || level.findMob(cell) != null) continue;
+            Point point = level.cellToPoint(cell);
+            boolean transitionCell = false;
+            // Level.getTransition(int) uses the global live Dungeon.level;
+            // generation occurs before that reference is assigned.
+            for (LevelTransition transition : level.transitions) {
+                if (transition.inside(point)) { transitionCell = true; break; }
+            }
+            if (transitionCell) continue;
             int tile = level.map[cell];
             // No alteration of base terrain, no traps, no special pedestals.
             if (tile != Terrain.EMPTY && tile != Terrain.EMPTY_DECO && tile != Terrain.GRASS
@@ -95,8 +103,7 @@ public final class ChronoflowFragments {
             } else if (!(room instanceof StandardRoom) || room instanceof EntranceRoom || room instanceof ExitRoom) {
                 continue;
             }
-            Point p = level.cellToPoint(cell);
-            if (room.inside(p) && room.canPlaceItem(p, level)) cells.add(cell);
+            if (room.inside(point) && room.canPlaceItem(point, level)) cells.add(cell);
         }
         return cells;
     }

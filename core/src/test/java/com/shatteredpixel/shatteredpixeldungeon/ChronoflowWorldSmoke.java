@@ -246,7 +246,7 @@ public final class ChronoflowWorldSmoke {
                         "fragment owns a new free ground heap or unlocked chest");
                 check(level instanceof RegularLevel && level.passable[cell] && !level.pit[cell]
                         && !level.avoid[cell] && !level.solid[cell] && level.traps.get(cell)==null
-                        && level.plants.get(cell)==null && level.getTransition(cell)==null
+                        && level.plants.get(cell)==null && level.transitions.stream().noneMatch(t -> t.inside(level.cellToPoint(cell)))
                         && level.findMob(cell)==null, "natural fragment on safe free floor cell");
                 Room room=((RegularLevel)level).room(cell);
                 check(room instanceof SecretRoom || (room instanceof StandardRoom
