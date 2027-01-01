@@ -68,6 +68,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 public class MiningLevel extends CavesLevel {
+	private java.util.List<Item> renewedFood;
+
 
 	@Override
 	public String tilesTex() {
@@ -127,6 +129,10 @@ public class MiningLevel extends CavesLevel {
 
 	@Override
 	protected boolean build() {
+		if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION) {
+			renewedFood = com.shatteredpixel.shatteredpixeldungeon.levels.generation.BranchContentPlan.miningFood(
+					Dungeon.seedCurDepth(), Blacksmith.Quest.Type()==Blacksmith.Quest.GNOLL ? 2 : 1);
+		}
 		if (super.build()){
 			CustomTilemap vis = new BorderTopDarken();
 			vis.setRect(0, 0, width, 1);
@@ -201,7 +207,7 @@ public class MiningLevel extends CavesLevel {
 			map[cell] = Terrain.GRASS;
 			losBlocking[cell] = false;
 		}
-		drop( Generator.randomUsingDefaults(Generator.Category.FOOD), cell );
+		drop( renewedFood == null ? Generator.randomUsingDefaults(Generator.Category.FOOD) : renewedFood.get(0), cell );
 		if (Blacksmith.Quest.Type() == Blacksmith.Quest.GNOLL){
 			//drop a second ration for the gnoll quest type, more mining required!
 			cell = randomDropCell();
@@ -209,7 +215,7 @@ public class MiningLevel extends CavesLevel {
 				map[cell] = Terrain.GRASS;
 				losBlocking[cell] = false;
 			}
-			drop( Generator.randomUsingDefaults(Generator.Category.FOOD), cell );
+			drop( renewedFood == null ? Generator.randomUsingDefaults(Generator.Category.FOOD) : renewedFood.get(1), cell );
 		}
 
 		if (Dungeon.isChallenged(Challenges.DARKNESS)){
@@ -393,3 +399,4 @@ public class MiningLevel extends CavesLevel {
 		}
 	}
 }
+

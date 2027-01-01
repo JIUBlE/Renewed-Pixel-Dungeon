@@ -435,3 +435,6 @@ mod independent_tests {
 pub mod world;
 #[path="artifact.rs"]
 mod artifact;
+
+#[path="side.rs"]
+pub mod side;

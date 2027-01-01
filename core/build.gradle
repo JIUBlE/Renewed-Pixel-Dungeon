@@ -73,3 +73,13 @@ tasks.register('seedPhysicalPlacementReference', JavaExec) {
     args project.findProperty('physicalStart') ?: '0',
             project.findProperty('physicalCount') ?: '1000'
 }
+
+tasks.register('seedSideReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedSideReference')
+    workingDir = file('src/main/assets')
+    args file("${buildDir}/seed-side-v5.tsv").absolutePath,
+            project.findProperty('sideCount') ?: '10000',
+            project.findProperty('sidePhysicalCount') ?: '256'
+}

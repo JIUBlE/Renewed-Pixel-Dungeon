@@ -102,7 +102,7 @@ public final class SeedPhysicalPlacementReference {
         System.out.printf(Locale.ROOT,"PHYSICAL_PLACEMENT seeds=%d actual_floors=%d planned_units=%d matched_units=%d missing_units=%d additional_units=%d deck_diff_floors=%d failed_seeds=%d%n",
                 count,floors,planned,matched,missing,extra,deckDiff,failedSeeds);
         for(Map.Entry<String,Long> entry:extraClasses.entrySet())System.out.println("PHYSICAL_EXTRA_CLASS type="+entry.getKey()+" units="+entry.getValue());
-        if(missing!=0||deckDiff!=0||failedSeeds!=0)throw new AssertionError("physical presence/deck mismatch");
+        if(missing!=0||extra!=0||deckDiff!=0||failedSeeds!=0)throw new AssertionError("physical presence/deck mismatch");
     }
     public static void main(String[] args) throws Exception {
         long start=Long.parseLong(args[0]);int count=Integer.parseInt(args[1]);

@@ -30,6 +30,31 @@ fn run() -> Result<(), String> {
         println!("BENCH_PREFIX count={count} threads={workers} matches={matches} seconds={seconds:.6} seeds_per_second={:.0} scope=first-floor-natural-count-only",count as f64/seconds);
         return Ok(());
     }
+    if args.len()==2 && args[0]=="inspect-mine" {
+        let seed=args[1].parse::<u64>().map_err(|_|"invalid seed")?;
+        if seed>=renewed_seed_search::natural::source::world::TOTAL_SEEDS{return Err("invalid seed".into())}
+        let m=renewed_seed_search::natural::source::side::mining(seed)?;
+        println!("MINING seed={seed} depth={} branch=1 quest_type={}",m.depth,m.quest_type);
+        for item in m.food{println!("{} +{} cursed={} quantity={}",item.name,item.level,item.cursed,item.quantity);}
+        return Ok(())
+    }
+    if args.len()==9 && args[0]=="search-range" {
+        use renewed_seed_search::natural::{ItemId,source::world};
+        let target=ItemId::parse(&args[1]).ok_or("unknown item ID")?;
+        let min=args[2].parse::<u8>().map_err(|_|"level")?;
+        let uncursed=match args[3].as_str(){"uncursed"=>true,"any"=>false,_=>return Err("curse condition".into())};
+        let first=args[4].parse::<u32>().map_err(|_|"first floor")?;
+        let last=args[5].parse::<u32>().map_err(|_|"last floor")?;
+        let start=args[6].parse::<u64>().map_err(|_|"start")?;
+        let count=args[7].parse::<u64>().map_err(|_|"count")?;
+        let workers=args[8].parse::<usize>().map_err(|_|"threads")?;
+        let begin=std::time::Instant::now();
+        let (hits,examples)=world::scan_range(target,min,uncursed,first,last,start,count,workers)?;
+        let seconds=begin.elapsed().as_secs_f64();
+        println!("BENCH_RANGE start={start} count={count} floors={first}-{last} threads={workers} item={} matches={hits} seconds={seconds:.6} seeds_per_second={:.0}",target.name(),count as f64/seconds);
+        println!("first_matches={examples:?}");
+        return Ok(())
+    }
     if args.len()==6 && args[0]=="search-world" {
         let target=renewed_seed_search::natural::ItemId::parse(&args[1]).ok_or("unknown item ID")?;
         let min=args[2].parse::<u8>().map_err(|_| "invalid minimum level")?;
@@ -58,7 +83,7 @@ fn run() -> Result<(), String> {
         println!("first_matches={examples:?}");
         return Ok(());
     }
-    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads> | search-world <class> <min-level> <any|uncursed> <count> <threads> | search-first <class> <min-level> <any|uncursed> <count> <threads>\nWorld search covers v5 regular-floor planned sources in the base profile only.".into())
+    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads> | inspect-mine <seed> | search-range <class> <min-level> <any|uncursed> <first> <last> <start> <count> <threads> | search-world <class> <min-level> <any|uncursed> <count> <threads> | search-first <class> <min-level> <any|uncursed> <count> <threads>\nWorld search covers v5 regular-floor planned sources in the base profile only.".into())
 }
 fn main() {
     if let Err(message) = run() {
