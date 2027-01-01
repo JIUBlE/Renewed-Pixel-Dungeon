@@ -6,6 +6,7 @@ on:
       - 'seed-search/**'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/**'
       - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedWorldSourceReference.java'
+      - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedPhysicalPlacementReference.java'
       - 'core/build.gradle'
       - '.github/workflows/renewed-world-v5.yml'
   workflow_dispatch:
