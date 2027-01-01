@@ -21,7 +21,9 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -33,6 +35,12 @@ public class RitualRoom extends PatchRoom {
 
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
+		// Entrance/exit subclasses replace placeloot with a level transition.
+		// Reserving a prize here would consume a supply/card without ever dropping it.
+		// Keep legacy experiments unchanged; v5 is the independent source contract.
+		if (Dungeon.generationVersion >= SeedContentStreams.VERSION && (isEntrance() || isExit())) {
+			return java.util.Collections.emptyList();
+		}
 		return java.util.Collections.singletonList(prize(level));
 	}
 

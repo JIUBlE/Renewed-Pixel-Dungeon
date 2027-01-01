@@ -4,6 +4,7 @@ on:
     branches: [feature/content-plan-v2]
     paths:
       - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedPhysicalPlacementReference.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/rooms/**'
       - '.github/workflows/renewed-physical-v5.yml'
   workflow_dispatch:
 permissions:

@@ -76,7 +76,8 @@ impl RunState{
                     items.push(prize.unwrap_or_else(||fields(self.category(if library{SCROLL}else{STONE},&mut rng,depth))));
                 }
             }
-            "StudyRoom"|"RitualRoom"|"RitualEntranceRoom"|"RitualExitRoom"=>{
+            "RitualEntranceRoom"|"RitualExitRoom"=>{}, // transitions do not place a prize
+            "StudyRoom"|"RitualRoom"=>{
                 let prize=if rng.bounded(2)==0{take(supplies,&mut rng,"any")}else{None};
                 items.push(prize.unwrap_or_else(||{let cat=[POTION,SCROLL][rng.bounded(2) as usize];fields(self.category(cat,&mut rng,depth))}));
             }
