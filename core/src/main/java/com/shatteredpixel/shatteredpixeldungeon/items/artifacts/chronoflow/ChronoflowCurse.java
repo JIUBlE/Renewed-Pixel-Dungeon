@@ -224,7 +224,7 @@ public final class ChronoflowCurse {
                 }
                 if (result == ChronoflowTransaction.Result.SUCCESS) {
                     GLog.p(Messages.get(ChronoflowPocketWatch.class, "curse_triggered"));
-                    GameScene.playChronoflowReplay(r.history.tape, true);
+                    GameScene.playChronoflowReplay(r.history.tape, r.turns, true);
                 } else GLog.p(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
             }
         });

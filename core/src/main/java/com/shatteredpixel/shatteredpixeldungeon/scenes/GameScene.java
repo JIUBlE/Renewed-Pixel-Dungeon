@@ -858,13 +858,13 @@ public class GameScene extends PixelScene {
     }
 
     /** Only after the underlying rewind transaction commits successfully. */
-    public static void playChronoflowReplay(ChronoflowReplay.Tape tape) {
-        playChronoflowReplay(tape, false);
+    public static long chronoflowReplayDurationNanos() {
+        return chronoflowReplayActive() ? scene.chronoflowReplay.durationNanos() : 0L;
     }
 
-    public static void playChronoflowReplay(ChronoflowReplay.Tape tape, boolean cursed) {
-        if (scene != null) {
-            scene.chronoflowReplay = new ChronoflowReplay(tape, uiCamera, cursed);
+    public static void playChronoflowReplay(ChronoflowReplay.Tape tape, double rewoundTurns, boolean cursed) {
+        if (scene != null && tape.playable()) {
+            scene.chronoflowReplay = new ChronoflowReplay(tape, uiCamera, rewoundTurns, cursed);
         } else {
             tape.clear();
             Sample.INSTANCE.play(Assets.Sounds.CHRONOFLOW_COMPLETE);

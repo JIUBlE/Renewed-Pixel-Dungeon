@@ -229,7 +229,9 @@ public class Assets {
 		public static final String MINE    = "sounds/mine.mp3";
 		public static final String CHRONOFLOW_RECORD = "sounds/chronoflow_record.wav";
 		public static final String CHRONOFLOW_REWIND = "sounds/chronoflow_rewind.wav";
-		public static final String CHRONOFLOW_COMPLETE = "sounds/chronoflow_complete.wav";
+		public static final String CHRONOFLOW_REWIND_SHORT = "sounds/chronoflow_rewind_short.wav";
+        public static final String CHRONOFLOW_REWIND_MEDIUM = "sounds/chronoflow_rewind_medium.wav";
+        public static final String CHRONOFLOW_COMPLETE = "sounds/chronoflow_complete.wav";
 
 		public static final String[] all = new String[]{
 				CLICK, BADGE, GOLD,
@@ -243,7 +245,7 @@ public class Assets {
 				CHALLENGE, CURSED, TRAP, EVOKE, TOMB, ALERT, MELD, BOSS, BLAST, PLANT, RAY, BEACON,
 				TELEPORT, CHARMS, MASTERY, PUFF, ROCKS, BURNING, FALLING, GHOST, SECRET, BONES,
 				BEE, DEGRADE, MIMIC, DEBUFF, CHARGEUP, GAS, CHAINS, SCAN, SHEEP, MINE,
-				CHRONOFLOW_RECORD, CHRONOFLOW_REWIND, CHRONOFLOW_COMPLETE
+				CHRONOFLOW_RECORD, CHRONOFLOW_REWIND, CHRONOFLOW_REWIND_SHORT, CHRONOFLOW_REWIND_MEDIUM, CHRONOFLOW_COMPLETE
 		};
 	}
 

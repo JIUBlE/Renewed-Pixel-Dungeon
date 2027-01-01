@@ -345,7 +345,7 @@ public final class ChronoflowBlessing {
                         } catch (Exception e) { ShatteredPixelDungeon.reportException(e); }
                     }
                     GLog.p(Messages.get(ChronoflowPocketWatch.class, "blessing_triggered"));
-                    GameScene.playChronoflowReplay(r.history.tape);
+                    GameScene.playChronoflowReplay(r.history.tape, r.fatalTime-r.target.time(), false);
                 } else {
                     // Backup uses HP=1 solely for constructing a safe scene.
                     // Restore lethal HP and let the ordinary death path run.

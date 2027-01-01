@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.Chron
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplayTiming;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -133,6 +134,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int presentedFrames;
     private boolean sampledNewest, sampledAnchor, testedReplayInput;
     private long replayStarted;
+    private long plannedShortDuration, plannedLongDuration;
+    private int longPreviousIndex = Integer.MAX_VALUE, longPresentedFrames, longRecordedFrames;
+    private long longSoundStart;
     private int combatCell, ratId, combatGold, combatHeroPos, combatExp, attackAttempts, pickupAttempts;
     private double combatAnchor;
     private int[] combatAnchorPixels, combatPresentPixels;
@@ -219,10 +223,13 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         field.setAccessible(true);
         Map<Object, Sound> sounds = (Map<Object, Sound>)field.get(Sample.INSTANCE);
         String[] paths = {Assets.Sounds.CHRONOFLOW_RECORD, Assets.Sounds.CHRONOFLOW_REWIND,
-                Assets.Sounds.CHRONOFLOW_COMPLETE};
+                Assets.Sounds.CHRONOFLOW_COMPLETE, Assets.Sounds.CHRONOFLOW_REWIND_SHORT,
+                Assets.Sounds.CHRONOFLOW_REWIND_MEDIUM};
         String[] hashes = {"f9b758e172b3ac217bb49358ac7ab864f4675130589b8aa856d9678e7fd16a80",
                 "06afddbddaadc2616cefe21aed88be693320cf04762fb3994948989ec170018a",
-                "ab90f41479fb26d76b447ab3ccc7d034283ce7b194c41571d955fd14a9ea5754"};
+                "ab90f41479fb26d76b447ab3ccc7d034283ce7b194c41571d955fd14a9ea5754",
+                "a7fd3eaae0af01c09c558efd6ee3e0607d316f576cc5304e0d2cbb50bbf9f3f6",
+                "b23d4951ba636b6681eec21ce3efaf2ad470f7ecb0deb63ffc5453361287c511"};
         for (String path : paths) if (!sounds.containsKey(path)) return false;
         for (int i=0; i<paths.length; i++) {
             String path = paths[i];
@@ -234,7 +241,11 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             Sound probe = (Sound)Proxy.newProxyInstance(Sound.class.getClassLoader(), new Class<?>[]{Sound.class},
                     (proxy, method, args) -> {
                         if ("play".equals(method.getName())) {
-                            watchSounds.add(path);
+                            watchSounds.add(path.equals(Assets.Sounds.CHRONOFLOW_REWIND_SHORT)
+                                    || path.equals(Assets.Sounds.CHRONOFLOW_REWIND_MEDIUM)
+                                    ? Assets.Sounds.CHRONOFLOW_REWIND : path);
+                            if (args != null && args.length == 3 && path.startsWith("sounds/chronoflow_rewind"))
+                                check((float) args[1]>=.5f && (float) args[1]<=2f, "rewind audio rate supported by Android SoundPool");
                             watchSoundTimes.add(System.nanoTime());
                         }
                         return method.invoke(original, args);
@@ -269,6 +280,22 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     }
 
     private void inspectReplay() {
+        if (phase == 1502) {
+            int index = GameScene.chronoflowReplayFrameIndex();
+            if (index < 0) return;
+            if (plannedLongDuration == 0) {
+                plannedLongDuration = GameScene.chronoflowReplayDurationNanos();
+                check(GameScene.chronoflowReplayFrameCount() == longRecordedFrames,
+                        "+10 mobile replay uses the real recorded GPU tape");
+                screenshot("39-long-replay-newest.png");
+            }
+            if (index != longPreviousIndex) {
+                check(index < longPreviousIndex, "+10 historical GPU frames played strictly backwards");
+                longPreviousIndex = index;
+                longPresentedFrames++;
+            }
+            return;
+        }
         if (phase == 145 || phase == 151) {
             if (!curseFilmSeen && GameScene.chronoflowReplayFrameIndex() >= 0) {
                 curseFilmSeen = true;
@@ -322,6 +349,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         if (!sampledNewest) {
             sampledNewest = true;
             replayStarted = System.nanoTime();
+            plannedShortDuration = GameScene.chronoflowReplayDurationNanos();
+            check(plannedShortDuration > 0 && plannedShortDuration <= ChronoflowReplayTiming.curveNanos(1,false),
+                    "one-turn rewind no longer stretches to 2.1 seconds");
             check(GameScene.chronoflowReplayFrameCount() >= 2
                     && GameScene.chronoflowReplayFrameCount() <= ChronoflowReplay.MAX_FRAMES,
                     "reverse presentation uses bounded actual historical frames");
@@ -799,12 +829,13 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 8:
                 check(sampledNewest && sampledAnchor && testedReplayInput && presentedFrames >= 2,
                         "reverse playback reached original anchor with real distinct rendered frames");
-                check(System.nanoTime()-replayStarted >= 1_700_000_000L, "reverse playback is timed to the approved rewind sound");
+                check(System.nanoTime()-replayStarted < 1_200_000_000L, "one-turn reverse finishes promptly");
                 check(watchSounds.equals(List.of(Assets.Sounds.CHRONOFLOW_RECORD, Assets.Sounds.CHRONOFLOW_RECORD,
                         Assets.Sounds.CHRONOFLOW_REWIND, Assets.Sounds.CHRONOFLOW_COMPLETE)),
                         "three approved effects dispatched once in order on successful rewind");
-                check(watchSoundTimes.get(3)-watchSoundTimes.get(2) >= 2_050_000_000L,
-                        "completion sound dispatched only after 2.10-second reverse presentation");
+                check(watchSoundTimes.get(3)-watchSoundTimes.get(2) >= plannedShortDuration
+                        && watchSoundTimes.get(3)-watchSoundTimes.get(2) < plannedShortDuration+500_000_000L,
+                        "completion audio follows the adaptive one-turn film");
                 check(ChronoflowManual.visualFrameCount() == 0 && !GameScene.chronoflowReplayActive(),
                         "successful replay releases session and visual resources");
                 check(!ChronoflowManual.rewinding() && !ChronoflowManual.isRecording(watch()), "scene callback completes and consumes recording");
@@ -1040,6 +1071,53 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 }
                 unavailableAt50("+10 expires on ordinary turn 16");
                 check(logCount("last_turn") == 0 && logCount("record_expired") == 1, "+10 only expiry shown, no intermediate warning");
+                // Actual 15-turn moving +10 tape using the phone GPU path.
+                System.setProperty("chronoflow.mobileReplay", "true");
+                beforeMobileGpu = ChronoflowReplay.gpuCopies();
+                refill();
+                beginBoundaryRecord();
+                phase = 1500;
+                break;
+            case 1500:
+                if (ChronoflowManual.visualFrameCount() == 0) break;
+                phase = 1501;
+                waitCount++;
+                GameScene.handleCell(safeAdjacent());
+                break;
+            case 1501:
+                checkElapsed();
+                if (waitCount < 15) {
+                    waitCount++;
+                    GameScene.handleCell(safeAdjacent());
+                    break;
+                }
+                // The graphical harness runs after drawing: all fifteen
+                // movements were rendered through the real capture path.
+                longRecordedFrames = ChronoflowManual.visualFrameCount();
+                check(longRecordedFrames >= 16 && longRecordedFrames <= ChronoflowReplay.MAX_FRAMES
+                        && ChronoflowManual.visualFrameBytes() <= ChronoflowReplay.MAX_BYTES
+                        && ChronoflowReplay.gpuCopies() > beforeMobileGpu,
+                        "+10 moving record has at least sixteen real GPU images, inside the memory budget");
+                boundaryHero = Dungeon.hero;
+                longSoundStart = System.nanoTime();
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
+                check(ChronoflowManual.rewinding(), "+10 full 15-turn GPU rewind accepted");
+                phase = 1502;
+                break;
+            case 1502:
+                check(Dungeon.hero != boundaryHero && sameTime(boundaryTime) && watch().chargePercent() == 0,
+                        "+10 full 15-turn rewind restores its original state and spends charge once");
+                check(plannedLongDuration > plannedShortDuration
+                        && plannedLongDuration <= ChronoflowReplayTiming.curveNanos(15,false)
+                        && longPresentedFrames >= 8 && longPreviousIndex == 0,
+                        "+10 adaptive GPU film presents real reverse frames and reaches anchor");
+                System.out.println("R5 actual replay: "+longRecordedFrames+" captured, "+longPresentedFrames
+                        +" displayed, "+plannedLongDuration/1_000_000+" ms planned; "
+                        +(System.nanoTime()-longSoundStart)/1_000_000+" ms including rebuild");
+                System.clearProperty("chronoflow.mobileReplay");
+                phase = 1503;
+                break;
+            case 1503:
                 TimekeepersHourglass h = new TimekeepersHourglass();
                 check(h.identify().collect(), "test hourglass obtained in inventory");
                 h.execute(Dungeon.hero, EquipableItem.AC_EQUIP);
@@ -1427,8 +1505,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && watchSounds.get(curseSoundStart+1).equals(Assets.Sounds.CHRONOFLOW_COMPLETE),
                         "short curse film plays only rewind and completion sounds; observed " + watchSounds.subList(curseSoundStart, watchSounds.size()));
                 long curseDuration = watchSoundTimes.get(curseSoundStart+1)-watchSoundTimes.get(curseSoundStart);
-                check(curseDuration >= 1_150_000_000L && curseDuration < 2_050_000_000L,
-                        "curse film is shorter than normal two-second replay");
+                check(curseDuration >= ChronoflowReplayTiming.MIN_NANOS
+                        && curseDuration < 1_450_000_000L,
+                        "curse film is shortened according to recorded images");
                 screenshot("28-curse-restored.png");
                 curseHero = Dungeon.hero;
                 waitCount = 0;

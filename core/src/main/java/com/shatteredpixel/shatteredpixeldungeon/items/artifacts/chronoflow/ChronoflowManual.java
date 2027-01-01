@@ -242,6 +242,7 @@ public final class ChronoflowManual {
                 || !s.record.canRewind(Dungeon.ChronoflowWorld.time(), true, false, false, false)) return;
         // Back up the present while the old scene is intact and before any
         // actor/sprite detachment. The parked actor cannot advance.
+        final double rewoundTurns = Dungeon.ChronoflowWorld.time() - s.record.anchorTime();
         final byte[] present;
         try { present = s.world.capture(); }
         catch (Exception e) { ShatteredPixelDungeon.reportException(e); log("snapshot_failed"); return; }
@@ -286,7 +287,7 @@ public final class ChronoflowManual {
                         if (rng != null) Random.restoreState(rng);
                         if (result == ChronoflowTransaction.Result.SUCCESS) {
                             log("rewound");
-                            GameScene.playChronoflowReplay(s.tape);
+                            GameScene.playChronoflowReplay(s.tape, rewoundTurns, false);
                         }
                         else if (attempted) log("snapshot_failed");
                     } finally { pending = false; }

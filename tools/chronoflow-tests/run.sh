@@ -14,7 +14,7 @@ compile() {
         java -m jdk.compiler/com.sun.tools.javac.Main -source 11 -target 11 -d "$BUILD" "$@"
     fi
 }
-compile "$SRC/ChronoflowRules.java" "$SRC/ChronoflowFragmentPlan.java" "$SRC/ChronoflowRecording.java" \
+compile "$SRC/ChronoflowReplayTiming.java" "$TEST/ChronoflowReplayTimingTest.java" "$SRC/ChronoflowRules.java" "$SRC/ChronoflowFragmentPlan.java" "$SRC/ChronoflowRecording.java" \
     "$SRC/ChronoflowHistory.java" "$SRC/ChronoflowCurseLedger.java" "$SRC/ChronoflowTransaction.java" "$SRC/ChronoflowManualRecord.java" \
     "$UTIL/SnapshotRandom.java" "$UTIL/Random.java" "$TEST/stubs/com/watabou/noosa/Game.java" \
     "$TEST/ChronoflowRulesTest.java" "$TEST/ChronoflowHistoryTest.java" "$TEST/ChronoflowRandomTest.java" "$TEST/ChronoflowManualRecordTest.java" "$TEST/ChronoflowCurseLedgerTest.java" "$TEST/ChronoflowFragmentPlanTest.java"
@@ -24,3 +24,4 @@ java -cp "$BUILD" com.watabou.utils.ChronoflowRandomTest
 java -cp "$BUILD" ChronoflowManualRecordTest
 java -cp "$BUILD" ChronoflowCurseLedgerTest
 java -cp "$BUILD" ChronoflowFragmentPlanTest
+java -cp "$BUILD" ChronoflowReplayTimingTest
