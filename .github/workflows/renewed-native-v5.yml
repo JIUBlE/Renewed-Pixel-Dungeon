@@ -1,0 +1,83 @@
+name: Renewed v5 native seed search and Android integration
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths:
+      - 'seed-search/**'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/RenewedSeedSearch.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/DungeonSeed.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/windows/WndRenewedSeedSearch.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/scenes/**'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/Dungeon.java'
+      - '.github/workflows/renewed-native-v5.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-jni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build actual native library and exercise JNI
+        run: |
+          bash seed-search/native/build-linux.sh
+          mkdir -p "$RUNNER_TEMP/jni-classes"
+          javac -d "$RUNNER_TEMP/jni-classes" seed-search/native/tests/RenewedSeedSearch.java
+          WATCH_SLOT="$(python3 -c 'import re; s=open("seed-search/src/catalog.rs").read(); l=next(x for x in s.splitlines() if "ChronoflowPocketWatch" in x); print(re.findall(r"\x22([^\x22]+)\x22",l.split("primary:")[0]).index("ChronoflowPocketWatch"))')"
+          java -Djava.library.path="$PWD/seed-search/target/native-linux" -cp "$RUNNER_TEMP/jni-classes" com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch "$WATCH_SLOT"
+      - name: Compile actual game UI
+        run: sh ./gradlew --no-daemon --stacktrace :core:compileJava
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renewed-native-linux-x86_64
+          path: seed-search/target/native-linux/librenewed_seed_search.so
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358"
+      - name: Compile Rust for all Android game architectures
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          bash seed-search/native/build-android.sh
+      - name: Assemble independent development APK
+        run: sh ./gradlew --no-daemon --stacktrace :android:assembleDebug
+      - name: Verify four native libraries inside APK
+        run: |
+          APK="$(find android/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/entries"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            grep -Fx "lib/$ABI/librenewed_seed_search.so" "$RUNNER_TEMP/entries"
+          done
+          mkdir -p dist
+          cp "$APK" dist/Renewed-Pixel-Dungeon-R5-SeedSearch-INDEV.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Renewed-R5-native-seed-search-INDEV
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

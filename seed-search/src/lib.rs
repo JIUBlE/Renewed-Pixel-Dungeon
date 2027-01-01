@@ -10,3 +10,5 @@ pub mod prefilter;
 pub mod catalog;
 pub mod natural;
 pub const NATURAL_EXPERIMENT_VERSION: u32 = 5;
+
+mod bridge;

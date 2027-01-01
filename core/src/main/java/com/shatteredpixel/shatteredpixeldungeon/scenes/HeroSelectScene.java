@@ -153,6 +153,14 @@ public class HeroSelectScene extends PixelScene {
 				super.onClick();
 
 				if (GamesInProgress.selectedClass == null) return;
+				if (DungeonSeed.isRenewedSearchSeed(SPDSettings.customSeed())
+						&& (GamesInProgress.selectedClass != HeroClass.WARRIOR || SPDSettings.challenges() != 0
+						|| GamesInProgress.randomizedClass)) {
+					ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+							com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch.local(
+								"革新寻种 R5 种子须选择战士且关闭全部挑战。", "R5 search seeds require Warrior and no challenges.")));
+					return;
+				}
 
 				Dungeon.hero = null;
 				Dungeon.daily = Dungeon.dailyReplay = false;
@@ -1001,3 +1009,4 @@ public class HeroSelectScene extends PixelScene {
 	}
 
 }
+

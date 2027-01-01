@@ -253,7 +253,9 @@ public class Dungeon {
         ChronoflowFragmentLedger.reset();
 
 		initialVersion = version = Game.versionCode;
-		generationVersion = com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.VERSION;
+		generationVersion = !daily && DungeonSeed.isRenewedSearchSeed(customSeedText)
+                ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
+                : com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.VERSION;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = 1;
 

@@ -8,6 +8,7 @@ description = "Standalone deterministic seed-analysis engine for Renewed Pixel D
 [lib]
 name = "renewed_seed_search"
 path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
 
 [[bin]]
 name = "renewed-seed-search"

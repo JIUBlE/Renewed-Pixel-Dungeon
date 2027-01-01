@@ -93,25 +93,40 @@ impl WorldPlan{
 /// Typed item records avoid per-item serialization; do not confuse with the
 /// specialized first-floor filter's performance.
 pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,String>{
-    if target.category==ARTIFACT{return super::artifact::matches(seed,target,min_level,uncursed)}
+    matches_in(seed,target,min_level,uncursed,1,24)
+}
+/// Restrict the matched source floors, while still consuming every earlier
+/// deck draw. An artifact drawn before the window cannot appear again.
+pub fn matches_in(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32)->Result<bool,String>{
+    if first<1||last>24||first>last{return Err("invalid floor range".into())}
+    if target.category>=N||target.slot>=TABLES[target.category].names.len(){return Err("invalid target".into())}
+    if target.category==ARTIFACT{return super::artifact::matches_in(seed,target,min_level,uncursed,first,last)}
     let mut plan=WorldPlan::new(seed);
     let target=target.name();
     let predicate=|s:SourceView<'_>|s.items.is_some_and(|items|items.iter().any(|item|
         item.name==target&&item.level>=min_level&&(!uncursed||!item.cursed)));
-    while let Some(hit)=plan.visit_floor(false,predicate)?{if hit{return Ok(true)}}
+    while plan.depth<=last{
+        let in_range=plan.depth>=first;
+        if plan.visit_floor(false,|s|in_range&&predicate(s))?.unwrap_or(false){return Ok(true)}
+    }
     Ok(false)
 }
 /// Count all matching seeds and return the first 32 in ascending order.
 pub fn scan(target:ItemId,min_level:u8,uncursed:bool,count:u64,workers:usize)->Result<(u64,Vec<u64>),String>{
-    if count==0||workers==0||workers>256{return Err("invalid window".into())}
+    scan_range(target,min_level,uncursed,1,24,0,count,workers)
+}
+pub const TOTAL_SEEDS:u64=5429503678976;
+pub fn scan_range(target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,start:u64,count:u64,workers:usize)->Result<(u64,Vec<u64>),String>{
+    if count==0||workers==0||workers>256||start>=TOTAL_SEEDS||count>TOTAL_SEEDS-start{return Err("invalid window".into())}
+    if first<1||last>24||first>last||target.category>=N||target.slot>=TABLES[target.category].names.len(){return Err("invalid condition".into())}
     std::thread::scope(|scope|{
         let mut tasks=Vec::new();let w=(workers as u64).min(count);
         for id in 0..w{
-            let start=count/w*id+(count%w).min(id);
-            let end=count/w*(id+1)+(count%w).min(id+1);
+            let lo=start+count/w*id+(count%w).min(id);
+            let hi=start+count/w*(id+1)+(count%w).min(id+1);
             tasks.push(scope.spawn(move||->Result<(u64,Vec<u64>),String>{
                 let mut n=0;let mut examples=Vec::new();
-                for seed in start..end{if matches(seed,target,min_level,uncursed)?{n+=1;if examples.len()<32{examples.push(seed);}}}
+                for seed in lo..hi{if matches_in(seed,target,min_level,uncursed,first,last)?{n+=1;if examples.len()<32{examples.push(seed);}}}
                 Ok((n,examples))
             }));
         }
@@ -165,6 +180,31 @@ mod tests{
             }
         }
         println!("GENERIC_QUERY_PARITY seeds=10000 conditions=7 mismatched=0");
+    }
+    #[test]
+    fn range_query_parity_10000(){
+        let names=["ChronoflowPocketWatch","WandOfFireblast","LeatherArmor"];
+        let ids=names.map(|name|ItemId::parse(name).unwrap());
+        let windows=[(1,4),(6,14),(16,24)];
+        for seed in 0..10000{
+            let mut plan=WorldPlan::new(seed);let mut expected=[[false;3];3];
+            while let Some(floor)=plan.next_floor().unwrap(){
+                for (w,(first,last)) in windows.iter().enumerate(){
+                    if floor.depth<*first||floor.depth>*last{continue}
+                    for item in floor.sources.iter().filter(|r|!matches!(r.name,"Supply"|"Natural"|"PlantsRoom")).filter_map(|r|r.items.as_ref()).flatten(){
+                        for (i,name) in names.iter().enumerate(){expected[w][i]|=item.name==*name&&!item.cursed;}
+                    }
+                }
+            }
+            for (w,(first,last)) in windows.iter().enumerate(){
+                for(i,id)in ids.iter().enumerate(){
+                    assert_eq!(matches_in(seed,*id,0,true,*first,*last).unwrap(),expected[w][i],"{seed}/{w}/{i}");
+                }
+            }
+        }
+        assert_eq!(scan_range(ids[0],0,true,1,4,12345,10000,1).unwrap(),scan_range(ids[0],0,true,1,4,12345,10000,4).unwrap());
+        assert!(scan_range(ids[0],0,true,1,4,TOTAL_SEEDS-1,2,1).is_err());
+        println!("RANGE_QUERY_PARITY seeds=10000 windows=3 conditions=3 mismatched=0");
     }
     #[test]
     #[ignore="requires a Java actual all-region source manifest"]

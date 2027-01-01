@@ -106,9 +106,18 @@ public class DungeonSeed {
 		return result.toString();
 	}
 
+	// Explicit, shareable opt-in: v5 search results must never start a legacy run.
+	public static boolean isRenewedSearchSeed(String text) {
+		return text != null && text.toUpperCase(Locale.ROOT).matches("R5:[A-Z]{3}-[A-Z]{3}-[A-Z]{3}");
+	}
+	public static String renewedSearchCode(long seed) {
+		return "R5:" + convertToCode(seed);
+	}
+
 	//Creates a seed from arbitrary user text input
 	public static long convertFromText( String inputText ){
 		if (inputText.isEmpty()) return -1;
+		if (isRenewedSearchSeed(inputText)) return convertFromCode(inputText.substring(3).toUpperCase(Locale.ROOT));
 
 		//First see if input is a seed code, use that format if it is
 		try {
@@ -138,6 +147,7 @@ public class DungeonSeed {
 
 
 	public static String formatText( String inputText ){
+		if (isRenewedSearchSeed(inputText)) return inputText.toUpperCase(Locale.ROOT);
 		try {
 			//if the seed matches a code, then just convert it to using the code system
 			return convertToCode(convertFromCode(inputText));
@@ -148,3 +158,4 @@ public class DungeonSeed {
 	}
 
 }
+

@@ -98,12 +98,12 @@ const fn default_weights()->[f32;N]{
 }
 const DEFAULT_WEIGHTS:[f32;N]=default_weights();
 
-fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
+fn visit(seed:u64,last:u32,mut emit:impl FnMut(u32,Item)->bool)->Result<(),String>{
     let mut state=ArtifactState::new(seed);
     let mut layout=LayoutRun::new(seed);
     let mut floor_rng=Rng::game(seed);floor_rng.advance(2);
-    macro_rules! output{($i:expr)=>{if let Some(i)=$i{if emit(i){return Ok(())}}}}
-    for depth in 1..=24{
+    for depth in 1..=last{
+        macro_rules! output{($i:expr)=>{if let Some(i)=$i{if emit(depth,i){return Ok(())}}}}
         if state.mask==0{return Ok(())}
         let floor=floor_rng.long();
         if depth%5==0{continue}
@@ -114,7 +114,7 @@ fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
             let mut rng=item_rng(floor,ordinal);
             if let Some(mut item)=state.general(&mut rng,depth){
                 if natural_cleansing(floor,depth,ordinal){item.cursed=false;}
-                if emit(item){return Ok(())}
+                if emit(depth,item){return Ok(())}
             }
         }
         let rooms=layout.rooms_at(floor,depth,feeling);
@@ -122,7 +122,7 @@ fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
             if let Some(mut i)=state.draw(&mut rng,depth){
                 i.level=match i.name(){"TimekeepersHourglass"|"EtherealChains"=>3,"SandalsOfNature"=>2,_=>5};
                 i.cursed=false;
-                if emit(i){return Ok(())}
+                if emit(depth,i){return Ok(())}
             }
         }
         // Match numeric room IDs. Only the following sources can consume an
@@ -148,7 +148,7 @@ fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
                         ring_random(&mut rng);
                         if let Some(mut i)=state.draw(&mut rng,depth){
                             if rng.float()<0.1{i.cursed=false;}
-                            if emit(i){return Ok(())}
+                            if emit(depth,i){return Ok(())}
                         }
                     }
                 }
@@ -170,7 +170,7 @@ fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
                     if rng.bounded(10)==2{
                         if let Some(mut i)=state.draw(&mut rng,depth){
                             i.cursed=false;
-                            if emit(i){return Ok(())}
+                            if emit(depth,i){return Ok(())}
                         }
                     }
                 }
@@ -181,11 +181,14 @@ fn visit(seed:u64,mut emit:impl FnMut(Item)->bool)->Result<(),String>{
     Ok(())
 }
 pub(super) fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,String>{
+    matches_in(seed,target,min_level,uncursed,1,24)
+}
+pub(super) fn matches_in(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32)->Result<bool,String>{
     if INITIAL_MASK&(1<<target.slot)==0{return Ok(false)}
     let mut found=false;
-    visit(seed,|i|{
+    visit(seed,last,|depth,i|{
         if i.id!=target{return false}
-        found=i.level>=min_level&&(!uncursed||!i.cursed);
+        found=depth>=first&&i.level>=min_level&&(!uncursed||!i.cursed);
         // Even a rejected draw consumes this unique artifact permanently.
         true
     })?;
@@ -202,7 +205,7 @@ mod tests{
             }
             false
         };
-        if projected{visit(seed,|i|collect(fields(i))).unwrap();}
+        if projected{visit(seed,24,|_,i|collect(fields(i))).unwrap();}
         else{
             let mut world=super::super::world::WorldPlan::new(seed);
             while let Some(floor)=world.next_floor().unwrap(){
