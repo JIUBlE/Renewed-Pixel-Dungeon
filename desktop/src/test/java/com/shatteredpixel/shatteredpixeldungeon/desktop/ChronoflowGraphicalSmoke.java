@@ -1155,6 +1155,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 Dungeon.hero.pos=longOriginalCell;
                 Dungeon.hero.sprite.place(longOriginalCell);
                 Dungeon.observe();
+                observeMessages(); // the rebuilt GameLog owns a new signal listener list
                 phase = 1503;
                 break;
             case 1503:
