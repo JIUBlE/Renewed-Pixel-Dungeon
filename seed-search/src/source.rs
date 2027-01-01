@@ -325,3 +325,74 @@ mod tests{
 
 #[path="layout.rs"]
 pub mod layout;
+#[path="remaining.rs"]
+pub mod remaining;
+
+#[cfg(test)]
+mod independent_tests {
+    use super::*;
+    use super::layout::{LayoutRun,Feeling,Supply};
+    #[test]
+    #[ignore="requires the Java four-floor source reference"]
+    fn java_seed_only_sewer(){
+        use std::io::BufRead;
+        let file=std::fs::File::open(std::env::var("RENEWED_SOURCE_VECTORS").unwrap()).unwrap();
+        let mut rows=std::io::BufReader::new(file).lines();
+        assert_eq!(rows.next().unwrap().unwrap(),"seed\tdepth\tlarge\tsource\tordinal\tbefore\tafter\titems\textra");
+        let mut current_seed=None;
+        let mut state=RunState::new(0);let mut layout=LayoutRun::new(0);
+        let mut ghost=false;let mut feeling=Feeling::None;let mut supply:Vec<Supply>=Vec::new();let mut rooms=Vec::new();
+        let mut natural=[None;7];let mut seen=0;let mut floors=0;let mut failures=0;let mut failed_seeds=0;let mut seeds=0;
+        let mut broken=false;let mut next_room=0;
+        for row in rows {
+            let row=row.unwrap();let f:Vec<_>=row.split('\t').collect();let seed=f[0].parse::<u64>().unwrap();let depth=f[1].parse::<u32>().unwrap();
+            if current_seed!=Some(seed){
+                current_seed=Some(seed);state=RunState::new(seed);layout=LayoutRun::new(seed);ghost=false;broken=false;seeds+=1;
+                // Fill all 19 seeded decks for exact audit serialization only.
+                for cat in 0..N{
+                    let t=TABLES[cat];if t.primary.is_empty(){continue}
+                    let s=category_seed(seed,cat);let alt=t.secondary.is_some()&&Rng::game(s^ALT).bounded(2)==0;
+                    state.decks.cards[cat]=Some(Cards::new(t.primary,t.secondary,alt,s));
+                }
+            }
+            if broken{continue}
+            let source=f[3];let ordinal=f[4].parse::<i32>().unwrap();
+            let (items,extra)=match source{
+                "Supply"=>{
+                    let (v,s)=layout.supplies(&mut state,depth);feeling=v;supply=s;next_room=0;
+                    rooms=layout.rooms(depth,feeling);
+                    floors+=1;
+                    (supply.iter().map(|&i|i.fields()).collect::<Vec<_>>().join(";"),feeling.name().to_string())
+                }
+                "Natural"=>{
+                    let (items,_)=state.natural(seed,depth,feeling==Feeling::Large);natural=items;
+                    (items.into_iter().flatten().map(fields).collect::<Vec<_>>().join(";"),"-".to_string())
+                }
+                "NaturalContainer"=>{
+                    let (kind,items)=state.container(seed,depth,ordinal as usize,natural[ordinal as usize].unwrap());
+                    (items.into_iter().flatten().map(fields).collect::<Vec<_>>().join(";"),kind.to_string())
+                }
+                "Ghost"=>match state.ghost(seed,depth,&mut ghost){
+                    Some((items,a,b))=>(items.into_iter().map(fields).collect::<Vec<_>>().join(";"),format!("{a},{b}")),
+                    None=>(String::new(),"-,-".to_string())
+                },
+                _=>{
+                    if rooms.get(next_room).copied()!=Some(source){
+                        if failures<10{eprintln!("ROOM ORDER seed={seed} depth={depth} ord={ordinal}: rust={:?} java={source}",rooms.get(next_room));}
+                        broken=true;failures+=1;failed_seeds+=1;continue
+                    }
+                    next_room+=1;
+                    let loot=state.room_with_supply(seed,depth,ordinal as usize,rooms[ordinal as usize],&mut supply).unwrap();
+                    (loot.items.map_or("?".to_string(),|x|x.join(";")),"-".to_string())
+                }
+            };
+            let deck_ok=state.fixture()==f[6];
+            if items!=f[7]||extra!=f[8]||!deck_ok {
+                if failures<10{eprintln!("SEED ONLY MISMATCH seed={seed} depth={depth} source={source} ordinal={ordinal} rust={items} java={} metadata={extra}/{} deck={deck_ok}",f[7],f[8]);}
+                broken=true;failures+=1;failed_seeds+=1;
+            }else{seen+=1;}
+        }
+        println!("SEED_ONLY_SEWER seeds={seeds} floor_starts={floors} matched_source_records={seen} mismatched_seeds={failed_seeds}");
+        assert_eq!(seeds,10000);assert_eq!(failed_seeds,0);assert_eq!(floors,40000);
+    }
+}

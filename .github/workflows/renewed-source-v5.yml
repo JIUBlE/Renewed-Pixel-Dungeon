@@ -31,6 +31,8 @@ jobs:
         run: sh ./gradlew --no-daemon --stacktrace :core:seedSourceReference
       - name: Compare independent source item and deck state
         run: RENEWED_SOURCE_VECTORS="$PWD/core/build/seed-source-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_sewer_sources -- --ignored --nocapture
+      - name: Predict four-floor prepaint manifest from seed alone
+        run: RENEWED_SOURCE_VECTORS="$PWD/core/build/seed-source-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_seed_only_sewer -- --ignored --nocapture
       - name: Preserve source traces for discrepancies
         if: always()
         uses: actions/upload-artifact@v4

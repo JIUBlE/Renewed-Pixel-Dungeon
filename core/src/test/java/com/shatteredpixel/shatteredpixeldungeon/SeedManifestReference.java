@@ -86,7 +86,9 @@ public final class SeedManifestReference {
 
     /** A separate content-only signature. Ordinary room names describe where
      * a heap landed, not which item was generated. Preserve named special-room,
-     * shop and quest sources. Raw physical manifests still use exact room names. */
+     * shop and quest sources. Raw physical manifests still use exact room names.
+     * Tutorial journals use an unseeded/meta-progress RNG and are not seed-search loot;
+     * retain them in the raw manifest, but not in the seeded-content signature. */
     private static List<String> contentSignature(Level level,List<String> items) {
         Set<String> ordinary=new HashSet<>();
         if(level instanceof RegularLevel) for(Room r:((RegularLevel)level).rooms())
@@ -95,6 +97,9 @@ public final class SeedManifestReference {
         List<String> stable=new ArrayList<>();
         for(String row:items) {
             String[] fields=row.split("\t",-1);
+            if(fields[2].equals("com.shatteredpixel.shatteredpixeldungeon.items.journal.GuidePage") ||
+                    fields[2].equals("com.shatteredpixel.shatteredpixeldungeon.items.journal.Guidebook"))
+                continue;
             if((fields[0].startsWith("heap:")||fields[0].startsWith("mimic:"))&&ordinary.contains(fields[1]))
                 fields[1]="ordinary-placement";
             stable.add(String.join("\t",fields));
@@ -196,7 +201,7 @@ public final class SeedManifestReference {
                 List<String> actualContent=contentSignature(built,actualItems);
                 if(worldContent.get(d).equals(actualContent)) {
                     placementDiff++;
-                    System.out.println("PLACEMENT_ONLY_DIFF seed="+seed+" floor="+d+" (content identical)");
+                    System.out.println("NON_SEED_PLACEMENT_OR_GUIDE_DIFF seed="+seed+" floor="+d+" (seeded content identical)");
                 } else {
                 List<String> lacking=new ArrayList<>(worldContent.get(d)), surplus=new ArrayList<>();
                 for(String row:actualContent) if(!lacking.remove(row)) surplus.add(row);
