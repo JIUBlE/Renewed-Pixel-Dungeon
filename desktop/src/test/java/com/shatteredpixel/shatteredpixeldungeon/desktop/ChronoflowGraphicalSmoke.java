@@ -1212,7 +1212,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 phase = 144;
                 break;
             case 144:
-                if (ChronoflowCurse.checkpointCount() == 0) break;
+                if (ChronoflowCurse.checkpointCount() == 0 || !ChronoflowCurse.hasVisualCheckpoint(gameTime())) break;
                 curseAnchor = gameTime();
                 curseHero = Dungeon.hero;
                 curseGold = Dungeon.gold;
@@ -1225,6 +1225,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 145:
                 if (Dungeon.hero == curseHero) {
+                    if (!ChronoflowCurse.hasVisualCheckpoint(gameTime())) break;
                     check(sameTime(curseAnchor + waitCount) && waitCount < 5, "no premature cursed trigger");
                     if (waitCount == 2) Dungeon.gold += 17;
                     waitTurn();
@@ -1236,10 +1237,11 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()), "cursed rewind restores gameplay RNG exactly");
                 check(ChronoflowCurse.randomState() == curseExpectedState && Math.abs(ChronoflowCurse.cooldownRemaining()-30)<1e-4,
                         "curse stream and full cooldown survived the world restore");
-                check(curseFilmSeen && watchSounds.size() == curseSoundStart+2
+                check(curseFilmSeen, "short curse replay displayed actual captured history");
+                check(watchSounds.size() == curseSoundStart+2
                         && watchSounds.get(curseSoundStart).equals(Assets.Sounds.CHRONOFLOW_REWIND)
                         && watchSounds.get(curseSoundStart+1).equals(Assets.Sounds.CHRONOFLOW_COMPLETE),
-                        "short curse film plays only rewind and completion sounds");
+                        "short curse film plays only rewind and completion sounds; observed " + watchSounds.subList(curseSoundStart, watchSounds.size()));
                 long curseDuration = watchSoundTimes.get(curseSoundStart+1)-watchSoundTimes.get(curseSoundStart);
                 check(curseDuration >= 1_150_000_000L && curseDuration < 2_050_000_000L,
                         "curse film is shorter than normal two-second replay");
@@ -1292,7 +1294,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 phase = 150;
                 break;
             case 150:
-                if (ChronoflowCurse.checkpointCount() == 0) break;
+                if (ChronoflowCurse.checkpointCount() == 0 || !ChronoflowCurse.hasVisualCheckpoint(gameTime())) break;
                 curseAnchor = gameTime();
                 curseHero = Dungeon.hero;
                 curseFilmSeen = false;

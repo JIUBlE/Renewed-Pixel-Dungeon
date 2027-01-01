@@ -52,6 +52,9 @@ public final class ChronoflowCurse {
 
     public static boolean pending() { return request != null; }
     public static synchronized int checkpointCount() { return history == null ? 0 : history.frames.size(); }
+    public static synchronized boolean hasVisualCheckpoint(double time) {
+        return history != null && history.tape.hasStableFrame(time);
+    }
     public static synchronized double cooldownRemaining() { return ledger.cooldown(); }
     public static synchronized long randomState() { return ledger.state(); }
     public static synchronized double pendingTargetTime() { return request == null ? Double.NaN : request.target.time(); }

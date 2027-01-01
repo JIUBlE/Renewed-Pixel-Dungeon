@@ -55,9 +55,24 @@ public final class ChronoflowReplay {
             for (int i = 0; i < times.size(); i++) {
                 if (stableFrames.get(i) && Math.abs(times.get(i)-target) < 1e-6) { index = i; break; }
             }
+            if (index < 0) {
+                // A fast action can produce a mechanical checkpoint without
+                // ever drawing that exact instant. Use only real images at
+                // or after the target, then reveal the actually restored
+                // world at the end; never show older or fabricated history.
+                for (int i = 0; i < times.size(); i++) {
+                    if (times.get(i) >= target - 1e-6) { index = i; break; }
+                }
+            }
             if (index < 0) { clear(); return; }
             while (index-- > 0) discard(0);
             anchorSeen = true;
+        }
+
+        public boolean hasStableFrame(double time) {
+            for (int i = 0; i < times.size(); i++)
+                if (stableFrames.get(i) && Math.abs(times.get(i)-time) < 1e-6) return true;
+            return false;
         }
 
         /** Called only after drawing a clean GameScene, never with a modal open. */
@@ -92,6 +107,15 @@ public final class ChronoflowReplay {
                 // Preserve the first anchor and compress older footage if
                 // the finite visual budget fills during a long action.
                 while (frames.size() >= MAX_FRAMES || bytes+nextBytes > MAX_BYTES) {
+                    if (rolling && frames.size() > 2) {
+                        // Rolling histories have several possible anchors.
+                        // Prefer losing motion samples to losing valid gates.
+                        int motion = -1;
+                        for (int i = 1; i < frames.size()-1; i++) {
+                            if (!stableFrames.get(i)) { motion = i; break; }
+                        }
+                        if (motion >= 0) { discard(motion); continue; }
+                    }
                     if (frames.size() <= 2) {
                         // A single frame is far below the budget. Keep the
                         // anchor even when the screen size changes mid-record.
