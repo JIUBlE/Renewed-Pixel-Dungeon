@@ -1,0 +1,180 @@
+//! v5 run-level supply and room-selection state machine. No Java runtime, map,
+//! room instances, fixtures or external data at runtime.
+use super::*;
+const ROOM_SELECTION:u64=0x524f4f4d53454c32;
+const EQUIP:[&str;9]=["WeakFloorRoom","CryptRoom","PoolRoom","ArmoryRoom","SentryRoom","StatueRoom","CrystalVaultRoom","CrystalChoiceRoom","SacrificeRoom"];
+const CONSUMABLE:[&str;10]=["RunestoneRoom","GardenRoom","LibraryRoom","StorageRoom","TreasuryRoom","MagicWellRoom","ToxicGasRoom","MagicalFireRoom","TrapsRoom","CrystalPathRoom"];
+const CRYSTAL:[&str;4]=["PitRoom","CrystalVaultRoom","CrystalChoiceRoom","CrystalPathRoom"];
+const POTION_ROOMS:[&str;6]=["PoolRoom","SentryRoom","StorageRoom","ToxicGasRoom","MagicalFireRoom","TrapsRoom"];
+const SECRET:[&str;12]=["SecretGardenRoom","SecretLaboratoryRoom","SecretLibraryRoom","SecretLarderRoom","SecretWellRoom","SecretRunestoneRoom","SecretArtilleryRoom","SecretChestChasmRoom","SecretHoneypotRoom","SecretHoardRoom","SecretMazeRoom","SecretSummoningRoom"];
+const STD:[&str;35]=[
+    "SewerPipeRoom","RingRoom","WaterBridgeRoom","RegionDecoPatchRoom","CircleBasinRoom",
+    "RegionDecoLineRoom","SegmentedRoom","PillarsRoom","ChasmBridgeRoom","CellBlockRoom",
+    "CaveRoom","RegionDecoBridgeRoom","CavesFissureRoom","CirclePitRoom","CircleWallRoom",
+    "HallwayRoom","LibraryHallRoom","LibraryRingRoom","StatuesRoom","SegmentedLibraryRoom",
+    "RuinsRoom","RegionDecoPatchRoom","ChasmRoom","SkullsRoom","RitualRoom",
+    "PlantsRoom","AquariumRoom","PlatformRoom","BurnedRoom","FissureRoom","GrassyGraveRoom","StripedRoom","StudyRoom","SuspiciousChestRoom","MinefieldRoom"
+];
+const SIZE:[[f32;3];35]=[
+    [3.,2.,1.],[9.,3.,1.],[1.,0.,0.],[1.,0.,0.],[0.,3.,1.],
+    [1.,0.,0.],[9.,3.,1.],[9.,3.,1.],[1.,0.,0.],[0.,3.,1.],
+    [4.,2.,1.],[2.,1.,0.],[9.,3.,1.],[4.,2.,1.],[0.,3.,1.],
+    [1.,0.,0.],[2.,1.,0.],[4.,2.,1.],[9.,3.,1.],[0.,3.,1.],
+    [4.,2.,1.],[1.,0.,0.],[4.,2.,1.],[0.,3.,1.],[6.,3.,1.],
+    [3.,1.,0.],[3.,1.,0.],[6.,3.,1.],[4.,1.,0.],[6.,3.,1.],[1.,0.,0.],[2.,1.,0.],[2.,1.,0.],[1.,0.,0.],[4.,1.,0.]
+];
+const ENTRY:[&str;20]=[
+    "WaterBridgeEntranceRoom","RegionDecoPatchEntranceRoom","RingEntranceRoom","CircleBasinEntranceRoom",
+    "RegionDecoLineEntranceRoom","ChasmBridgeEntranceRoom","PillarsEntranceRoom","CellBlockEntranceRoom",
+    "CaveEntranceRoom","RegionDecoBridgeEntranceRoom","CavesFissureEntranceRoom","CircleWallEntranceRoom",
+    "HallwayEntranceRoom","StatuesEntranceRoom","LibraryHallEntranceRoom","LibraryRingEntranceRoom",
+    "RegionDecoPatchEntranceRoom","RuinsEntranceRoom","ChasmEntranceRoom","RitualEntranceRoom"
+];
+const EXIT:[&str;20]=[
+    "WaterBridgeExitRoom","RegionDecoPatchExitRoom","RingExitRoom","CircleBasinExitRoom",
+    "RegionDecoLineExitRoom","ChasmBridgeExitRoom","PillarsExitRoom","CellBlockExitRoom",
+    "CaveExitRoom","RegionDecoBridgeExitRoom","CavesFissureExitRoom","CircleWallExitRoom",
+    "HallwayExitRoom","StatuesExitRoom","LibraryHallExitRoom","LibraryRingExitRoom",
+    "RegionDecoPatchExitRoom","RuinsExitRoom","ChasmExitRoom","RitualExitRoom"
+];
+fn shuffle<T>(a:&mut[T],rng:&mut Rng){for i in (1..a.len()).rev(){a.swap(i,rng.bounded(i as u32+1) as usize);}}
+fn idx(rng:&mut Rng)->usize{weighted(&[6.,3.,1.],rng)}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Feeling{None,Chasm,Water,Grass,Dark,Large,Traps,Secrets}
+impl Feeling{pub fn name(self)->&'static str{match self{Self::None=>"NONE",Self::Chasm=>"CHASM",Self::Water=>"WATER",Self::Grass=>"GRASS",Self::Dark=>"DARK",Self::Large=>"LARGE",Self::Traps=>"TRAPS",Self::Secrets=>"SECRETS"}}}
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Supply { Food(Item), Strength, Upgrade, Stylus, Enchantment, Intuition, Catalyst, Torch }
+impl Supply{
+    pub fn fields(self)->String{match self{Self::Food(item)=>super::fields(item),Self::Strength=>fixed("PotionOfStrength",1),Self::Upgrade=>fixed("ScrollOfUpgrade",1),Self::Stylus=>fixed("Stylus",1),Self::Enchantment=>fixed("StoneOfEnchantment",1),Self::Intuition=>fixed("StoneOfIntuition",1),Self::Catalyst=>fixed("TrinketCatalyst",1),Self::Torch=>fixed("Torch",1)}}
+    pub fn name(self)->&'static str{match self{Self::Food(item)=>item.name(),Self::Strength=>"PotionOfStrength",Self::Upgrade=>"ScrollOfUpgrade",Self::Stylus=>"Stylus",Self::Enchantment=>"StoneOfEnchantment",Self::Intuition=>"StoneOfIntuition",Self::Catalyst=>"TrinketCatalyst",Self::Torch=>"Torch"}}
+}
+pub struct LayoutRun{
+    seed:u64,special:Vec<&'static str>,secret:Vec<&'static str>,secret_counts:[u32;5],
+    pit:u32,lab:u32,pos:u32,sou:u32,stylus:u32,ench:bool,intuition:bool,catalyst:bool,
+    wandmaker:bool,smith:bool,imp:bool,next_depth:u32,
+}
+impl LayoutRun{
+    pub fn new(seed:u64)->Self{
+        // Dungeon.init offsets by one, then consumes label/color/gem permutations.
+        let mut rng=Rng::game(seed.wrapping_add(1));
+        for _ in 0..3{for n in (1..=12).rev(){rng.bounded(n);}}
+        let mut equip=EQUIP;let mut consum=CONSUMABLE;shuffle(&mut equip,&mut rng);shuffle(&mut consum,&mut rng);
+        let mut special=Vec::with_capacity(19);special.push(consum[0]);
+        for i in 0..equip.len(){special.push(equip[i]);special.push(consum[i+1]);}
+        let mut secret_counts=[0;5];
+        for (i,&v) in [2.0_f32,2.25,2.5,2.75,3.0].iter().enumerate(){secret_counts[i]=v as u32+u32::from(rng.float()<v.fract());}
+        let mut secret=SECRET.to_vec();shuffle(&mut secret,&mut rng);
+        Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,imp:false,next_depth:1}
+    }
+    /// Assign guaranteed loot and floor feeling using the original floor stream.
+    /// A food draw consumes its own category deck and no floor RNG.
+    pub fn supplies(&mut self,state:&mut RunState,depth:u32)->(Feeling,Vec<Supply>){
+        let region=depth/5;let f=depth%5;assert!(f!=0&&depth<=24&&depth==self.next_depth);
+        let mut rng=Rng::game(floor_seed(self.seed,depth,0));let mut items=Vec::with_capacity(10);
+        if region==4{items.push(Supply::Torch);items.push(Supply::Torch);}
+        items.push(Supply::Food(state.category(FOOD,&mut rng,depth)));
+        let left=2+(region*2)-self.pos;
+        if left>0{
+            let mut target=2-f/2;
+            if f%2==1&&rng.bounded(2)==0{target-=1;}
+            if target<left{self.pos+=1;items.push(Supply::Strength);}
+        }
+        let left=3+region*3-self.sou;
+        if left>0&&rng.bounded(5-f)<left{self.sou+=1;items.push(Supply::Upgrade);}
+        let left=1+region-self.stylus;
+        if left>0&&rng.bounded(5-f)<left{self.stylus+=1;items.push(Supply::Stylus);}
+        if !self.ench&&region>0{
+            let mut visits=depth-5;if visits>4{visits-=1;}
+            if visits>=9||rng.bounded(9-visits)==0{self.ench=true;items.push(Supply::Enchantment);}
+        }
+        if depth<5&&!self.intuition&&(depth>=4||rng.bounded(4-depth)==0){self.intuition=true;items.push(Supply::Intuition);}
+        if depth<5&&!self.catalyst&&(depth>=4||rng.bounded(4-depth)==0){self.catalyst=true;items.push(Supply::Catalyst);}
+        let feeling=if depth==1{Feeling::None}else{match rng.bounded(14){
+            0=>Feeling::Chasm,1=>Feeling::Water,2=>Feeling::Grass,3=>Feeling::Dark,
+            4=>{items.push(Supply::Food(state.category(FOOD,&mut rng,depth)));Feeling::Large},
+            5=>Feeling::Traps,6=>Feeling::Secrets,_=>Feeling::None,
+        }};
+        (feeling,items)
+    }
+    /// Full original room-type order, including entrance/exit and quest rooms.
+    pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
+        assert_eq!(depth,self.next_depth);self.next_depth=if depth%5==4{depth+2}else{depth+1};
+        let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor_seed(self.seed,depth,0)^ROOM_SELECTION);
+        let mut out=Vec::with_capacity(20);
+        let e=weighted(if depth<=2{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(ENTRY[region*4+e]);rng.float();
+        let e=weighted(if depth==1{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(EXIT[region*4+e]);rng.float();
+        let large=feeling==Feeling::Large;
+        let mut standards=if large{[6,6,7,8,9][region]}else{match region{0=>4+weighted(&[1.,3.,1.],&mut rng),1=>5+weighted(&[1.,1.],&mut rng),2=>6+weighted(&[2.,1.],&mut rng),3=>6+weighted(&[1.,3.,1.],&mut rng),_=>8+weighted(&[2.,1.],&mut rng)}};
+        if large{standards=(standards*3+1)/2;}
+        let mut weights=[0.;35];weights[region*5..region*5+5].copy_from_slice(match region{0|2=>&[16.,8.,8.,4.,4.],_=>&[10.,10.,10.,5.,5.]});
+        weights[25..].copy_from_slice(if depth==1{&[1.,0.,1.,0.,1.,0.,1.,1.,0.,0.]}else{&[1.;10]});
+        while standards>0{
+            let i=weighted(&weights,&mut rng);
+            rng.float(); // constructor's category sample
+            let mut sizes=SIZE[i];for k in standards.min(3)..3{sizes[k]=0.;}
+            if sizes.iter().sum::<f32>()==0.{continue}
+            let size=1+weighted(&sizes,&mut rng);standards-=size;out.push(STD[i]);
+        }
+        if matches!(depth,6|11|16){out.push("ShopRoom");}
+        let mut specials=if large{if region==0{2}else{3}}else{match region{0=>1+weighted(&[1.,4.],&mut rng),1=>1+weighted(&[1.,3.,1.],&mut rng),2=>2+weighted(&[4.,1.],&mut rng),3=>2+weighted(&[2.,1.],&mut rng),_=>2+weighted(&[1.,1.],&mut rng)}};
+        if large{specials+=1;}
+        let mut floor=self.special.clone();
+        if (region as u32+1)>self.lab&&(f==4||(f==3&&rng.bounded(2)==0)){self.lab+=1;floor.insert(0,"LaboratoryRoom");}
+        let mut i=0;
+        while i<specials{
+            let room=if depth==self.pit{self.pit=0;specials+=1;"PitRoom"}
+                else if floor.contains(&"LaboratoryRoom"){"LaboratoryRoom"}
+                else{
+                    if f==4{floor.retain(|&r|r!="WeakFloorRoom");}
+                    let n=idx(&mut rng).min(floor.len()-1);let x=floor[n];if x=="WeakFloorRoom"{self.pit=depth+1;}x
+                };
+            floor.retain(|&r|r!=room&&!(CRYSTAL.contains(&room)&&CRYSTAL.contains(&r))&&!(POTION_ROOMS.contains(&room)&&POTION_ROOMS.contains(&r)));
+            if let Some(pos)=self.special.iter().position(|&s|s==room){let r=self.special.remove(pos);self.special.push(r);}
+            out.push(room);i+=1;
+        }
+        let mut secrets=0;
+        if depth!=1{
+            let chance=self.secret_counts[region] as f32/(5-f) as f32;
+            secrets=chance as u32+u32::from(rng.float()<chance.fract());
+            self.secret_counts[region]-=secrets;
+        }
+        if feeling==Feeling::Secrets{secrets+=1;}
+        for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret.remove(i);self.secret.push(r);out.push(r);}
+        if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
+            self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
+        }
+        if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{self.smith=true;out.push("BlacksmithRoom");}
+        if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{self.imp=true;out.push("AmbitiousImpRoom");}
+        if region==4{out.push("DemonSpawnerRoom");}
+        out
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    #[ignore="requires Java all-region room and supply oracle"]
+    fn java_all_region_layout(){
+        use std::io::BufRead;
+        let file=std::fs::File::open(std::env::var("RENEWED_LAYOUT_VECTORS").unwrap()).unwrap();
+        let mut data=std::io::BufReader::new(file).lines();
+        assert_eq!(data.next().unwrap().unwrap(),"seed\tdepth\tfeeling\tsupplies\trooms");
+        let mut state=RunState::new(0);let mut run=LayoutRun::new(0);
+        let mut prev=None;let mut floors=0;let mut seed_count=0;let mut errors=[0;3];
+        for row in data{
+            let row=row.unwrap();let f:Vec<_>=row.split('\t').collect();assert_eq!(f.len(),5);
+            let seed=f[0].parse::<u64>().unwrap();let depth=f[1].parse::<u32>().unwrap();
+            if prev!=Some(seed){state=RunState::new(seed);run=LayoutRun::new(seed);prev=Some(seed);seed_count+=1;}
+            let (feeling,supplies)=run.supplies(&mut state,depth);
+            let actual=supplies.iter().map(|&s|if matches!(s,Supply::Food(_)){fixed("Food",1)}else{s.fields()}).collect::<Vec<_>>().join(";");
+            let rooms=run.rooms(depth,feeling).join(",");
+            for (k,got,want) in [(0,feeling.name(),f[2]),(1,actual.as_str(),f[3]),(2,rooms.as_str(),f[4])]{
+                if got!=want{if errors[k]<8{eprintln!("MISMATCH {k} seed={seed} depth={depth} rust={got} java={want}");}errors[k]+=1;}
+            }
+            floors+=1;
+        }
+        println!("LAYOUT: seeds={seed_count}, floors={floors}, feeling/supplies/room-order mismatch={errors:?}");
+        assert_eq!(seed_count,10000);assert_eq!(floors,200000);assert_eq!(errors,[0;3]);
+    }
+}

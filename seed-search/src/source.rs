@@ -13,18 +13,18 @@ impl RunState {
     /// of scroll/potion exotic checks (always false for this profile).
     fn random_general(&mut self,rng:&mut Rng,depth:u32)->Item {
         let cat=self.general.draw(rng);
-        let id=resolve(cat,&mut self.decks,rng);
+        let id=resolve_at(cat,&mut self.decks,rng,(depth/5) as usize);
         if id.category==POTION||id.category==SCROLL {rng.float();}
         properties_at_depth(id,rng,depth)
     }
     fn category(&mut self,cat:usize,rng:&mut Rng,depth:u32)->Item {
-        let id=resolve(cat,&mut self.decks,rng);
+        let id=resolve_at(cat,&mut self.decks,rng,(depth/5) as usize);
         if id.category==POTION||id.category==SCROLL {rng.float();}
         properties_at_depth(id,rng,depth)
     }
     fn defaults(&mut self,cat:usize,rng:&mut Rng,depth:u32)->Item {
         if cat==ARTIFACT||cat==ARMOR||cat==GOLD{return self.category(cat,rng,depth)}
-        let tier=|r:&mut Rng|weighted(&[0.0,75.0,20.0,4.0,1.0],r);
+        let tier=|r:&mut Rng|weighted(&TIER_WEIGHTS[(depth/5).min(4) as usize],r);
         let cat=match cat {WEAPON=>WEP_T1+tier(rng),MISSILE=>MIS_T1+tier(rng),c=>c};
         let table=TABLES[cat];
         let slot=if let Some(b)=table.secondary {
@@ -35,7 +35,7 @@ impl RunState {
         properties_at_depth(ItemId{category:cat,slot},rng,depth)
     }
     pub fn natural(&mut self,seed:u64,depth:u32,large:bool)->([Option<Item>;7],usize){
-        assert!((1..=4).contains(&depth));
+        assert!((1..=24).contains(&depth)&&depth%5!=0);
         let floor=floor_seed(seed,depth,0);
         let n=count(floor)+if large{2}else{0};
         let mut result=[None;7];
@@ -117,7 +117,10 @@ impl RunState {
                 items.push(fixed("Bomb$DoubleBomb",1));
                 for _ in 0..2 {items.push(fields(self.defaults(MISSILE,&mut rng,depth)));}
             }
-            "SecretLarderRoom"=>items.push(fixed("ChargrilledMeat",1)),
+            "SecretLarderRoom"=>{
+                let mut extra=150*(1+depth/5);
+                while extra>0 {if extra>=450{items.push(fixed("Pasty",1));extra-=450;}else{items.push(fixed("ChargrilledMeat",1));extra-=150;}}
+            },
             "SecretHoneypotRoom"=>{
                 items.push(fixed("Honeypot$ShatteredPot",1));
                 items.push(fixed("Honeypot",1));
@@ -134,7 +137,7 @@ impl RunState {
             }
             "SecretMazeRoom"=>{
                 let weapon=rng.bounded(2)==0;
-                let tier=weighted(&[0.,25.,50.,20.,5.],&mut rng);
+                let tier=weighted(&TIER_WEIGHTS[((depth/5+1).min(4)) as usize],&mut rng);
                 let mut item=if weapon{self.defaults(WEP_T1+tier,&mut rng,depth)}
                     else{properties_at_depth(ItemId{category:ARMOR,slot:tier},&mut rng,depth)};
                 if item.cursed{item.effect="-";} item.cursed=false;
@@ -143,7 +146,7 @@ impl RunState {
             }
             "CryptRoom"|"SacrificeRoom"=>{
                 let armor=name=="CryptRoom";
-                let tier=weighted(&[0.,25.,50.,20.,5.],&mut rng);
+                let tier=weighted(&TIER_WEIGHTS[((depth/5+1).min(4)) as usize],&mut rng);
                 let mut item=if armor{properties_at_depth(ItemId{category:ARMOR,slot:tier},&mut rng,depth)}
                     else{self.category(WEP_T1+tier,&mut rng,depth)};
                 let curses=if armor{ARMOR_CURSES}else{WEAPON_CURSES};
@@ -319,3 +322,6 @@ mod tests{
         assert!(errors.is_empty(),"source comparison failures: {errors:?}");
     }
 }
+
+#[path="layout.rs"]
+pub mod layout;

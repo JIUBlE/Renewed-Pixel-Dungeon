@@ -1,0 +1,38 @@
+name: Renewed v5 all-region room and supply parity
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths:
+      - 'seed-search/**'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/**'
+      - 'core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/SeedLayoutReference.java'
+      - 'core/build.gradle'
+      - '.github/workflows/renewed-layout-v5.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile pure Rust run state
+        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml
+      - name: Generate 10000 full regular-floor room sequences in Java
+        run: sh ./gradlew --no-daemon --stacktrace :core:seedLayoutReference
+      - name: Compare seed-only layout, feeling and supply schedule
+        run: RENEWED_LAYOUT_VECTORS="$PWD/core/build/seed-layout-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_all_region_layout -- --ignored --nocapture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renewed-v5-all-region-layout-oracle
+          path: core/build/seed-layout-v5.tsv
+          if-no-files-found: ignore
+          retention-days: 7

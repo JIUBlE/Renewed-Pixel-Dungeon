@@ -184,6 +184,7 @@ public abstract class RegularLevel extends Level {
 	final void prepareNaturalLoot(long floorSeed) {
 		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
         com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
+        if (sourceAudit != null) auditSource("Supply", -1, before, new ArrayList<>(itemsToSpawn), feeling.name());
 		naturalLoot = Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
                 ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.natural(floorSeed, feeling == Feeling.LARGE, Generator::random)
                 : NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);

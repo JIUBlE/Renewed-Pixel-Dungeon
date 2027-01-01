@@ -85,9 +85,12 @@ impl Decks {
         card.draw(table.primary,table.secondary,cat==ARTIFACT)
     }
 }
+const TIER_WEIGHTS:[[f32;5];5]=[
+    [0.,75.,20.,4.,1.],[0.,25.,50.,20.,5.],[0.,0.,40.,50.,10.],[0.,0.,20.,40.,40.],[0.,0.,0.,20.,80.]
+];
 #[inline]
-fn resolve(general:usize,deck:&mut Decks,rng:&mut Rng)->ItemId {
-    let tier=|r:&mut Rng| weighted(&[0.0,75.0,20.0,4.0,1.0],r);
+fn resolve_at(general:usize,deck:&mut Decks,rng:&mut Rng,region:usize)->ItemId {
+    let tier=|r:&mut Rng| weighted(&TIER_WEIGHTS[region.min(4)],r);
     let (category,slot)=match general {
         WEAPON=>{let c=WEP_T1+tier(rng);(c,deck.draw(c).unwrap())},
         MISSILE=>{let c=MIS_T1+tier(rng);(c,deck.draw(c).unwrap())},
@@ -101,6 +104,8 @@ fn resolve(general:usize,deck:&mut Decks,rng:&mut Rng)->ItemId {
     };
     ItemId{category,slot}
 }
+#[inline]
+fn resolve(general:usize,deck:&mut Decks,rng:&mut Rng)->ItemId {resolve_at(general,deck,rng,0)}
 fn level(rng:&mut Rng,denom:u32)->u8 {
     if rng.bounded(denom)==0 {1+u8::from(rng.bounded(5)==0)} else {0}
 }
