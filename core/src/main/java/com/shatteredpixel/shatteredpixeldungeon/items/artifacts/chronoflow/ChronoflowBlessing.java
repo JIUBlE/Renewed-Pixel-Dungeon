@@ -170,8 +170,8 @@ public final class ChronoflowBlessing {
                     ChronoflowPocketWatch restored = equipped(Dungeon.hero);
                     if (!eligible(Dungeon.hero, restored) || Dungeon.hero.HP <= 0)
                         throw new IllegalStateException("Invalid blessed rewind anchor");
-                    // The target may have less than 100% charge; either way
-                    // the new watch ends at 0% and this blessing is spent.
+                    // The present fully charged watch was carried across
+                    // the restored world. Spend that charge and blessing once.
                     restored.consumeBlessingRewind();
                 });
                 rng = Random.captureState();

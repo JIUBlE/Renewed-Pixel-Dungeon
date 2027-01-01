@@ -557,3 +557,71 @@ restore and its recovery is still fail-closed rather than continued play.
 The opt-in debug gate and normal artifact drop pool remain unchanged.
 Next stage: temporal fragment discovery, level generation and direct
 absorption, then artifact drop weight and full run balance integration.
+
+## Phase 10 — natural Temporal Fragment generation and direct absorption (2027-01-01)
+
+Initial implementation `f947d51ad08f0b6a9bff44ee6f18d7a8c3520f6e`.
+The follow-up `962be227849467051c029c14d91c4788d664f438` corrected a
+vanilla integration detail identified by the real level-generation test:
+`LevelTransition.inside(int)` relies on the active global floor, which is
+not yet assigned when a new floor is generated. Check each transition
+against a point computed from the new floor itself; preserve the game RNG
+around both candidate search and placement.
+
+- Each main region derives a reproducible uniform pair of two distinct
+  ordinary floors from the run seed (six equally likely pairs). The
+  schedule is independent of the gameplay RNG and need not persist a
+  second copy of the seed-derived pairs. No Boss/branch/final floor is
+  eligible. No retroactive placement on old floors: the hook is in the
+  first-generation path of `Dungeon.newLevel` after ordinary map, mobs,
+  items and all original rewards have been generated.
+- A watch held in the backpack or equipment slot can spawn fragments;
+  no watch means no spawn. Normal selected slots generate one unless the
+  budget is exhausted. Late acquisition/failed placement can catch up by
+  ceil(max(0, earlier scheduled slots - used budget) / 3) per subsequent
+  eligible floor, plus the normal slot if selected. The actual total
+  physical drops cannot exceed ten; level +10 stops generation. No
+  late-acquisition guarantee to reach +10 if few floors remain.
+- Placement rolls are 70% ordinary ground, 20% new unlocked chest, 10%
+  secret-room ground. Scan genuinely empty eligible room interiors, avoid
+  traps, mobs, plants, transitions, hazardous/pit terrain and entrance/exit
+  rooms. Never replace or modify ordinary loot, key chests, shops or
+  existing map terrain. Unavailable secret placement falls back to ordinary
+  ground; if no eligible space exists, do not consume the placement budget.
+  Therefore the 70/20/10 figures describe requested placement draws;
+  realized secret frequency depends on the actual room layout.
+- `Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS` stores the run-wide budget
+  in vanilla saves and world snapshots, but the present budget overrides
+  any historical count on rewind. Reconcile with the existing watch
+  marker and its level for transfer/old-fixture compatibility. Only a
+  successfully placed fragment commits a slot. Swapping the watch or
+  revisiting an old floor cannot reset or duplicate the budget.
+- The existing approved 16x16 fragment atlas tile is used in real dungeon
+  heaps. A normal pickup absorbs directly into the possessed artifact,
+  spends the game's native pickup delay, uses the existing dew/petal-style
+  effect and localized message, and never enters a bag. Generic bag
+  collection returns false. If no watch is possessed, leave the fragment
+  in the world. Match original rose treatment of excess at max level:
+  consume the old fragment with a message and ordinary pickup delay, no
+  +11. Suppress the redundant vanilla inventory pickup/failure message.
+- Revised per designer direction: present watch attributes (including level,
+  integer and fractional charge, blessing, curse/identification and fragment
+  budget) persist through manual, blessed and cursed rewinds. Reconcile them
+  to the reconstructed watch before applying the specific rewind cost once.
+  Each fragment has a stable per-run identity. Absorbed identities are stored
+  in a disk-only ledger, outside rewind snapshots, and removed from historical
+  heaps or pending floor drops during reconstruction. Preserve other loot
+  and unabsorbed fragments. A max-level discard is consumed too. Run-wide
+  generation usage persists. Blessing during active recording is disabled
+  to avoid restoring spent dew while retaining the blessing. An active
+  record keeps its original length; permanent upgrades benefit later records.
+
+Independent verification: 5,000 fixed seeds, 430,055 new schedule/late
+catch-up/cap/placement checks, all passed; every region always selected
+two ordinary floors. 100,000 placement draws gave 69,865 ground, 19,950
+chest and 10,185 secret requests. The first CI run compiled the real game
+and passed 27 actual Dungeon snapshot checks (including fragment and
+budget recovery), then exposed the detached transition-coordinate bug
+during real seed generation. A subsequent run passed 86 actual generation
+and upgrade checks; the desktop pickup assertion required further investigation.
+The revised tests check persistent upgrade, disappearance and save/load.

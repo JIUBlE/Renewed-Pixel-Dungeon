@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.Chron
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragments;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentLedger;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -152,7 +154,7 @@ public class Dungeon {
 		LORE_CITY,
 		LORE_HALLS,
 
-        // Run-wide Chronoflow budget, included in ordinary saves and snapshots.
+        // Run-wide permanent Chronoflow budget; present value overrides historical checkpoints.
         CHRONOFLOW_FRAGMENTS;
 
 		public int count = 0;
@@ -244,6 +246,7 @@ public class Dungeon {
 	public static void init() {
 		ChronoflowManual.reset();
         ChronoflowCurse.newRun(seed);
+        ChronoflowFragmentLedger.reset();
 
 		initialVersion = version = Game.versionCode;
 		challenges = SPDSettings.challenges();
@@ -641,8 +644,10 @@ public class Dungeon {
 		try {
 			version = Game.versionCode;
 			lastPlayed = Game.realTime;
+            ChronoflowFragmentLedger.identify(level);
 			Bundle run = createRunBundle(version, lastPlayed);
             if (ChronoflowManual.enabled()) ChronoflowCurse.storeLedger(run);
+            ChronoflowFragmentLedger.store(run);
             FileUtils.bundleToFile(GamesInProgress.gameFile(save), run);
 		} catch (IOException e) {
 			GamesInProgress.setUnknown( save );
@@ -749,6 +754,7 @@ public class Dungeon {
 		ChronoflowManual.reset();
 		
 		Bundle run = FileUtils.bundleFromFile(GamesInProgress.gameFile(save));
+        ChronoflowFragmentLedger.load(run);
         restoreRunBundle(run, fullLoad);
         ChronoflowCurse.loadLedger(run, seed);
 	}
@@ -867,6 +873,9 @@ public class Dungeon {
 		private final int floor, floorBranch;
 		private final boolean sealed;
 		private int expectedActors = -1;
+        private ChronoflowPocketWatch.TemporalState presentWatch;
+        private int presentFragmentBudget;
+        private boolean presentCaptured;
 
 		public ChronoflowWorld() {
 			if (Dungeon.hero == null || Dungeon.level == null) {
@@ -925,6 +934,7 @@ public class Dungeon {
 			}
 			long[] rng = Random.captureState();
 			try {
+                ChronoflowFragmentLedger.identify(level);
 				Bundle envelope = new Bundle();
 				envelope.put("chronoflow_schema", 2);
 				envelope.put("seed", runSeed);
@@ -943,6 +953,13 @@ public class Dungeon {
 						|| bytes.size() > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
 					throw new IOException("Chronoflow checkpoint too large or invalid");
 				}
+                // Every transaction captures its present backup last. Preserve
+                // the same present attributes for target AND failure recovery;
+                // a failed cost callback must not permanently spend energy.
+                ChronoflowPocketWatch watch = hero.belongings.getItem(ChronoflowPocketWatch.class);
+                presentWatch = watch == null ? null : watch.captureTemporalState();
+                presentFragmentBudget = LimitedDrops.CHRONOFLOW_FRAGMENTS.count;
+                presentCaptured = true;
 				return bytes.toByteArray();
 			} finally {
 				// Serializers must not advance the live random stream.
@@ -980,6 +997,15 @@ public class Dungeon {
 			com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator.clearAction();
 			restoreRunBundle(run, true);
 			level = (Level) envelope.get("level");
+            if (presentCaptured) {
+                LimitedDrops.CHRONOFLOW_FRAGMENTS.count = presentFragmentBudget;
+                if (presentWatch != null) {
+                    ChronoflowPocketWatch restored = hero.belongings.getItem(ChronoflowPocketWatch.class);
+                    if (restored == null) throw new IOException("Missing permanent watch in checkpoint");
+                    restored.restoreTemporalState(presentWatch);
+                }
+            }
+            ChronoflowFragmentLedger.reconcile(level);
 			if (!sameContext() || hero.pos < 0 || hero.pos >= level.length()) {
 				throw new IOException("Reconstructed world does not match checkpoint");
 			}
@@ -1024,6 +1050,7 @@ public class Dungeon {
 		if (level == null){
 			throw new IOException();
 		} else {
+            ChronoflowFragmentLedger.reconcile(level);
 			return level;
 		}
 	}

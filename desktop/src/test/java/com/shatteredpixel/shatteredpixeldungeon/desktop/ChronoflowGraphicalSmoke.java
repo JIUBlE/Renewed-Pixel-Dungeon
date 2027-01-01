@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentLedger;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
@@ -138,6 +139,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private Hero curseHero;
     private int preFragmentChecks, fragmentCell, fragmentBudget, floorFragmentCount;
     private double fragmentAnchor;
+    private long naturalFragmentId;
     private Hero fragmentHero;
     private int groundFragments() {
         int n=0;
@@ -1387,6 +1389,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(Dungeon.level.heaps.get(fragmentCell).type==Heap.Type.HEAP
                         && Dungeon.level.heaps.get(fragmentCell).peek() instanceof TemporalFragment,
                         "opened/generated ground fragment available for normal pickup");
+                naturalFragmentId=((TemporalFragment)Dungeon.level.heaps.get(fragmentCell).peek()).ensureIdentity();
                 fragmentAnchor=gameTime();
                 fragmentHero=Dungeon.hero;
                 observeMessages();
@@ -1397,14 +1400,23 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 157:
                 if (ChronoflowManual.visualFrameCount()==0) break;
                 screenshot("33-fragment-before-pickup.png");
+                pickupAttempts=1;
+                // Use the ordinary cell-selector path, with the hero in place.
                 GameScene.handleCell(fragmentCell);
                 phase=158;
                 break;
             case 158:
-                check(watch().level()==1 && sameTime(fragmentAnchor+1)
-                        && Dungeon.level.heaps.get(fragmentCell)==null
-                        && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
-                        "normal one-turn fragment pickup upgrades directly without entering inventory");
+                if (watch().level()==0 && sameTime(fragmentAnchor)
+                        && Dungeon.level.heaps.get(fragmentCell)!=null && pickupAttempts++<3) {
+                    GameScene.handleCell(fragmentCell);
+                    break;
+                }
+                check(watch().level()==1 && Dungeon.level.heaps.get(fragmentCell)==null
+                        && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null
+                        && ChronoflowFragmentLedger.consumed(naturalFragmentId),
+                        "normal fragment pickup upgrades directly without entering inventory (level="
+                        +watch().level()+", heap="+Dungeon.level.heaps.get(fragmentCell)+", elapsed="+(gameTime()-fragmentAnchor)+")");
+                check(sameTime(fragmentAnchor+1), "normal fragment pickup spends one standard turn; elapsed="+(gameTime()-fragmentAnchor));
                 check(ChronoflowManual.isRecording(watch()) && watch().chargePercent()==100
                         && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget, "pickup keeps record active and does not consume extra slot or charge");
                 check(observedLog.contains(Messages.get(TemporalFragment.class,"levelup")), "poetic fragment message shown in the real log");
@@ -1414,19 +1426,22 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 phase=159;
                 break;
             case 159:
-                check(Dungeon.hero!=fragmentHero && sameTime(fragmentAnchor) && watch().level()==0
-                        && watch().chargePercent()==0 && Dungeon.level.heaps.get(fragmentCell).peek() instanceof TemporalFragment
-                        && groundFragments()==floorFragmentCount && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
-                        "actual rewind restores watch level and missing fragment on original floor, costs full charge");
+                check(Dungeon.hero!=fragmentHero && sameTime(fragmentAnchor) && watch().level()==1
+                        && watch().chargePercent()==0 && Dungeon.level.heaps.get(fragmentCell)==null
+                        && groundFragments()==floorFragmentCount-1 && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null
+                        && ChronoflowFragmentLedger.consumed(naturalFragmentId),
+                        "actual rewind preserves upgrade and absorbed fragment stays absent, costs full charge");
                 check(Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget
                         && watch().fragmentsGenerated()==fragmentBudget,"generation budget not duplicated by rewind");
-                screenshot("35-fragment-restored.png");
-                GameScene.handleCell(fragmentCell);
+                screenshot("35-fragment-permanently-absorbed.png");
+                check(!ChronoflowFragmentLedger.consume(naturalFragmentId)
+                        && watch().level()==1 && watch().chargePercent()==0,
+                        "the original identity cannot be absorbed a second time");
                 phase=160;
                 break;
             case 160:
-                check(watch().level()==1 && sameTime(fragmentAnchor+1) && watch().chargePercent()<100
-                        && groundFragments()==floorFragmentCount-1, "replaying pickup gives the same single upgrade, no recharge exploit");
+                check(watch().level()==1 && sameTime(fragmentAnchor) && watch().chargePercent()==0
+                        && groundFragments()==floorFragmentCount-1, "no duplicate upgrade or recharge after rewind");
                 fragmentHero=Dungeon.hero;
                 ((GameScene)Game.scene()).onPause();
                 InterlevelScene.mode=InterlevelScene.Mode.CONTINUE;
@@ -1438,6 +1453,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && watch().fragmentsGenerated()==fragmentBudget
                         && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget
                         && groundFragments()==floorFragmentCount-1
+                        && ChronoflowFragmentLedger.consumed(naturalFragmentId)
                         && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
                         "actual disk reload preserves upgrade and global fragment budget without recreating collected fragment");
                 screenshot("36-fragment-reloaded.png");

@@ -84,7 +84,8 @@ public class ChronoflowPocketWatch extends Artifact {
     }
 
     private boolean canBless(Hero hero) {
-        if (hero == null || !hero.isAlive() || !hero.belongings.contains(this)) return false;
+        if (hero == null || !hero.isAlive() || !hero.belongings.contains(this)
+                || ChronoflowManual.isRecording(this) || ChronoflowManual.rewinding()) return false;
         Waterskin skin = hero.belongings.getItem(Waterskin.class);
         return ChronoflowRules.canBless(cursed, blessed, skin != null && skin.isFull());
     }
@@ -174,7 +175,42 @@ public class ChronoflowPocketWatch extends Artifact {
         return fragmentsGenerated;
     }
 
-    /** Reconcile the item marker with the run-wide, snapshot-owned budget. */
+    /** Non-rewindable watch attributes, taken from the present before replacing the world.
+     * The target item remains the reconstructed instance so its actor buffs stay attached. */
+    public static final class TemporalState {
+        private final int level, charge, exp, cooldown, fragments;
+        private final float partial;
+        private final boolean blessed, cursed, levelKnown, cursedKnown;
+        private TemporalState(ChronoflowPocketWatch watch) {
+            level = watch.level();
+            charge = watch.charge;
+            partial = watch.partialCharge;
+            exp = watch.exp;
+            cooldown = watch.cooldown;
+            fragments = watch.fragmentsGenerated;
+            blessed = watch.blessed;
+            cursed = watch.cursed;
+            levelKnown = watch.levelKnown;
+            cursedKnown = watch.cursedKnown;
+        }
+    }
+
+    public TemporalState captureTemporalState() { return new TemporalState(this); }
+
+    public void restoreTemporalState(TemporalState state) {
+        charge = state.charge;
+        partialCharge = state.partial;
+        exp = state.exp;
+        cooldown = state.cooldown;
+        fragmentsGenerated = state.fragments;
+        blessed = state.blessed;
+        cursed = state.cursed;
+        levelKnown = state.levelKnown;
+        cursedKnown = state.cursedKnown;
+        level(state.level);
+    }
+
+    /** Reconcile the item marker with the run-wide permanent budget. */
     public void syncFragmentBudget(int count) {
         fragmentsGenerated = Math.max(fragmentsGenerated, Math.min(ChronoflowRules.MAX_FRAGMENTS, count));
     }

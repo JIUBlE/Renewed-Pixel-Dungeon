@@ -202,8 +202,8 @@ public final class ChronoflowCurse {
                     public void validate() throws Exception { r.history.world.validate(); }
                 };
                 result = ChronoflowTransaction.rewind(r.history.frames, r.target, detached, () -> {
-                    // No energy/blessing debit: all watch fields are ordinary
-                    // restored gameplay state. The independent ledger is not.
+                    // No energy/blessing debit: permanent watch attributes
+                    // and the independent curse/fragment ledgers survive.
                     if (!eligible(Dungeon.hero, equipped(Dungeon.hero)))
                         throw new IllegalStateException("Invalid cursed rewind anchor");
                 });

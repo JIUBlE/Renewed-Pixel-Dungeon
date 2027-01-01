@@ -62,6 +62,7 @@ public final class ChronoflowFragments {
                 if (cells.isEmpty()) break;
                 int cell = cells.remove(local.nextInt(cells.size()));
                 TemporalFragment fragment = new TemporalFragment();
+                fragment.ensureIdentity();
                 Heap heap = level.drop(fragment, cell);
                 if (level.heaps.get(cell) != heap || !heap.items.contains(fragment)) continue;
                 // New unlocked chest, on an empty cell; existing loot and

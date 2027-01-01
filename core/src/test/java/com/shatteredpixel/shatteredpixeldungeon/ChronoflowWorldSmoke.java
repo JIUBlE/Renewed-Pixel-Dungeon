@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentLedger;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
@@ -32,6 +33,7 @@ import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.Random;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.SparseArray;
 
 import java.nio.file.Path;
@@ -136,8 +138,18 @@ public final class ChronoflowWorldSmoke {
         Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count = 3;
         Heap fragmentHeap = new Heap();
         fragmentHeap.pos = 43;
-        fragmentHeap.items.add(new TemporalFragment());
+        TemporalFragment absorbed = new TemporalFragment();
+        long absorbedId = absorbed.ensureIdentity();
+        fragmentHeap.items.add(absorbed);
         level.heaps.put(43, fragmentHeap);
+        Heap mixed = new Heap();
+        mixed.pos = 44;
+        TemporalFragment unabsorbed = new TemporalFragment();
+        long unabsorbedId = unabsorbed.ensureIdentity();
+        mixed.items.add(absorbed); // deliberately stale duplicate identity with ordinary loot
+        mixed.items.add(unabsorbed);
+        mixed.items.add(new Gold().quantity(7));
+        level.heaps.put(44, mixed);
 
         Rat rat = new Rat();
         rat.pos = 41;
@@ -178,8 +190,13 @@ public final class ChronoflowWorldSmoke {
         Dungeon.gold += 13;
         level.heaps.remove(42);
         level.heaps.remove(43);
-        check(watch.absorbFragment(), "actual watch model absorbs one level");
+        check(ChronoflowFragmentLedger.consume(absorbedId) && watch.absorbFragment(),
+                "actual watch model absorbs one permanent level");
+        check(!ChronoflowFragmentLedger.consume(absorbedId), "same fragment identity cannot be absorbed twice");
+        mixed.items.remove(absorbed);
         Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count = 4;
+        watch.syncFragmentBudget(4);
+        watch.cursedKnown = true;
         level.mobs.remove(rat);
         Actor.remove(rat);
         level.map[42] = Terrain.WATER;
@@ -224,11 +241,26 @@ public final class ChronoflowWorldSmoke {
                 && Dungeon.level.chronoflowRespawner().cooldown() == respawnCooldown, "actor graph and respawner timer restored");
         check(Random.Int() == expectedRandom, "same next gameplay RNG result");
         check(equippedWatch() != watch && equippedWatch().chargePercent() == 0, "only reconstructed watch pays full cost");
-        check(equippedWatch().level() == 0 && equippedWatch().fragmentsGenerated() == 3
-                && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count == 3
-                && Dungeon.level.heaps.get(43).peek() instanceof TemporalFragment
+        check(equippedWatch().level() == 1 && equippedWatch().fragmentsGenerated() == 4
+                && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count == 4
+                && Dungeon.level.heaps.get(43) == null && equippedWatch().cursedKnown
                 && Dungeon.hero.belongings.getItem(TemporalFragment.class) == null,
-                "snapshot restores fragment on floor, watch level and rewindable run budget");
+                "permanent watch level, known state, budget and absorbed-fragment removal survive rewind");
+        Heap restoredMixed = Dungeon.level.heaps.get(44);
+        check(restoredMixed.size() == 2 && restoredMixed.peek() instanceof TemporalFragment
+                && ((TemporalFragment)restoredMixed.peek()).ensureIdentity() == unabsorbedId
+                && restoredMixed.items.getLast() instanceof Gold && restoredMixed.items.getLast().quantity() == 7,
+                "absorbed identity pruned from mixed heap without removing unabsorbed fragment or ordinary gold");
+        check(ChronoflowFragmentLedger.consumed(absorbedId)
+                && !ChronoflowFragmentLedger.consumed(unabsorbedId),
+                "absorption ledger distinguishes permanent consumption from ordinary reconstruction");
+        Bundle diskLedger = new Bundle();
+        ChronoflowFragmentLedger.store(diskLedger);
+        ChronoflowFragmentLedger.reset();
+        ChronoflowFragmentLedger.load(diskLedger);
+        check(ChronoflowFragmentLedger.consumed(absorbedId) && !ChronoflowFragmentLedger.consumed(unabsorbedId)
+                && ChronoflowFragmentLedger.allocate() > unabsorbedId,
+                "disk ledger round-trip retains consumption and never reuses fragment identity");
         check(Dungeon.hero.ready && !history.contains(frame), "input boundary and discarded anchor");
         check(priorFiles.equals(saveFiles(scratch.resolve("saves"))), "no save files written by rewind");
         System.out.println("PASS: " + checks + " real Dungeon world round-trip checks");

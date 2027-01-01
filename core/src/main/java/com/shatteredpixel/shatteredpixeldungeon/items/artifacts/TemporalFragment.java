@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentLedger;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -16,6 +18,24 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
  * No inventory entry, no generic upgrade scroll use.
  */
 public class TemporalFragment extends Item {
+    private long fragmentId;
+    public long ensureIdentity() {
+        if (fragmentId == 0) fragmentId = ChronoflowFragmentLedger.allocate();
+        return fragmentId;
+    }
+
+    @Override public void storeInBundle(Bundle bundle) {
+        super.storeInBundle(bundle);
+        bundle.put("chronoflow_fragment_id", ensureIdentity());
+    }
+
+    @Override public void restoreFromBundle(Bundle bundle) {
+        super.restoreFromBundle(bundle);
+        fragmentId = bundle.getLong("chronoflow_fragment_id");
+        if (fragmentId < 0) fragmentId = 0;
+        ChronoflowFragmentLedger.observe(fragmentId);
+    }
+
     {
         image = ItemSpriteSheet.TEMPORAL_FRAGMENT;
         dropsDownHeap = true;
@@ -31,6 +51,12 @@ public class TemporalFragment extends Item {
         if (watch == null) {
             GLog.w(Messages.get(this, "no_watch"));
             return false;
+        }
+        // An absorbed identity cannot upgrade twice, even if a stale copy
+        // somehow survives world reconstruction.
+        if (!ChronoflowFragmentLedger.consume(ensureIdentity())) {
+            hero.spendAndNext(pickupDelay());
+            return true;
         }
         if (!watch.absorbFragment()) {
             GLog.i(Messages.get(this, "maxlevel"));
