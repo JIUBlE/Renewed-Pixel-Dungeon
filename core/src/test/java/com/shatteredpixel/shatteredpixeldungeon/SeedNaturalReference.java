@@ -50,16 +50,13 @@ public final class SeedNaturalReference {
         fresh(seed);
         Level l=Dungeon.newLevel();
         List<String> objects=new ArrayList<>();
-        int gold=0;
-        for(Heap h:l.heaps.valueList()) for(Item i:h.items) {
-            if(i instanceof Gold) gold+=i.quantity();
-            else objects.add(fields(i));
-        }
+        for(Heap h:l.heaps.valueList()) for(Item i:h.items)
+            objects.add(fields(i)+"\t"+i.quantity());
         for(Item i:expected) {
-            if(i instanceof Gold) gold-=i.quantity();
-            else if(!objects.remove(fields(i))) throw new AssertionError("natural item missing in real floor "+seed+": "+fields(i));
+            String check=fields(i)+"\t"+i.quantity();
+            if(!objects.remove(check))
+                throw new AssertionError("natural item/stack missing in real floor "+seed+": "+check);
         }
-        if(gold<0) throw new AssertionError("natural gold missing "+seed);
     }
     private static void run(Path output,Path scratch,int count) throws Exception {
         new Game(null,null);
@@ -84,10 +81,10 @@ public final class SeedNaturalReference {
                     w.write(seed+"\t"+i+"\t"+writeRow(planned.get(i))+"\n");
                     rows++;
                 }
-                if(seed<64) verifyPlaced(seed,planned);
+                verifyPlaced(seed,planned);
             }
         }
-        System.out.println("NATURAL_REFERENCE records="+rows+" seeds="+count+" actual_built_floors="+Math.min(count,64));
+        System.out.println("NATURAL_REFERENCE records="+rows+" seeds="+count+" actual_built_floors="+count);
     }
     public static void main(String[] args) throws Exception {
         if(args.length!=2) throw new IllegalArgumentException("output count");
