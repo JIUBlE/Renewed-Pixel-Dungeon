@@ -40,3 +40,19 @@ jobs:
         run: sh ./gradlew --no-daemon --stacktrace :SPD-classes:compileJava :core:compileJava :desktop:compileJava
       - name: Exercise actual dungeon snapshots without graphics
         run: sh ./gradlew --no-daemon --stacktrace :core:chronoflowWorldSmoke
+      - name: Prepare software OpenGL and a virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Exercise the real desktop window and actor thread
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: timeout 180 xvfb-run -a -s '-screen 0 1280x800x24' sh ./gradlew --no-daemon --stacktrace :desktop:chronoflowGraphicalSmoke
+      - name: Preserve graphical test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronoflow-graphical-screenshots
+          path: desktop/build/chronoflow-graphical/*.png
+          if-no-files-found: ignore
+          retention-days: 14

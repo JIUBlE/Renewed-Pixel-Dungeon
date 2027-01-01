@@ -135,3 +135,17 @@ dependencies {
     implementation project(':services:updates:githubUpdates')
     implementation project(':services:news:shatteredNews')
 }
+
+// Desktop graphics/actor-thread test; all source lives in the test set.
+// It starts a real LWJGL window with isolated disposable saves.
+tasks.register('chronoflowGraphicalSmoke', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.desktop.ChronoflowGraphicalSmoke')
+    systemProperty 'Specification-Version', appVersionName + "-INDEV"
+    systemProperty 'Implementation-Version', appVersionCode
+    systemProperty 'chronoflow.screenshots', layout.buildDirectory.dir('chronoflow-graphical').get().asFile.absolutePath
+    if (osName.contains('mac')) {
+        jvmArgs '-XstartOnFirstThread'
+    }
+}
