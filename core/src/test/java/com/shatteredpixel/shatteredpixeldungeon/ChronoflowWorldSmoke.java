@@ -15,6 +15,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.EntranceRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.ExitRoom;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowHistory;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowTransaction;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
@@ -124,6 +132,12 @@ public final class ChronoflowWorldSmoke {
         ChronoflowPocketWatch watch = new ChronoflowPocketWatch();
         hero.belongings.artifact = watch;
         watch.activate(hero);
+        watch.syncFragmentBudget(3);
+        Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count = 3;
+        Heap fragmentHeap = new Heap();
+        fragmentHeap.pos = 43;
+        fragmentHeap.items.add(new TemporalFragment());
+        level.heaps.put(43, fragmentHeap);
 
         Rat rat = new Rat();
         rat.pos = 41;
@@ -163,6 +177,9 @@ public final class ChronoflowWorldSmoke {
         hero.exp = 7;
         Dungeon.gold += 13;
         level.heaps.remove(42);
+        level.heaps.remove(43);
+        check(watch.absorbFragment(), "actual watch model absorbs one level");
+        Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count = 4;
         level.mobs.remove(rat);
         Actor.remove(rat);
         level.map[42] = Terrain.WATER;
@@ -186,6 +203,8 @@ public final class ChronoflowWorldSmoke {
         check(Dungeon.hero.buff(Poison.class) != null, "present poison retained on failure");
         check(Actor.all().size() == presentActors, "present scheduler recovered");
         check(equippedWatch().chargePercent() == 100 && history.contains(frame), "failure leaves charge and anchor intact");
+        check(equippedWatch().level() == 1 && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count == 4
+                && Dungeon.level.heaps.get(43) == null, "failed rollback preserves present fragment/level/budget");
 
         ChronoflowTransaction.Result result = ChronoflowTransaction.rewind(history, frame, world,
                 () -> equippedWatch().consumeChronoflowCharge(100));
@@ -205,9 +224,80 @@ public final class ChronoflowWorldSmoke {
                 && Dungeon.level.chronoflowRespawner().cooldown() == respawnCooldown, "actor graph and respawner timer restored");
         check(Random.Int() == expectedRandom, "same next gameplay RNG result");
         check(equippedWatch() != watch && equippedWatch().chargePercent() == 0, "only reconstructed watch pays full cost");
+        check(equippedWatch().level() == 0 && equippedWatch().fragmentsGenerated() == 3
+                && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count == 3
+                && Dungeon.level.heaps.get(43).peek() instanceof TemporalFragment
+                && Dungeon.hero.belongings.getItem(TemporalFragment.class) == null,
+                "snapshot restores fragment on floor, watch level and rewindable run budget");
         check(Dungeon.hero.ready && !history.contains(frame), "input boundary and discarded anchor");
         check(priorFiles.equals(saveFiles(scratch.resolve("saves"))), "no save files written by rewind");
         System.out.println("PASS: " + checks + " real Dungeon world round-trip checks");
+        testNaturalFragments();
+    }
+
+    private static int fragmentCount(Level level) {
+        int count=0;
+        for (Heap h : level.heaps.valueList()) {
+            for (com.shatteredpixel.shatteredpixeldungeon.items.Item i : h.items) {
+                if (!(i instanceof TemporalFragment)) continue;
+                count++;
+                int cell=h.pos;
+                check(h.size() == 1 && (h.type == Heap.Type.HEAP || h.type == Heap.Type.CHEST),
+                        "fragment owns a new free ground heap or unlocked chest");
+                check(level instanceof RegularLevel && level.passable[cell] && !level.pit[cell]
+                        && !level.avoid[cell] && !level.solid[cell] && level.traps.get(cell)==null
+                        && level.plants.get(cell)==null && level.getTransition(cell)==null
+                        && level.findMob(cell)==null, "natural fragment on safe free floor cell");
+                Room room=((RegularLevel)level).room(cell);
+                check(room instanceof SecretRoom || (room instanceof StandardRoom
+                        && !(room instanceof EntranceRoom) && !(room instanceof ExitRoom)),
+                        "natural fragment appears only in eligible room interiors");
+                if (h.type == Heap.Type.CHEST) check(room instanceof StandardRoom, "fragment chest is ordinary and unlocked");
+            }
+        }
+        return count;
+    }
+
+    /** Generate real seeded game levels with the new hook, not mock plans. */
+    private static void testNaturalFragments() throws Exception {
+        int oldChecks=checks;
+        System.setProperty("chronoflow.playtest", "false");
+        Dungeon.level=null;
+        Dungeon.seed=20270101L;
+        GamesInProgress.selectedClass=HeroClass.WARRIOR;
+        Dungeon.init();
+        System.setProperty("chronoflow.playtest", "true");
+        check(Dungeon.hero.belongings.getItem(ChronoflowPocketWatch.class)==null,
+                "fixture begins with no watch despite enabling playtest after starting");
+        Dungeon.depth=1;
+        Level first=Dungeon.newLevel();
+        check(fragmentCount(first)==0 && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==0,
+                "real first floor before acquisition contains no fragments");
+        ChronoflowPocketWatch watch=new ChronoflowPocketWatch();
+        check(watch.identify().collect(), "fixture acquires original watch in actual backpack");
+        check(!new TemporalFragment().collect(Dungeon.hero.belongings.backpack),
+                "generic Bag collection refuses ground-only fragment");
+        // Repeated newLevel calls for old depths cannot seed additional fragments.
+        Level repeated=Dungeon.newLevel();
+        check(fragmentCount(repeated)==0 && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==0,
+                "previously generated floor cannot receive retroactive fragment placement");
+        int total=0;
+        for (int depth=2;depth<=24;depth++) {
+            if (!ChronoflowFragmentPlan.ordinaryMainFloor(depth,0)) continue;
+            Dungeon.depth=depth;
+            int expected=ChronoflowFragmentPlan.drops(Dungeon.seed,depth,0,true,watch.level(),total);
+            Level level=Dungeon.newLevel();
+            int actual=fragmentCount(level);
+            check(actual==expected, "real seeded floor "+depth+" follows scheduled/catch-up count "+expected);
+            total+=actual;
+            check(total==Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count && watch.fragmentsGenerated()==total
+                    && total<=10, "world and item budget agree after floor "+depth);
+        }
+        check(total==10, "real ordinary-floor generation reaches but never exceeds ten fragments");
+        for (int level=1;level<=10;level++)
+            check(watch.absorbFragment() && watch.level()==level, "actual artifact absorbs level "+level);
+        check(!watch.absorbFragment() && watch.level()==10, "max artifact never reaches +11");
+        System.out.println("PASS: "+(checks-oldChecks)+" actual seeded fragment generation and level-up checks");
     }
 
     public static void main(String[] args) throws Exception {

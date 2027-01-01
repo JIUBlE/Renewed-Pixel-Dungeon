@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragmentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
@@ -134,6 +136,17 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private long curseExpectedState;
     private long[] curseAnchorRng;
     private Hero curseHero;
+    private int preFragmentChecks, fragmentCell, fragmentBudget, floorFragmentCount;
+    private double fragmentAnchor;
+    private Hero fragmentHero;
+    private int groundFragments() {
+        int n=0;
+        for (Heap h : Dungeon.level.heaps.valueList()) {
+            for (com.shatteredpixel.shatteredpixeldungeon.items.Item item : h.items)
+                if (item instanceof TemporalFragment) n++;
+        }
+        return n;
+    }
     private boolean curseFilmSeen;
     /** Seed a real independent RNG stream for reproducible CI, not a forced trigger. */
     private void curseStream(int triggerTurn, int length) {
@@ -1310,8 +1323,126 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && ChronoflowCurse.randomState() == curseExpectedState && ChronoflowCurse.cooldownRemaining() == 30,
                         "five-turn curse clamps to one available post-battle turn, never revives battle");
                 screenshot("31-curse-boundary-restored.png");
-                passed = true;
                 System.out.println("PASS: " + (checks - preCurseChecks) + " additional cursed rewind and persistent ledger checks");
+                preFragmentChecks=checks;
+                // Test fixture replaces the previously manipulated +10 test
+                // watch with a fresh +0 watch. No run budget is reset.
+                watch().cursed=false;
+                check(watch().doUnequip(Dungeon.hero, false, true), "fixture removes old watch through actual unequip");
+                phase=152;
+                break;
+            case 152:
+                check(Dungeon.hero.belongings.getItem(ChronoflowPocketWatch.class)==null
+                        && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==0, "no watch and no spent natural fragment budget");
+                double noWatchTime=gameTime();
+                check(!new TemporalFragment().doPickUp(Dungeon.hero,Dungeon.hero.pos) && sameTime(noWatchTime)
+                        && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
+                        "no-watch pickup fails without consuming fragment or time");
+                ChronoflowPocketWatch fresh=new ChronoflowPocketWatch();
+                check(fresh.identify().collect() && fresh.level()==0 && fresh.chargePercent()==100,
+                        "fresh +0 watch acquired in inventory at full charge");
+                fresh.execute(Dungeon.hero,EquipableItem.AC_EQUIP);
+                phase=153;
+                break;
+            case 153:
+                check(watch().isEquipped(Dungeon.hero) && watch().fragmentsGenerated()==0, "fresh equipped watch starts empty fragment budget");
+                // Real interlevel scene path to a newly generated ordinary
+                // Prison floor, late enough for at least one catch-up drop.
+                Level.beforeTransition();
+                InterlevelScene.returnDepth=6;
+                InterlevelScene.returnBranch=0;
+                InterlevelScene.returnPos=-1;
+                InterlevelScene.mode=InterlevelScene.Mode.RETURN;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase=154;
+                break;
+            case 154:
+                check(Dungeon.depth==6 && Dungeon.branch==0 && watch().level()==0, "real new ordinary floor after acquiring watch");
+                floorFragmentCount=groundFragments();
+                fragmentBudget=Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count;
+                check(floorFragmentCount>0 && floorFragmentCount==fragmentBudget
+                        && fragmentBudget==ChronoflowFragmentPlan.drops(Dungeon.seed,6,0,true,0,0)
+                        && watch().fragmentsGenerated()==fragmentBudget, "actual late-acquisition seeded fragment count and shared budget");
+                fragmentCell=-1;
+                for (Heap h : Dungeon.level.heaps.valueList()) {
+                    if (h.peek() instanceof TemporalFragment) { fragmentCell=h.pos; break; }
+                }
+                check(fragmentCell>=0 && Dungeon.level.heaps.get(fragmentCell).sprite!=null,
+                        "actual fragment has a rendered heap sprite on generated floor");
+                quietMonsters();
+                // Deterministic fixture positions the actor on the naturally
+                // placed heap; opening/collecting still uses the normal cell action.
+                Dungeon.hero.pos=fragmentCell;
+                Dungeon.hero.sprite.place(fragmentCell);
+                Dungeon.observe();
+                phase=155;
+                break;
+            case 155:
+                screenshot("32-natural-fragment.png");
+                Heap fragmentHeap=Dungeon.level.heaps.get(fragmentCell);
+                if (fragmentHeap.type==Heap.Type.CHEST) GameScene.handleCell(fragmentCell);
+                phase=156;
+                break;
+            case 156:
+                check(Dungeon.level.heaps.get(fragmentCell).type==Heap.Type.HEAP
+                        && Dungeon.level.heaps.get(fragmentCell).peek() instanceof TemporalFragment,
+                        "opened/generated ground fragment available for normal pickup");
+                fragmentAnchor=gameTime();
+                fragmentHero=Dungeon.hero;
+                observeMessages();
+                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_RECORD);
+                check(ChronoflowManual.isRecording(watch()) && sameTime(fragmentAnchor), "+0 record begins before collecting fragment");
+                phase=157;
+                break;
+            case 157:
+                if (ChronoflowManual.visualFrameCount()==0) break;
+                screenshot("33-fragment-before-pickup.png");
+                GameScene.handleCell(fragmentCell);
+                phase=158;
+                break;
+            case 158:
+                check(watch().level()==1 && sameTime(fragmentAnchor+1)
+                        && Dungeon.level.heaps.get(fragmentCell)==null
+                        && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
+                        "normal one-turn fragment pickup upgrades directly without entering inventory");
+                check(ChronoflowManual.isRecording(watch()) && watch().chargePercent()==100
+                        && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget, "pickup keeps record active and does not consume extra slot or charge");
+                check(observedLog.contains(Messages.get(TemporalFragment.class,"levelup")), "poetic fragment message shown in the real log");
+                screenshot("34-fragment-upgraded.png");
+                watch().execute(Dungeon.hero,ChronoflowPocketWatch.AC_REWIND);
+                check(ChronoflowManual.rewinding(),"rewind accepted after fragment absorption");
+                phase=159;
+                break;
+            case 159:
+                check(Dungeon.hero!=fragmentHero && sameTime(fragmentAnchor) && watch().level()==0
+                        && watch().chargePercent()==0 && Dungeon.level.heaps.get(fragmentCell).peek() instanceof TemporalFragment
+                        && groundFragments()==floorFragmentCount && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
+                        "actual rewind restores watch level and missing fragment on original floor, costs full charge");
+                check(Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget
+                        && watch().fragmentsGenerated()==fragmentBudget,"generation budget not duplicated by rewind");
+                screenshot("35-fragment-restored.png");
+                GameScene.handleCell(fragmentCell);
+                phase=160;
+                break;
+            case 160:
+                check(watch().level()==1 && sameTime(fragmentAnchor+1) && watch().chargePercent()<100
+                        && groundFragments()==floorFragmentCount-1, "replaying pickup gives the same single upgrade, no recharge exploit");
+                fragmentHero=Dungeon.hero;
+                ((GameScene)Game.scene()).onPause();
+                InterlevelScene.mode=InterlevelScene.Mode.CONTINUE;
+                ShatteredPixelDungeon.switchNoFade(InterlevelScene.class);
+                phase=161;
+                break;
+            case 161:
+                check(Dungeon.hero!=fragmentHero && Dungeon.depth==6 && watch().level()==1
+                        && watch().fragmentsGenerated()==fragmentBudget
+                        && Dungeon.LimitedDrops.CHRONOFLOW_FRAGMENTS.count==fragmentBudget
+                        && groundFragments()==floorFragmentCount-1
+                        && Dungeon.hero.belongings.getItem(TemporalFragment.class)==null,
+                        "actual disk reload preserves upgrade and global fragment budget without recreating collected fragment");
+                screenshot("36-fragment-reloaded.png");
+                passed = true;
+                System.out.println("PASS: " + (checks - preFragmentChecks) + " additional natural fragment pickup/rewind/save checks");
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");
                 Gdx.app.exit();

@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowFragments;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -149,7 +150,10 @@ public class Dungeon {
 		LORE_PRISON,
 		LORE_CAVES,
 		LORE_CITY,
-		LORE_HALLS;
+		LORE_HALLS,
+
+        // Run-wide Chronoflow budget, included in ordinary saves and snapshots.
+        CHRONOFLOW_FRAGMENTS;
 
 		public int count = 0;
 
@@ -304,6 +308,7 @@ public class Dungeon {
 	}
 	
 	public static Level newLevel() {
+        final boolean firstGeneration = !levelHasBeenGenerated(depth, branch);
 		
 		Dungeon.level = null;
 		Actor.clear();
@@ -405,6 +410,8 @@ public class Dungeon {
 		Statistics.qualifiedForBossRemainsBadge = false;
 		
 		level.create();
+        if (firstGeneration && level instanceof RegularLevel)
+            ChronoflowFragments.placeOnNewFloor((RegularLevel)level);
 		
 		if (branch == 0) Statistics.qualifiedForNoKilling = !bossLevel();
 		Statistics.qualifiedForBossChallengeBadge = false;

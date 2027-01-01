@@ -174,6 +174,11 @@ public class ChronoflowPocketWatch extends Artifact {
         return fragmentsGenerated;
     }
 
+    /** Reconcile the item marker with the run-wide, snapshot-owned budget. */
+    public void syncFragmentBudget(int count) {
+        fragmentsGenerated = Math.max(fragmentsGenerated, Math.min(ChronoflowRules.MAX_FRAGMENTS, count));
+    }
+
     /** The level adapter calls this only after a fragment is successfully placed. */
     public boolean noteFragmentGenerated() {
         if (level() >= levelCap || fragmentsGenerated >= ChronoflowRules.MAX_FRAGMENTS) return false;
