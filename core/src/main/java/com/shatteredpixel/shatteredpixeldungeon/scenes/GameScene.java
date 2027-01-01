@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -823,6 +824,9 @@ public class GameScene extends PixelScene {
 	
 	@Override
 	public synchronized void onPause() {
+        // Do not persist the transient intercepted fatal state. Continue the
+        // pending transaction on resume, before accepting another action.
+        if (ChronoflowBlessing.pending()) return;
 		endChronoflowReplay(false);
 		try {
 			if (!Dungeon.hero.ready) waitForActorThread(500, false);
@@ -883,13 +887,17 @@ public class GameScene extends PixelScene {
         super.draw();
         if (ChronoflowManual.enabled() && chronoflowReplay == null && !showingWindow()
                 && !Game.switchingScene() && !chronoflowRebuilding)
-            ChronoflowManual.visualFrame(chronoflowCanInteract());
+            {
+                boolean stable = chronoflowCanInteract();
+                ChronoflowManual.visualFrame(stable);
+                ChronoflowBlessing.visualFrame(stable);
+            }
     }
 
 
 	/** Only UI-ready checkpoints; never snapshot a running act or moving hero. */
 	public static boolean chronoflowCanInteract() {
-		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding && !chronoflowReplayActive()
+		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding && !chronoflowReplayActive() && !ChronoflowBlessing.pending()
 				&& Dungeon.hero != null && Dungeon.hero.isAlive() && Dungeon.hero.ready
 				&& !Dungeon.hero.resting && Dungeon.hero.curAction == null
 				&& Dungeon.hero.sprite != null && !Dungeon.hero.sprite.isMoving
@@ -916,6 +924,36 @@ public class GameScene extends PixelScene {
 			if (actorThread.isAlive()) return false;
 		}
 		Actor.releaseChronoflowInput();
+        return queueChronoflowRebuild(callback);
+    }
+
+    /** A live world scene can intercept a lethal hit even during an actor act. */
+    public static boolean chronoflowDeathContext() {
+        return scene != null && Game.scene() == scene && !Game.switchingScene()
+                && !chronoflowRebuilding && !chronoflowReplayActive();
+    }
+
+    /** Render thread only: do not interrupt an actor still executing its action. */
+    public static boolean stopChronoflowDeathActor() {
+        if (!chronoflowDeathContext()) return false;
+        if (actorThread != null && actorThread.isAlive()) {
+            if (actorThread.getState() != Thread.State.WAITING) return false;
+            endActorThread();
+            try { actorThread.join(1500); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            if (actorThread.isAlive()) return false;
+        }
+        Actor.releaseChronoflowInput();
+        return true;
+    }
+
+    public static boolean requestChronoflowDeathRebuild(Game.SceneChangeCallback callback) {
+        if (!chronoflowDeathContext() || !ChronoflowBlessing.pending()
+                || Actor.processing() || (actorThread != null && actorThread.isAlive())) return false;
+        return queueChronoflowRebuild(callback);
+    }
+
+    private static boolean queueChronoflowRebuild(final Game.SceneChangeCallback callback) {
 		chronoflowRebuilding = true;
 		InterlevelScene.mode = InterlevelScene.Mode.NONE;
 		// Unlike seamlessResetScene, do not preserve/reopen references to old inventory windows.
@@ -959,6 +997,10 @@ public class GameScene extends PixelScene {
 
 	@Override
 	public synchronized void update() {
+        if (ChronoflowBlessing.pending()) {
+            ChronoflowBlessing.finishPending();
+            return;
+        }
         // The restored hero remains at the input gate; do not run scene or
         // actor updates until the visual tape has reached its anchor.
         if (chronoflowReplay != null) {
@@ -985,7 +1027,12 @@ public class GameScene extends PixelScene {
 
 		// An item action can schedule a replacement scene during super.update().
 		if (Game.switchingScene() || chronoflowRebuilding) return;
+        if (ChronoflowBlessing.pending()) {
+            ChronoflowBlessing.finishPending();
+            return;
+        }
 		ChronoflowManual.stableFrame();
+        ChronoflowBlessing.checkpoint(false);
 
 		if (notifyDelay > 0) notifyDelay -= Game.elapsed;
 
@@ -1151,6 +1198,7 @@ public class GameScene extends PixelScene {
 	
 	@Override
 	protected void onBackPressed() {
+        if (ChronoflowBlessing.pending()) return;
 		if (!cancel()) {
 			add( new WndGame() );
 		}
@@ -1726,7 +1774,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public static void handleCell( int cell ) {
-		if (chronoflowRebuilding || chronoflowReplayActive()) return;
+		if (chronoflowRebuilding || chronoflowReplayActive() || ChronoflowBlessing.pending()) return;
 		cellSelector.select( cell, PointerEvent.LEFT );
 	}
 	
@@ -1833,6 +1881,7 @@ public class GameScene extends PixelScene {
 	}
 	
 	public static void checkKeyHold(){
+        if (ChronoflowBlessing.pending()) return;
 		cellSelector.processKeyHold();
 	}
 	

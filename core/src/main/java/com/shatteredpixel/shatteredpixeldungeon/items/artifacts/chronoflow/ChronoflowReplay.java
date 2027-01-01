@@ -30,6 +30,9 @@ public final class ChronoflowReplay {
     public static final class Tape {
         private final ArrayList<Pixmap> frames = new ArrayList<>();
         private final double anchorTime;
+        private final boolean rolling;
+        private final ArrayList<Double> times = new ArrayList<>();
+        private final ArrayList<Boolean> stableFrames = new ArrayList<>();
         private double lastStableTime = Double.NaN;
         private boolean lastStable;
         private boolean anchorSeen;
@@ -37,7 +40,20 @@ public final class ChronoflowReplay {
         private long bytes;
         private boolean unavailable;
 
-        public Tape(double anchorTime) { this.anchorTime = anchorTime; }
+        public Tape(double anchorTime) { this.anchorTime = anchorTime; rolling = false; }
+        /** Rolling tape used by blessed lethal-hit protection. */
+        public Tape() { this.anchorTime = Double.NaN; rolling = true; }
+
+        public void selectAnchor(double target) {
+            if (!rolling) return;
+            int index = -1;
+            for (int i = 0; i < times.size(); i++) {
+                if (stableFrames.get(i) && Math.abs(times.get(i)-target) < 1e-6) { index = i; break; }
+            }
+            if (index < 0) { clear(); return; }
+            while (index-- > 0) discard(0);
+            anchorSeen = true;
+        }
 
         /** Called only after drawing a clean GameScene, never with a modal open. */
         public void capture(double gameTime, boolean stable) {
@@ -47,7 +63,10 @@ public final class ChronoflowReplay {
             if (!stable && now - lastSample < SAMPLE_NANOS) return;
             // The anchor must be the first stable image. If an action happened
             // before the first draw, there is no honest anchor image to replay.
-            if (frames.isEmpty() && (!stable || gameTime != anchorTime)) return;
+            if (rolling) {
+                while (!times.isEmpty() && times.get(0) < gameTime-ChronoflowHistory.MAX_TURNS) discard(0);
+            }
+            if (frames.isEmpty() && (!stable || (!rolling && gameTime != anchorTime))) return;
             Pixmap full = null, small = null;
             try {
                 int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
@@ -78,9 +97,11 @@ public final class ChronoflowReplay {
                     }
                 }
                 frames.add(small);
+                times.add(gameTime);
+                stableFrames.add(stable);
                 bytes += nextBytes;
                 small = null;
-                if (frames.size() == 1) anchorSeen = true;
+                if (!rolling && frames.size() == 1) anchorSeen = true;
                 lastSample = now;
                 lastStable = stable;
                 if (stable) lastStableTime = gameTime;
@@ -97,6 +118,8 @@ public final class ChronoflowReplay {
 
         private void discard(int index) {
             Pixmap old = frames.remove(index);
+            times.remove(index);
+            stableFrames.remove(index);
             bytes -= 3L*old.getWidth()*old.getHeight();
             old.dispose();
         }
@@ -108,6 +131,8 @@ public final class ChronoflowReplay {
         public void clear() {
             for (Pixmap frame : frames) if (frame != null) frame.dispose();
             frames.clear();
+            times.clear();
+            stableFrames.clear();
             bytes = 0;
             anchorSeen = false;
         }

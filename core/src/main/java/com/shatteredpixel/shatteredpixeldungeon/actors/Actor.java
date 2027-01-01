@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -228,6 +229,8 @@ public abstract class Actor implements Bundlable {
 	}
 
 	/** A live scene may accept a new action only at the already-processed hero gate. */
+	public static boolean chronoflowHeroTurn() { return current != null && current == Dungeon.hero; }
+
 	public static synchronized boolean chronoflowAtInputGate() {
 		return current == Dungeon.hero && Dungeon.hero != null && Dungeon.hero.ready;
 	}
@@ -420,7 +423,7 @@ public abstract class Actor implements Bundlable {
 		do {
 			
 			current = null;
-			if (!interrupted && !Game.switchingScene()) {
+			if (!interrupted && !Game.switchingScene() && !ChronoflowBlessing.pending()) {
 				float earliest = Float.MAX_VALUE;
 
 				synchronized (Actor.class) {
@@ -465,7 +468,7 @@ public abstract class Actor implements Bundlable {
 					current = null;
 				} else {
 					doNext = acting.act();
-					if (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive())) {
+					if (ChronoflowBlessing.pending() || (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive()))) {
 						doNext = false;
 						current = null;
 					}

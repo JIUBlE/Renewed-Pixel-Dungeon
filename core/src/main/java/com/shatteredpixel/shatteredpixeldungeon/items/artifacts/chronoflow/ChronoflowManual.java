@@ -64,10 +64,10 @@ public final class ChronoflowManual {
     }
 
     public static synchronized boolean blocksOtherTimeAbility() {
-        return pending || GameScene.chronoflowReplayActive() || (session != null && session.record.active());
+        return pending || ChronoflowBlessing.pending() || GameScene.chronoflowReplayActive() || (session != null && session.record.active());
     }
 
-    public static synchronized boolean rewinding() { return pending || GameScene.chronoflowReplayActive(); }
+    public static synchronized boolean rewinding() { return pending || ChronoflowBlessing.pending() || GameScene.chronoflowReplayActive(); }
 
     private static void log(String key) { GLog.i(Messages.get(ChronoflowPocketWatch.class, key)); }
 
@@ -116,7 +116,7 @@ public final class ChronoflowManual {
     /** Safe actor tick. No game time is spent by this bookkeeping. */
     public static synchronized void tick() {
         Session s = session;
-        if (pending || s == null || !s.record.active()) return;
+        if (pending || ChronoflowBlessing.pending() || s == null || !s.record.active()) return;
         if (Dungeon.hero != s.hero || Dungeon.level != s.level) { interrupt("floor_boundary"); return; }
         if (s.level.locked != s.sealed) {
             interrupt(Dungeon.bossLevel() && Dungeon.branch == 0
@@ -180,6 +180,7 @@ public final class ChronoflowManual {
 
     /** Called BEFORE a floor/boss/exit save, including non-main-floor transitions. */
     public static synchronized void boundary(String message) {
+        ChronoflowBlessing.clearHistory();
         if (session != null) interrupt(message);
     }
 
@@ -196,7 +197,18 @@ public final class ChronoflowManual {
     }
 
     /** A fresh run or disk load must never resurrect a session-only anchor. */
-    public static synchronized void reset() { if (session != null) session.tape.clear(); session = null; pending = false; }
+    public static synchronized void reset() {
+        if (session != null) session.tape.clear();
+        session = null; pending = false;
+        ChronoflowBlessing.reset();
+    }
+
+    /** A successful lethal rollback consumes full energy once, not an extra
+     * manual-record interruption cost. Old object references cannot survive. */
+    public static synchronized void discardAfterAutomaticRewind() {
+        if (session != null) session.tape.clear();
+        session = null;
+    }
 
     public static synchronized void rewind(Hero hero, ChronoflowPocketWatch watch) {
         if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
@@ -232,7 +244,7 @@ public final class ChronoflowManual {
                                 throw new IllegalStateException("Restored anchor has no usable fully charged watch");
                             restored.consumeChronoflowCharge(ChronoflowRules.SUCCESS_COST);
                         });
-                        if (result == ChronoflowTransaction.Result.SUCCESS) session = null;
+                        if (result == ChronoflowTransaction.Result.SUCCESS) { session = null; ChronoflowBlessing.clearHistory(); }
                         else if (result == ChronoflowTransaction.Result.RESTORE_FAILED_RECOVERED) {
                             // The current-world backup was reconstructed, so reference the new objects.
                             s.hero = Dungeon.hero;

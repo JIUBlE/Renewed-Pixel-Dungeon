@@ -1,6 +1,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.noosa.audio.Sample;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -15,7 +23,7 @@ import java.util.ArrayList;
 
 /**
  * Original artifact. Manual actions are available only in an opt-in debug run;
- * normal spawning, curse and lethal-damage protection are not enabled yet.
+ * normal spawning and curse automation remain disabled.
  */
 public class ChronoflowPocketWatch extends Artifact {
     private static final String BLESSED = "chronoflow_blessed";
@@ -26,6 +34,7 @@ public class ChronoflowPocketWatch extends Artifact {
 
     private boolean blessed;
     private int fragmentsGenerated;
+    public static final String AC_BLESS = "BLESS";
     public static final String AC_RECORD = "RECORD";
     public static final String AC_REWIND = "REWIND";
     public static final String AC_CANCEL_RECORD = "CANCEL_RECORD";
@@ -69,8 +78,25 @@ public class ChronoflowPocketWatch extends Artifact {
                 result.add(AC_RECORD);
             }
         }
+        if (ChronoflowManual.enabled() && canBless(hero)) result.add(AC_BLESS);
         return result;
     }
+
+    private boolean canBless(Hero hero) {
+        if (hero == null || !hero.isAlive() || !hero.belongings.contains(this)) return false;
+        Waterskin skin = hero.belongings.getItem(Waterskin.class);
+        return ChronoflowRules.canBless(cursed, blessed, skin != null && skin.isFull());
+    }
+
+    @Override
+    public String info() {
+        String info = super.info();
+        if (blessed) info += "\n\n" + Messages.get(this, "blessing_mechanics");
+        return info;
+    }
+
+    private static final ItemSprite.Glowing BLESSED_GLOW = new ItemSprite.Glowing(0xFFE4A1);
+    @Override public ItemSprite.Glowing glowing() { return blessed ? BLESSED_GLOW : super.glowing(); }
 
     @Override
     public String defaultAction() {
@@ -82,7 +108,16 @@ public class ChronoflowPocketWatch extends Artifact {
     public void execute(Hero hero, String action) {
         // These operations do not call spend, next, Talent.onArtifactUsed, or
         // any default item action; they must cost no game time.
-        if (AC_RECORD.equals(action)) ChronoflowManual.start(hero, this);
+        if (AC_BLESS.equals(action)) {
+            if (!ChronoflowManual.enabled() || !GameScene.chronoflowCanInteract() || !tryBless(hero)) return;
+            GLog.p(Messages.get(this, "bless"));
+            // Reference vanilla Ankh: blessing is an ordinary one-turn action.
+            hero.spend(1f);
+            hero.busy();
+            Sample.INSTANCE.play(Assets.Sounds.DRINK);
+            CellEmitter.get(hero.pos).start(Speck.factory(Speck.LIGHT), 0.2f, 3);
+            hero.sprite.operate(hero.pos);
+        } else if (AC_RECORD.equals(action)) ChronoflowManual.start(hero, this);
         else if (AC_REWIND.equals(action)) ChronoflowManual.rewind(hero, this);
         else if (AC_CANCEL_RECORD.equals(action)) ChronoflowManual.cancel(hero, this);
         else super.execute(hero, action);
@@ -92,6 +127,7 @@ public class ChronoflowPocketWatch extends Artifact {
     public boolean doUnequip(Hero hero, boolean collect, boolean single) {
         if (!super.doUnequip(hero, collect, single)) return false;
         ChronoflowManual.interruptWatch(this);
+        ChronoflowBlessing.clearHistory();
         return true;
     }
 
@@ -99,6 +135,7 @@ public class ChronoflowPocketWatch extends Artifact {
     protected void onDetach() {
         super.onDetach();
         ChronoflowManual.interruptWatch(this);
+        ChronoflowBlessing.clearHistory();
     }
 
     public void refreshChronoflowDisplay() { updateQuickslot(); }
@@ -112,17 +149,22 @@ public class ChronoflowPocketWatch extends Artifact {
         updateQuickslot();
     }
 
-    /** The future action handler must call this after selection and validation. */
+    /** Used by the blessing action after selection; no charge or turn here. */
     public boolean tryBless(Hero hero) {
-        if (hero == null) return false;
+        if (!canBless(hero)) return false;
         Waterskin waterskin = hero.belongings.getItem(Waterskin.class);
-        if (!ChronoflowRules.canBless(cursed, blessed, waterskin != null && waterskin.isFull())) {
-            return false;
-        }
         waterskin.empty();
         blessed = true;
+        ChronoflowBlessing.clearHistory();
         updateQuickslot();
         return true;
+    }
+
+    /** Called only on the reconstructed item by a successful fatal-hit transaction. */
+    public void consumeBlessingRewind() {
+        if (!blessed || cursed) throw new IllegalStateException("No usable blessing");
+        blessed = false;
+        consumeChronoflowCharge(ChronoflowRules.SUCCESS_COST);
     }
 
     public int fragmentsGenerated() {

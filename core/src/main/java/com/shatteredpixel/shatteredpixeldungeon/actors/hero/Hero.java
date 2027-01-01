@@ -86,6 +86,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -868,6 +869,8 @@ public class Hero extends Char {
 		}
 		BuffIndicator.refreshHero();
 		BuffIndicator.refreshBoss();
+        if (ChronoflowBlessing.protects(this)) return false;
+		if (resting || curAction != null) ChronoflowBlessing.checkpoint(true);
 		
 		if (paralysed > 0) {
 			
@@ -944,13 +947,18 @@ public class Hero extends Char {
 	
 	/** Extra input-boundary state not present in ordinary disk persistence. */
 	public Bundle captureChronoflowInput() {
-		if (!ready || resting || curAction != null || attackTarget != null
-				|| belongings.thrownWeapon != null || belongings.abilityWeapon != null)
+        return captureChronoflowInput(false);
+    }
+
+    /** Normalize automatic commands to a fresh input gate in a turn/fatal backup. */
+    public Bundle captureChronoflowInput(boolean normalizeInput) {
+        if ((!normalizeInput && (!ready || resting || curAction != null || attackTarget != null))
+                || belongings.thrownWeapon != null || belongings.abilityWeapon != null)
 			throw new IllegalStateException("Player input checkpoint is not stable");
 		Bundle result = new Bundle();
-		result.put("damage_interrupt", damageInterrupt);
-		result.put("wait_or_pickup", waitOrPickup);
-		result.put("self_trample", canSelfTrample);
+		result.put("damage_interrupt", normalizeInput || damageInterrupt);
+		result.put("wait_or_pickup", !normalizeInput && waitOrPickup);
+		result.put("self_trample", normalizeInput || canSelfTrample);
 		result.put("awareness", awareness);
 		if (lastAction instanceof HeroAction.Move || lastAction instanceof HeroAction.LvlTransition) {
 			result.put("last_type", lastAction instanceof HeroAction.Move ? 1 : 2);
@@ -1702,6 +1710,7 @@ public class Hero extends Char {
 
 	@Override
 	public void damage( int dmg, Object src ) {
+        if (ChronoflowBlessing.protects(this)) return;
 		if (buff(TimekeepersHourglass.timeStasis.class) != null
 				|| buff(TimeStasis.class) != null) {
 			return;
@@ -1757,6 +1766,7 @@ public class Hero extends Char {
 		int preHP = HP + shielding();
 		if (src instanceof Hunger) preHP -= shielding();
 		super.damage( dmg, src );
+        if (ChronoflowBlessing.protects(this)) return;
 		int postHP = HP + shielding();
 		if (src instanceof Hunger) postHP -= shielding();
 		int effectiveDamage = preHP - postHP;
@@ -2247,6 +2257,7 @@ public class Hero extends Char {
 
 	@Override
 	public void die( Object cause ) {
+        if (ChronoflowBlessing.intercept(this, cause)) return;
 		
 		curAction = null;
 
@@ -2393,6 +2404,7 @@ public class Hero extends Char {
 
 	@Override
 	public boolean isAlive() {
+        if (ChronoflowBlessing.protects(this)) return true;
 		
 		if (HP <= 0){
 			if (berserk == null) berserk = buff(Berserk.class);

@@ -11,6 +11,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.PixmapIO;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -18,17 +19,21 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowReplay;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerBossLevel;
@@ -79,7 +84,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private static boolean passed;
 
     private final Path screenshots;
-    private final long deadline = System.nanoTime() + 110_000_000_000L;
+    private final long deadline = System.nanoTime() + 145_000_000_000L;
     private long startupUntil;
     private boolean startedRun;
     private int phase;
@@ -117,6 +122,34 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int[] combatAnchorPixels, combatPresentPixels;
     private boolean combatNewestSeen, combatAnchorSeen;
     private int mutedSoundCount;
+    private int preBlessChecks, ankhUses, blessingGold;
+    private double blessingStarted, fatalTarget, bossBoundaryTime;
+    private Hero fatalHero;
+    private Ankh ankh() { return Dungeon.hero.belongings.getItem(Ankh.class); }
+    private Waterskin skin() { return Dungeon.hero.belongings.getItem(Waterskin.class); }
+    private void verifyBlessedRewind(double target, boolean locked) {
+        check(Dungeon.hero != fatalHero && Dungeon.hero.isAlive() && Dungeon.hero.HP > 0,
+                "lethal hit restored a living reconstructed hero, not a post-death resurrection");
+        check(sameTime(target) && Dungeon.level.locked == locked,
+                "lethal rollback landed at exact valid standard-time target and kept combat context");
+        check(!watch().isBlessed() && watch().chargePercent() == 0 && !ChronoflowBlessing.pending(),
+                "automatic rewind consumed one blessing and all charge");
+        check(ankh() != null && ankh().isBlessed() && Statistics.ankhsUsed == ankhUses,
+                "blessed watch took priority and did not use the vanilla blessed Ankh");
+        check(!GameScene.showingWindow() && GameScene.chronoflowCanInteract(),
+                "no vanilla death or resurrection window; returned to usable input");
+    }
+    private void lethalHit() {
+        fatalHero = Dungeon.hero;
+        Dungeon.hero.HP = 1;
+        Dungeon.hero.damage(9999, new Object());
+    }
+    private void newBlessing() {
+        refill();
+        skin().fill();
+        watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_BLESS);
+    }
+
     private double mutedAnchor;
 
 
@@ -961,7 +994,169 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && !ChronoflowManual.isRecording(watch()), "real disk save reload retains half charge and no active anchor");
                 check(watch().level() == 10 && !Dungeon.level.locked, "reloaded post-Boss state still outside battle");
                 screenshot("11-boundaries-complete.png");
+                preBlessChecks = checks;
+                quietMonsters();
+                watch().level(0); // blessing has 15-turn limit regardless of level
+                refill();
+                Ankh ankh = new Ankh();
+                ankh.bless();
+                check(ankh.collect(), "test fixture owns vanilla blessed Ankh");
+                ankhUses = Statistics.ankhsUsed;
+                skin().fill();
+                check(watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_BLESS)
+                        && !watch().isBlessed(), "full waterskin exposes real blessing action");
+                blessingStarted = gameTime();
+                open();
+                phase = 28;
+                break;
+            case 28:
+                screenshot("21-bless-watch-action.png");
+                click(ChronoflowPocketWatch.AC_BLESS);
+                check(watch().isBlessed() && !skin().isFull(), "blessing click consumes full waterskin");
+                phase = 29;
+                break;
+            case 29:
+                check(sameTime(blessingStarted + 1) && watch().isBlessed()
+                        && watch().name().contains("受祝福") && watch().info().contains("15回合"),
+                        "one-turn vanilla-style blessing and independent Chinese description");
+                check(watch().glowing() != null && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_BLESS),
+                        "blessed glow and unavailable repeat blessing");
+                screenshot("22-blessed-watch.png");
+                blessingGold = Dungeon.gold;
+                boundaryTime = gameTime();
+                waitCount = 0;
+                phase = 30;
+                waitTurn();
+                break;
+            case 30:
+                checkElapsed();
+                if (waitCount == 5) Dungeon.gold += 13; // fixture state after target
+                if (waitCount < 17) { waitTurn(); break; }
+                check(ChronoflowBlessing.checkpointCount() >= 15, "rolling history records each standard turn");
+                fatalTarget = gameTime() - 15;
+                lethalHit();
+                check(ChronoflowBlessing.pending() && Dungeon.hero.isAlive()
+                        && sameTime(fatalTarget+15) && Math.abs(ChronoflowBlessing.pendingTargetTime()-fatalTarget)<1e-4,
+                        "lethal damage intercepted before death, exactly 15 turns independent of +0 level");
+                phase = 31;
+                break;
+            case 31:
+                verifyBlessedRewind(fatalTarget, false);
+                check(Dungeon.gold == blessingGold && watch().level() == 0 && !skin().isFull(),
+                        "ordinary death rollback restores gold but not the consumed blessing water");
+                screenshot("23-blessed-ordinary-restored.png");
+                newBlessing();
+                phase = 32;
+                break;
+            case 32:
+                check(watch().isBlessed() && watch().chargePercent() == 100, "can purchase another blessing with fresh full dew");
+                boundaryTime = gameTime();
+                waitCount = 0;
+                phase = 33;
+                waitTurn();
+                break;
+            case 33:
+                checkElapsed();
+                if (waitCount < 16) { waitTurn(); break; }
+                Dungeon.level.seal();
+                bossBoundaryTime = gameTime();
+                check(Dungeon.level.locked && ChronoflowBlessing.checkpointCount() == 0,
+                        "boss seal invalidates all preceding automatic history");
+                phase = 34;
+                break;
+            case 34:
+                boundaryTime = bossBoundaryTime;
+                waitCount = 0;
+                phase = 35;
+                waitTurn();
+                break;
+            case 35:
+                checkElapsed();
+                if (waitCount < 5) { waitTurn(); break; }
+                check(ChronoflowBlessing.checkpointCount() >= 5, "sealed combat has its own automatic history");
+                fatalTarget = bossBoundaryTime;
+                fatalHero = Dungeon.hero;
+                Dungeon.hero.HP = 1;
+                Buff.affect(Dungeon.hero, Poison.class).set(30f);
+                Dungeon.hero.rest(false); // actual scheduled poison actor will deal lethal damage
+                phase = 36;
+                break;
+            case 36:
+                if (Dungeon.hero == fatalHero && Dungeon.hero.isAlive()
+                        && Dungeon.hero.buff(Poison.class) != null) { Dungeon.hero.rest(false); break; }
+                verifyBlessedRewind(fatalTarget, true);
+                check(Dungeon.hero.buff(Poison.class) == null, "scheduled lethal poison reverted to sealed battle start");
+                screenshot("24-blessed-boss-start-restored.png");
+                newBlessing();
+                phase = 37;
+                break;
+            case 37:
+                boundaryTime = gameTime();
+                waitCount = 0;
+                phase = 38;
+                waitTurn();
+                break;
+            case 38:
+                checkElapsed();
+                if (waitCount < 4) { waitTurn(); break; }
+                Dungeon.level.unseal();
+                bossBoundaryTime = gameTime();
+                check(!Dungeon.level.locked && ChronoflowBlessing.checkpointCount() == 0,
+                        "boss unseal discards sealed-battle automatic history");
+                phase = 39;
+                break;
+            case 39:
+                boundaryTime = bossBoundaryTime;
+                waitCount = 0;
+                phase = 40;
+                waitTurn();
+                break;
+            case 40:
+                checkElapsed();
+                if (waitCount < 3) { waitTurn(); break; }
+                fatalTarget = bossBoundaryTime;
+                lethalHit();
+                check(ChronoflowBlessing.pending() && Math.abs(ChronoflowBlessing.pendingTargetTime()-fatalTarget)<1e-4,
+                        "post-boss lethal rewind cannot target completed battle");
+                phase = 41;
+                break;
+            case 41:
+                verifyBlessedRewind(fatalTarget, false);
+                screenshot("25-blessed-boss-end-restored.png");
+                // Bless without charging. Original Ankh must be used and the
+                // watch's blessing must not be spent.
+                skin().fill();
+                watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_BLESS);
+                phase = 42;
+                break;
+            case 42:
+                check(watch().isBlessed() && watch().chargePercent() < 100, "undercharged watch can be blessed");
+                fatalHero = Dungeon.hero;
+                lethalHit();
+                check(!ChronoflowBlessing.pending() && Dungeon.hero == fatalHero && Dungeon.hero.isAlive()
+                        && ankh() == null && Statistics.ankhsUsed == ankhUses+1
+                        && watch().isBlessed() && watch().chargePercent() < 100,
+                        "undercharged watch preserves blessing and falls through to native blessed Ankh");
+                phase = 43;
+                break;
+            case 43:
+                // Refill and remove temporary invulnerability from the vanilla
+                // Ankh. Erase history as on explicit boundary; a full watch
+                // must not invent a target or spend blessing.
+                Buff.detach(Dungeon.hero, Invulnerability.class);
+                Ankh fallback = new Ankh();
+                fallback.bless();
+                check(fallback.collect(), "second fallback Ankh available");
+                refill();
+                ChronoflowBlessing.clearHistory();
+                lethalHit();
+                check(!ChronoflowBlessing.pending() && Dungeon.hero == fatalHero && Dungeon.hero.isAlive()
+                        && ankh() == null && Statistics.ankhsUsed == ankhUses+2
+                        && watch().isBlessed() && watch().chargePercent() == 100,
+                        "full blessed watch with no valid history defers to original Ankh without charge/blessing cost");
+                screenshot("26-blessed-fallback.png");
                 passed = true;
+                System.out.println("PASS: " + (checks - preBlessChecks) + " additional blessed lethal-hit checks");
                 System.out.println("PASS: " + (checks - basicChecks) + " additional real desktop boundary checks");
                 System.out.println("PASS: " + checks + " total real desktop graphical and boundary checks");
                 Gdx.app.exit();

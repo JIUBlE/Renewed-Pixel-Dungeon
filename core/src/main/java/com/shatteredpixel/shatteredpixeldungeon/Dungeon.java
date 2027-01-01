@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -716,6 +717,7 @@ public class Dungeon {
 	}
 	
 	public static void saveAll() throws IOException {
+        if (ChronoflowBlessing.pending()) return;
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			
 			Actor.fixTime();
@@ -879,7 +881,27 @@ public class Dungeon {
 
 		@Override
 		public byte[] capture() throws IOException {
-			if (!sameContext() || !Actor.chronoflowCheckpointSafe()) {
+            return capture(false, false);
+        }
+
+        public byte[] captureHeroTurn() throws IOException {
+            if (!Actor.chronoflowHeroTurn()) throw new IOException("Not the hero action boundary");
+            return capture(true, false);
+        }
+
+        /** Safe return point only if automatic rewind fails; never a rewind target. */
+        public byte[] captureFatalRecovery() throws IOException {
+            if (!ChronoflowBlessing.protects(hero) || Actor.processing())
+                throw new IOException("Lethal action not yet detached");
+            int hp = hero.HP;
+            hero.HP = 1;
+            try { return capture(true, true); }
+            finally { hero.HP = hp; }
+        }
+
+        private byte[] capture(boolean normalizeInput, boolean fatalBackup) throws IOException {
+            if (!sameContext() || (!Actor.chronoflowCheckpointSafe()
+                    && !(normalizeInput && !fatalBackup && Actor.chronoflowHeroTurn()))) {
 				throw new IOException("Not a stable checkpoint in this floor/boss context");
 			}
 			long[] rng = Random.captureState();
@@ -896,7 +918,7 @@ public class Dungeon {
 				envelope.put("rng", rng);
 				envelope.put("hero_fov", level.heroFOV);
 				envelope.put("hero_view_distance", hero.viewDistance);
-				envelope.put("hero_input", hero.captureChronoflowInput());
+				envelope.put("hero_input", hero.captureChronoflowInput(normalizeInput));
 				ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 				if (!Bundle.write(envelope, bytes)
 						|| bytes.size() > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
@@ -1017,6 +1039,7 @@ public class Dungeon {
 	}
 	
 	public static void fail( Object cause ) {
+        if (ChronoflowBlessing.pending()) return;
 		if (WndResurrect.instance == null) {
 			updateLevelExplored();
 			Statistics.gameWon = false;
