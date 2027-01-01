@@ -477,3 +477,83 @@ transaction, and forced failure of the fatal recovery path have not been
 independently validated. The watch remains debug opt-in; no normal drop
 pool changes or release/merge. Next: cursed rolling rewind and
 nonrewindable trigger/cooldown ledger, then temporal fragment generation.
+
+## Phase 9 — cursed rolling rewind and the non-rewindable curse ledger (2027-01-01)
+
+The mechanic is implemented on the experimental feature branch. The initial
+implementation was `8b10d2286ce7ecce8dcfa773a00948e989ba67b0`, followed by
+visual-anchor retention and exact serialized RNG verification fixes. Normal
+artifact generation is still unchanged.
+
+- An equipped cursed watch cannot be used actively or blessed. It never
+  naturally charges while cursed. It can trigger with **0% energy**.
+  At an eligible safe standard-turn gate with sufficient history the chance
+  is 1.5%; a separate unbiased draw chooses 1–5 turns uniformly. If the full
+  interval is unavailable, clamp to the oldest safe checkpoint within the
+  requested interval, requiring at least one full standard turn. Unsafe
+  or missed gates do not queue a burst of later probability rolls.
+- Maintain a separate five-turn rolling history (up to 32 checkpoints,
+  8 MiB retained mechanical snapshot budget) only for the equipped cursed
+  watch in an unsealed floor. Clear it at floor/Boss/exit, unequip and
+  conflicting time abilities. Sealed combat and magic immunity block the
+  curse. Boss end starts a fresh history; no completed battle can be restored.
+- The run-owned SplitMix64 curse RNG, remaining 30-turn cooldown, and
+  fractional pending opportunity are saved in the ordinary disk run bundle,
+  deliberately excluded from in-memory world snapshots. Actual standard
+  actor time advances the ledger; restore rebases its clock without rolling
+  back its state. It can count down during ineligible periods, but those
+  periods cannot consume curse random draws. Detaching/cleansing/re-equipping
+  never resets the run ledger. No game-owned RNG calls are used to roll curse
+  events. No energy or blessing cost is applied to the reconstructed watch.
+- The actor or stable input request stops further actions before reconstruction.
+  The same atomic world transaction restores character, dungeon, items,
+  scheduler and actual snapshot RNG. No input is accepted during the
+  reverse playback. The rolling visual tape favors stable frames; when exact
+  historical framebuffer capture is missing, it shows only real frames at
+  or after the target before revealing the restored world. If no suitable
+  image exists, the restored world and timed sound/input lock are the fallback.
+  The short 1.2-second replay uses the approved rewind effect at 1.75x
+  playback speed and the approved unchanged completion effect, no record sound.
+  Playback retains/restores the reconstructed gameplay RNG stream.
+- A failed restoration does not debit watch energy. The already consumed
+  independent trigger/cooldown remains to avoid looping failed events, with
+  backup recovery when possible.
+
+Independent checks: 151 new checks of the ledger, isolated RNG, probability
+distribution and bounded history; seed-fixed 200,000 eligible opportunities
+without cooldown produced 2,974 triggers (1.487%), lengths 1–5 counted
+606, 579, 617, 595, 577. These statistics are a test of the specified
+Bernoulli and length draws, not a normal playthrough frequency measurement.
+
+The first real desktop trial passed actual five-turn world rewind,
+zero-charge/unchanged blessing, independent RNG/cooldown retention and
+all earlier graphical tests, but did not capture the expected exact visual
+anchor. The second trial captured the real curse reverse film and restored
+the five-turn world, but the RNG assertion compared a later rendered
+frame rather than the serialized mechanical anchor. The refined test uses
+the exact serialized RNG and inspects it at playback start and end.
+
+Final passing implementation commit: `6791a93d94cea6899a9a65fc5a76c96c0783707f`.
+[Passing CI run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53105545493)
+compiled the real game and desktop, passed **4,175 independent assertions**,
+24 actual Dungeon round-trip checks, and **408 real desktop graphical and
+boundary checks** (81 new curse checks in addition to the preceding 327).
+The final run verified exact checkpoint RNG at the beginning and end of the
+real curse film, only rewind/completion sound dispatch and shortened timing,
+five-turn return of gold and zero-charge blessed-but-cursed watch state,
+full cooldown after rewind, decrement across three replayed turns without
+a reroll, real pause/save/reload preservation of 27 remaining turns and the
+independent RNG, 28 sealed combat turns with no curse draws or history,
+and a seeded five-turn curse during auto-rest that clamped to the one
+available turn after Boss unseal.
+
+[31 actual graphical test screenshots (14-day CI artifact)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53105545493/artifacts/18387762492).
+These are deterministic desktop fixtures with software GL and an audio
+dispatch probe, not Android performance tests, physical audio playback,
+a complete normal run, or abrupt process termination during reconstruction.
+Very fast/fractional actions or transient unsupported checkpoints can skip
+a roll or use the partial/timed visual fallback. A failure of both world
+restore and its recovery is still fail-closed rather than continued play.
+The opt-in debug gate and normal artifact drop pool remain unchanged.
+Next stage: temporal fragment discovery, level generation and direct
+absorption, then artifact drop weight and full run balance integration.
