@@ -48,6 +48,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowHistory;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowTransaction;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -88,6 +90,8 @@ import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import com.watabou.utils.SparseArray;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -623,79 +627,85 @@ public class Dungeon {
 	
 	public static void saveGame( int save ) {
 		try {
-			Bundle bundle = new Bundle();
-
-			bundle.put( INIT_VER, initialVersion );
-			bundle.put( VERSION, version = Game.versionCode );
-			bundle.put( SEED, seed );
-			bundle.put( CUSTOM_SEED, customSeedText );
-			bundle.put( DAILY, daily );
-			bundle.put( DAILY_REPLAY, dailyReplay );
-			bundle.put( LAST_PLAYED, lastPlayed = Game.realTime);
-			bundle.put( CHALLENGES, challenges );
-			bundle.put( MOBS_TO_CHAMPION, mobsToChampion );
-			bundle.put( HERO, hero );
-			bundle.put( DEPTH, depth );
-			bundle.put( BRANCH, branch );
-
-			bundle.put( GOLD, gold );
-			bundle.put( ENERGY, energy );
-
-			for (int d : droppedItems.keyArray()) {
-				bundle.put(Messages.format(DROPPED, d), droppedItems.get(d));
-			}
-
-			quickslot.storePlaceholders( bundle );
-
-			Bundle limDrops = new Bundle();
-			LimitedDrops.store( limDrops );
-			bundle.put ( LIMDROPS, limDrops );
-			
-			int count = 0;
-			int ids[] = new int[chapters.size()];
-			for (Integer id : chapters) {
-				ids[count++] = id;
-			}
-			bundle.put( CHAPTERS, ids );
-			
-			Bundle quests = new Bundle();
-			Ghost		.Quest.storeInBundle( quests );
-			Wandmaker	.Quest.storeInBundle( quests );
-			Blacksmith	.Quest.storeInBundle( quests );
-			Imp			.Quest.storeInBundle( quests );
-			bundle.put( QUESTS, quests );
-			
-			SpecialRoom.storeRoomsInBundle( bundle );
-			SecretRoom.storeRoomsInBundle( bundle );
-			
-			Statistics.storeInBundle( bundle );
-			Notes.storeInBundle( bundle );
-			Generator.storeInBundle( bundle );
-
-			int[] bundleArr = new int[generatedLevels.size()];
-			for (int i = 0; i < generatedLevels.size(); i++){
-				bundleArr[i] = generatedLevels.get(i);
-			}
-			bundle.put( GENERATED_LEVELS, bundleArr);
-			
-			Scroll.save( bundle );
-			Potion.save( bundle );
-			Ring.save( bundle );
-
-			Actor.storeNextID( bundle );
-			
-			Bundle badges = new Bundle();
-			Badges.saveLocal( badges );
-			bundle.put( BADGES, badges );
-			
-			FileUtils.bundleToFile( GamesInProgress.gameFile(save), bundle);
-			
+			version = Game.versionCode;
+			lastPlayed = Game.realTime;
+			FileUtils.bundleToFile(GamesInProgress.gameFile(save), createRunBundle(version, lastPlayed));
 		} catch (IOException e) {
 			GamesInProgress.setUnknown( save );
 			ShatteredPixelDungeon.reportException(e);
 		}
 	}
-	
+
+	/** Shared run serializer: making a memory checkpoint does not touch save metadata. */
+	private static Bundle createRunBundle(int storedVersion, long storedLastPlayed) {
+		Bundle bundle = new Bundle();
+
+		bundle.put( INIT_VER, initialVersion );
+		bundle.put( VERSION, storedVersion );
+		bundle.put( SEED, seed );
+		bundle.put( CUSTOM_SEED, customSeedText );
+		bundle.put( DAILY, daily );
+		bundle.put( DAILY_REPLAY, dailyReplay );
+		bundle.put( LAST_PLAYED, storedLastPlayed);
+		bundle.put( CHALLENGES, challenges );
+		bundle.put( MOBS_TO_CHAMPION, mobsToChampion );
+		bundle.put( HERO, hero );
+		bundle.put( DEPTH, depth );
+		bundle.put( BRANCH, branch );
+
+		bundle.put( GOLD, gold );
+		bundle.put( ENERGY, energy );
+
+		for (int d : droppedItems.keyArray()) {
+			bundle.put(Messages.format(DROPPED, d), droppedItems.get(d));
+		}
+
+		quickslot.storePlaceholders( bundle );
+
+		Bundle limDrops = new Bundle();
+		LimitedDrops.store( limDrops );
+		bundle.put ( LIMDROPS, limDrops );
+		
+		int count = 0;
+		int ids[] = new int[chapters.size()];
+		for (Integer id : chapters) {
+			ids[count++] = id;
+		}
+		bundle.put( CHAPTERS, ids );
+		
+		Bundle quests = new Bundle();
+		Ghost		.Quest.storeInBundle( quests );
+		Wandmaker	.Quest.storeInBundle( quests );
+		Blacksmith	.Quest.storeInBundle( quests );
+		Imp			.Quest.storeInBundle( quests );
+		bundle.put( QUESTS, quests );
+		
+		SpecialRoom.storeRoomsInBundle( bundle );
+		SecretRoom.storeRoomsInBundle( bundle );
+		
+		Statistics.storeInBundle( bundle );
+		Notes.storeInBundle( bundle );
+		Generator.storeInBundle( bundle );
+
+		int[] bundleArr = new int[generatedLevels.size()];
+		for (int i = 0; i < generatedLevels.size(); i++){
+			bundleArr[i] = generatedLevels.get(i);
+		}
+		bundle.put( GENERATED_LEVELS, bundleArr);
+		
+		Scroll.save( bundle );
+		Potion.save( bundle );
+		Ring.save( bundle );
+
+		Actor.storeNextID( bundle );
+		
+		Bundle badges = new Bundle();
+		Badges.saveLocal( badges );
+		bundle.put( BADGES, badges );
+		
+		return bundle;
+	}
+
 	public static void saveLevel( int save ) throws IOException {
 		Bundle bundle = new Bundle();
 		bundle.put( LEVEL, level );
@@ -722,7 +732,12 @@ public class Dungeon {
 	
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 		
-		Bundle bundle = FileUtils.bundleFromFile( GamesInProgress.gameFile( save ) );
+		restoreRunBundle(FileUtils.bundleFromFile(GamesInProgress.gameFile(save)), fullLoad);
+	}
+
+	/** Common deserializer used by disk loading and detached in-memory restoration. */
+	private static void restoreRunBundle(Bundle bundle, boolean fullLoad) {
+
 
 		initialVersion = bundle.getInt( INIT_VER );
 		version = bundle.getInt( VERSION );
@@ -823,6 +838,132 @@ public class Dungeon {
 
 	}
 	
+	/**
+	 * Experimental adapter for the Chronoflow transaction. Its caller must own
+	 * an exclusive checkpoint (no advancing actors, input, or rendering).
+	 * Installation is intentionally disabled until scene-detach and boundary
+	 * integration are tested. Never calls saveAll, switchLevel or disk I/O.
+	 */
+	public static final class ChronoflowWorld implements ChronoflowTransaction.World {
+		private final long runSeed;
+		private final int floor, floorBranch;
+		private final boolean sealed;
+		private int expectedActors = -1;
+
+		public ChronoflowWorld() {
+			if (Dungeon.hero == null || Dungeon.level == null) {
+				throw new IllegalStateException("No live dungeon");
+			}
+			runSeed = seed;
+			floor = depth;
+			floorBranch = branch;
+			sealed = level.locked;
+		}
+
+		public static double time() {
+			return (double) Statistics.duration + Actor.now();
+		}
+
+		private boolean sameContext() {
+			return hero != null && level != null && seed == runSeed
+					&& depth == floor && branch == floorBranch && level.locked == sealed;
+		}
+
+		@Override
+		public boolean readyToRestore() {
+			return GameScene.chronoflowRestoreSafe() && !Actor.processing();
+		}
+
+		@Override
+		public byte[] capture() throws IOException {
+			if (!sameContext() || !Actor.chronoflowCheckpointSafe()) {
+				throw new IOException("Not a stable checkpoint in this floor/boss context");
+			}
+			long[] rng = Random.captureState();
+			try {
+				Bundle envelope = new Bundle();
+				envelope.put("chronoflow_schema", 1);
+				envelope.put("seed", runSeed);
+				envelope.put("depth", floor);
+				envelope.put("branch", floorBranch);
+				envelope.put("sealed", sealed);
+				envelope.put("schedule", Actor.chronoflowSchedule());
+				envelope.put("run", createRunBundle(Game.versionCode, lastPlayed));
+				envelope.put("level", level);
+				envelope.put("rng", rng);
+				envelope.put("hero_fov", level.heroFOV);
+				envelope.put("hero_view_distance", hero.viewDistance);
+				ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+				if (!Bundle.write(envelope, bytes)
+						|| bytes.size() > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
+					throw new IOException("Chronoflow checkpoint too large or invalid");
+				}
+				return bytes.toByteArray();
+			} finally {
+				// Serializers must not advance the live random stream.
+				Random.restoreState(rng);
+			}
+		}
+
+		@Override
+		public void restore(byte[] bytes) throws IOException {
+			if (!GameScene.chronoflowRestoreSafe() || Actor.processing()) {
+				throw new IOException("Previous scene/actor thread is not detached");
+			}
+			if (bytes == null || bytes.length == 0
+					|| bytes.length > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
+				throw new IOException("Invalid Chronoflow snapshot size");
+			}
+			Bundle envelope = Bundle.read(new ByteArrayInputStream(bytes));
+			if (envelope.getInt("chronoflow_schema") != 1
+					|| envelope.getLong("seed") != runSeed || envelope.getInt("depth") != floor
+					|| envelope.getInt("branch") != floorBranch
+					|| envelope.getBoolean("sealed") != sealed) {
+				throw new IOException("Cannot restore across floor or boss boundary");
+			}
+			Bundle run = envelope.getBundle("run");
+			Bundle schedule = envelope.getBundle("schedule");
+			long[] rng = envelope.getLongArray("rng");
+			if (run.isNull() || schedule.isNull() || rng == null
+					|| run.getLong(SEED) != runSeed || run.getInt(DEPTH) != floor || run.getInt(BRANCH) != floorBranch
+					|| envelope.getBundle("level").isNull()) {
+				throw new IOException("Incomplete world checkpoint");
+			}
+
+			// Ordinary deserialization expects a clear registry; this does not
+			// advance time, place the hero, invoke onLevelSwitch, or save.
+			restoreRunBundle(run, true);
+			level = (Level) envelope.get("level");
+			if (!sameContext() || hero.pos < 0 || hero.pos >= level.length()) {
+				throw new IOException("Reconstructed world does not match checkpoint");
+			}
+			PathFinder.setMapSize(level.width(), level.height());
+			boolean[] fov = envelope.getBooleanArray("hero_fov");
+			if (fov == null || fov.length != level.length()) {
+				throw new IOException("Missing hero visibility map");
+			}
+			level.heroFOV = fov;
+			hero.fieldOfView = fov;
+			hero.viewDistance = envelope.getInt("hero_view_distance");
+			hero.curAction = hero.lastAction = null;
+			Actor.restoreChronoflowSchedule(schedule, level.chronoflowRespawner());
+			expectedActors = schedule.getIntArray("ids").length;
+			// Restoring objects can consume RNG; restoring the saved stream LAST
+			// ensures those reconstruction draws do not appear in future play.
+			Random.restoreState(rng);
+			validate();
+		}
+
+		@Override
+		public void validate() throws IOException {
+			if (!sameContext() || hero.pos < 0 || hero.pos >= level.length()
+					|| Actor.findById(hero.id()) != hero
+					|| (expectedActors >= 0 && Actor.all().size() != expectedActors)) {
+				throw new IOException("Incomplete world restoration");
+			}
+		}
+	}
+
 	public static Level loadLevel( int save ) throws IOException {
 		
 		Dungeon.level = null;

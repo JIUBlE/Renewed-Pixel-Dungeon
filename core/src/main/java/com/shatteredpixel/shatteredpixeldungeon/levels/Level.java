@@ -742,6 +742,10 @@ public abstract class Level implements Bundlable {
 
 	private MobSpawner respawner;
 
+	/** Existing serialized respawner; do not reset its cooldown during rewind. */
+	public Actor chronoflowRespawner() { return respawner; }
+
+
 	public Actor addRespawner() {
 		if (respawner == null){
 			respawner = new MobSpawner();

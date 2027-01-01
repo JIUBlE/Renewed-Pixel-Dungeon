@@ -34,22 +34,49 @@ public class Random {
 	//we store a stack of random number generators, which may be seeded deliberately or randomly.
 	//top of the stack is what is currently being used to generate new numbers.
 	//the base generator is always created with no seed, and cannot be popped.
-	private static ArrayDeque<java.util.Random> generators;
+	private static ArrayDeque<SnapshotRandom> generators;
 	static {
 		resetGenerators();
 	}
 
 	public static synchronized void resetGenerators(){
 		generators = new ArrayDeque<>();
-		generators.push(new java.util.Random());
+		generators.push(new SnapshotRandom());
 	}
 
 	public static synchronized void pushGenerator(){
-		generators.push( new java.util.Random() );
+		generators.push( new SnapshotRandom() );
 	}
 
 	public static synchronized void pushGenerator( long seed ){
-		generators.push( new java.util.Random( scrambleSeed(seed) ) );
+		generators.push( new SnapshotRandom( scrambleSeed(seed) ) );
+	}
+
+	/**
+	 * Captures the full generator stack, top to bottom. This is in-memory
+	 * checkpoint data, not a save-format change. The base generator is included.
+	 */
+	public static synchronized long[] captureState() {
+		long[] result = new long[generators.size() * 3];
+		int offset = 0;
+		for (SnapshotRandom generator : generators) {
+			long[] state = generator.snapshot();
+			System.arraycopy(state, 0, result, offset, 3);
+			offset += 3;
+		}
+		return result;
+	}
+
+	/** Validate every generator before replacing the live stack. */
+	public static synchronized void restoreState(long[] state) {
+		if (state == null || state.length == 0 || state.length % 3 != 0) {
+			throw new IllegalArgumentException("Invalid random generator stack");
+		}
+		ArrayDeque<SnapshotRandom> restored = new ArrayDeque<>();
+		for (int i = 0; i < state.length; i += 3) {
+			restored.addLast(SnapshotRandom.fromSnapshot(state[i], state[i+1], state[i+2]));
+		}
+		generators = restored;
 	}
 
 	//scrambles a given seed, this helps eliminate patterns between the outputs of similar seeds

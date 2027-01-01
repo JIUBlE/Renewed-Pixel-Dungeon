@@ -221,6 +221,96 @@ public abstract class Actor implements Bundlable {
 		current = null;
 	}
 
+	/** A checkpoint may be taken while the hero is waiting for input, not mid-act. */
+	public static synchronized boolean chronoflowCheckpointSafe() {
+		return current == null || (current == Dungeon.hero && Dungeon.hero.ready);
+	}
+
+	/** Record absolute scheduler times, IDs and dynamic priorities at a stable checkpoint. */
+	public static synchronized Bundle chronoflowSchedule() {
+		if (!all.equals(chronoflowGraph(Dungeon.level.chronoflowRespawner()))) {
+			throw new IllegalStateException("World contains actors not covered by the checkpoint serializer");
+		}
+		Bundle result = new Bundle();
+		int[] actorIds = new int[all.size()];
+		float[] times = new float[all.size()];
+		int[] priorities = new int[all.size()];
+		int i = 0;
+		for (Actor actor : all) {
+			actorIds[i] = actor.id();
+			times[i] = actor.time;
+			priorities[i++] = actor.actPriority;
+		}
+		result.put("ids", actorIds);
+		result.put("times", times);
+		result.put("priorities", priorities);
+		result.put("now", now);
+		result.put("next_id", nextID);
+		return result;
+	}
+
+	/**
+	 * Install an already-deserialized actor graph without normal onAdd hooks,
+	 * which can change health, schedule buffs, or otherwise advance the world.
+	 * Unknown/missing actors are rejected rather than silently lost.
+	 * Only callable with the previous scene and actor thread detached.
+	 */
+	public static synchronized void restoreChronoflowSchedule(Bundle schedule, Actor respawner) {
+		if (current != null) throw new IllegalStateException("Actor dispatch is still active");
+		int[] actorIds = schedule.getIntArray("ids");
+		float[] times = schedule.getFloatArray("times");
+		int[] priorities = schedule.getIntArray("priorities");
+		float restoredNow = schedule.getFloat("now");
+		int restoredNextID = schedule.getInt("next_id");
+		if (actorIds == null || times == null || priorities == null
+				|| actorIds.length != times.length || actorIds.length != priorities.length
+				|| !Float.isFinite(restoredNow) || restoredNextID < 1) {
+			throw new IllegalArgumentException("Invalid actor schedule");
+		}
+
+		HashSet<Actor> restored = chronoflowGraph(respawner);
+		java.util.HashMap<Integer, Actor> byId = new java.util.HashMap<>();
+		for (Actor actor : restored) {
+			if (actor == null || actor.id <= 0 || byId.put(actor.id, actor) != null) {
+				throw new IllegalStateException("Invalid reconstructed actor IDs");
+			}
+		}
+		if (actorIds.length != byId.size()) {
+			throw new IllegalStateException("Unsupported or missing actor in checkpoint");
+		}
+		HashSet<Integer> seen = new HashSet<>();
+		for (int i = 0; i < actorIds.length; i++) {
+			if (!seen.add(actorIds[i]) || !byId.containsKey(actorIds[i])
+					|| actorIds[i] >= restoredNextID || !Float.isFinite(times[i])) {
+				throw new IllegalStateException("Checkpoint actor mismatch");
+			}
+		}
+		clear();
+		now = restoredNow;
+		for (int i = 0; i < actorIds.length; i++) {
+			Actor actor = byId.get(actorIds[i]);
+			actor.time = times[i];
+			actor.actPriority = priorities[i];
+			all.add(actor);
+			ids.put(actor.id, actor);
+			if (actor instanceof Char) chars.add((Char) actor);
+		}
+		nextID = restoredNextID;
+		for (Mob mob : Dungeon.level.mobs) mob.restoreEnemy();
+	}
+
+	private static HashSet<Actor> chronoflowGraph(Actor respawner) {
+		HashSet<Actor> restored = new HashSet<>();
+		restored.add(Dungeon.hero);
+		restored.addAll(Dungeon.level.mobs);
+		restored.addAll(Dungeon.level.blobs.values());
+		if (respawner != null) restored.add(respawner);
+		for (Actor actor : new HashSet<>(restored)) {
+			if (actor instanceof Char) restored.addAll(((Char) actor).buffs());
+		}
+		return restored;
+	}
+
 	private static final String NEXTID = "nextid";
 
 	public static void storeNextID( Bundle bundle){
@@ -277,7 +367,8 @@ public abstract class Actor implements Bundlable {
 
 						//some actors will always go before others if time is equal.
 						if (actor.time < earliest ||
-								actor.time == earliest && (current == null || actor.actPriority() > current.actPriority())) {
+								actor.time == earliest && (current == null || actor.actPriority() > current.actPriority()
+										|| (actor.actPriority() == current.actPriority() && actor.id() < current.id()))) {
 							earliest = actor.time;
 							current = actor;
 						}

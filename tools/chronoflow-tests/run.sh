@@ -5,9 +5,19 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 BUILD=$(mktemp -d "$ROOT/.chronoflow-test.XXXXXX")
 trap 'rm -rf "$BUILD"' EXIT HUP INT TERM
 SRC="$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/artifacts/chronoflow"
-if command -v javac >/dev/null 2>&1; then
-    javac --release 11 -d "$BUILD" "$SRC/ChronoflowRules.java" "$SRC/ChronoflowRecording.java" "$ROOT/tools/chronoflow-tests/ChronoflowRulesTest.java"
-else
-    java -m jdk.compiler/com.sun.tools.javac.Main -source 11 -target 11 -d "$BUILD" "$SRC/ChronoflowRules.java" "$SRC/ChronoflowRecording.java" "$ROOT/tools/chronoflow-tests/ChronoflowRulesTest.java"
-fi
+UTIL="$ROOT/SPD-classes/src/main/java/com/watabou/utils"
+TEST="$ROOT/tools/chronoflow-tests"
+compile() {
+    if command -v javac >/dev/null 2>&1; then
+        javac --release 11 -d "$BUILD" "$@"
+    else
+        java -m jdk.compiler/com.sun.tools.javac.Main -source 11 -target 11 -d "$BUILD" "$@"
+    fi
+}
+compile "$SRC/ChronoflowRules.java" "$SRC/ChronoflowRecording.java" \
+    "$SRC/ChronoflowHistory.java" "$SRC/ChronoflowTransaction.java" \
+    "$UTIL/SnapshotRandom.java" "$UTIL/Random.java" "$TEST/stubs/com/watabou/noosa/Game.java" \
+    "$TEST/ChronoflowRulesTest.java" "$TEST/ChronoflowHistoryTest.java" "$TEST/ChronoflowRandomTest.java"
 java -cp "$BUILD" ChronoflowRulesTest
+java -cp "$BUILD" ChronoflowHistoryTest
+java -cp "$BUILD" com.watabou.utils.ChronoflowRandomTest
