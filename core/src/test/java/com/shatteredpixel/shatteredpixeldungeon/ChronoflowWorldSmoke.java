@@ -16,6 +16,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TemporalFragment;
@@ -116,6 +118,7 @@ public final class ChronoflowWorldSmoke {
         Dungeon.seed = 123456789L;
         GamesInProgress.selectedClass = HeroClass.WARRIOR;
         Dungeon.init();
+        check(Dungeon.generationVersion == NaturalLootPlan.VERSION, "new run selects content-first generation");
 
         TestLevel level = new TestLevel();
         level.prepare();
@@ -228,6 +231,7 @@ public final class ChronoflowWorldSmoke {
         ChronoflowTransaction.Result result = ChronoflowTransaction.rewind(history, frame, world,
                 () -> equippedWatch().consumeChronoflowCharge(100));
         check(result == ChronoflowTransaction.Result.SUCCESS, "real world rewind succeeds");
+        check(Dungeon.generationVersion == NaturalLootPlan.VERSION, "rewind retains run generation version");
         check(Dungeon.hero.id() == heroId && Dungeon.hero.HP == 17 && Dungeon.hero.pos == 40 && Dungeon.hero.exp == 2,
                 "hero identity/stats/position restored");
         check(Dungeon.gold == 20, "gold restored");
@@ -267,7 +271,41 @@ public final class ChronoflowWorldSmoke {
         check(priorFiles.equals(saveFiles(scratch.resolve("saves"))), "no save files written by rewind");
         System.out.println("PASS: " + checks + " real Dungeon world round-trip checks");
         testArtifactRegistration();
+        testContentFirstNaturalLoot();
         testNaturalFragments();
+    }
+
+    private static java.util.List<String> drawWithoutMap(long seed, int layoutCalls) {
+        Dungeon.level = null;
+        Dungeon.seed = seed;
+        GamesInProgress.selectedClass = HeroClass.WARRIOR;
+        Dungeon.init();
+        Random.pushGenerator(8675309L);
+        try {
+            for (int i = 0; i < layoutCalls; i++) Random.Int();
+            java.util.List<String> result = new ArrayList<>();
+            for (Item item : NaturalLootPlan.draw(Dungeon.seedCurDepth(), false, Generator::random)) {
+                result.add(item == null ? "null" : item.getClass().getName() + ":" +
+                        item.level() + ":" + item.cursed + ":" + item.quantity());
+            }
+            return result;
+        } finally {
+            Random.popGenerator();
+        }
+    }
+
+    private static void testContentFirstNaturalLoot() {
+        for (long seed : new long[]{0, 1, 123456789, 20270101}) {
+            check(drawWithoutMap(seed, 0).equals(drawWithoutMap(seed, 10000)),
+                    "real Generator produces matching natural content without layout for seed " + seed);
+        }
+        java.util.HashSet<Class<?>> generated = new java.util.HashSet<>();
+        for (Artifact artifact : NaturalLootPlan.draw(Dungeon.seedCurDepth(), false, Generator::randomArtifact)) {
+            check(artifact != null && generated.add(artifact.getClass()),
+                    "planned artifacts are claimed exactly once in the shared deck");
+            check(!Generator.removeArtifact(artifact.getClass()),
+                    "room/monster generators cannot claim a planned artifact again");
+        }
     }
 
     private static void testArtifactRegistration() {

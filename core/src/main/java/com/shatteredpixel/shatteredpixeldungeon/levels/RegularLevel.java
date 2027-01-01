@@ -57,6 +57,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.Builder;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.FigureEightBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.LoopBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -92,10 +93,23 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 
 public abstract class RegularLevel extends Level {
 	
 	protected ArrayList<Room> rooms;
+
+	// Transient: the list exists only while a new floor is being constructed.
+	private List<Item> naturalLoot;
+
+	final void prepareNaturalLoot(long floorSeed) {
+		if (naturalLoot != null) throw new IllegalStateException("Natural loot already prepared");
+		naturalLoot = NaturalLootPlan.draw(floorSeed, feeling == Feeling.LARGE, Generator::random);
+	}
+
+	final void clearNaturalLoot() {
+		naturalLoot = null;
+	}
 	
 	protected Builder builder;
 	
@@ -382,15 +396,16 @@ public abstract class RegularLevel extends Level {
 	protected void createItems() {
 		
 		// drops 3/4/5 items 60%/30%/10% of the time
-		int nItems = 3 + Random.chances(new float[]{6, 3, 1});
+		int nItems = naturalLoot == null ? 3 + Random.chances(new float[]{6, 3, 1}) : naturalLoot.size();
 
-		if (feeling == Feeling.LARGE){
+		if (naturalLoot == null && feeling == Feeling.LARGE){
 			nItems += 2;
 		}
 		
 		for (int i=0; i < nItems; i++) {
 
-			Item toDrop = Generator.random();
+			// The legacy path deliberately retains its original draw/placement interleaving.
+			Item toDrop = naturalLoot == null ? Generator.random() : naturalLoot.get(i);
 			if (toDrop == null) continue;
 
 			int cell = randomDropCell();

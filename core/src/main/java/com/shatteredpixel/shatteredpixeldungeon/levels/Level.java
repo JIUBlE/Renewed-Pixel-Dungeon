@@ -220,110 +220,120 @@ public abstract class Level implements Bundlable {
 	public void create() {
 
 		TargetedCell.cells.clear();
-		Random.pushGenerator( Dungeon.seedCurDepth() );
+		long floorSeed = Dungeon.seedCurDepth();
+		Random.pushGenerator(floorSeed);
+		RegularLevel plannedLevel = this instanceof RegularLevel
+				&& com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.enabled(
+						Dungeon.generationVersion, Dungeon.branch, Dungeon.depth) ? (RegularLevel)this : null;
+		try {
 
-		//TODO maybe just make this part of RegularLevel?
-		if (!Dungeon.bossLevel() && Dungeon.branch == 0) {
+			//TODO maybe just make this part of RegularLevel?
+			if (!Dungeon.bossLevel() && Dungeon.branch == 0) {
 
-			addItemToSpawn(Generator.random(Generator.Category.FOOD));
+				addItemToSpawn(Generator.random(Generator.Category.FOOD));
 
-			if (Dungeon.posNeeded()) {
-				Dungeon.LimitedDrops.STRENGTH_POTIONS.count++;
-				addItemToSpawn( new PotionOfStrength() );
-			}
-			if (Dungeon.souNeeded()) {
-				Dungeon.LimitedDrops.UPGRADE_SCROLLS.count++;
-				//every 2nd scroll of upgrade is removed with forbidden runes challenge on
-				//TODO while this does significantly reduce this challenge's levelgen impact, it doesn't quite remove it
-				//for 0 levelgen impact, we need to do something like give the player all SOU, but nerf them
-				//or give a random scroll (from a separate RNG) instead of every 2nd SOU
-				if (!Dungeon.isChallenged(Challenges.NO_SCROLLS) || Dungeon.LimitedDrops.UPGRADE_SCROLLS.count%2 != 0){
-					addItemToSpawn(new ScrollOfUpgrade());
+				if (Dungeon.posNeeded()) {
+					Dungeon.LimitedDrops.STRENGTH_POTIONS.count++;
+					addItemToSpawn( new PotionOfStrength() );
 				}
-			}
-			if (Dungeon.asNeeded()) {
-				Dungeon.LimitedDrops.ARCANE_STYLI.count++;
-				addItemToSpawn( new Stylus() );
-			}
-			if ( Dungeon.enchStoneNeeded() ){
-				Dungeon.LimitedDrops.ENCH_STONE.drop();
-				addItemToSpawn( new StoneOfEnchantment() );
-			}
-			if ( Dungeon.intStoneNeeded() ){
-				Dungeon.LimitedDrops.INT_STONE.drop();
-				addItemToSpawn( new StoneOfIntuition() );
-			}
-			if ( Dungeon.trinketCataNeeded() ){
-				Dungeon.LimitedDrops.TRINKET_CATA.drop();
-				addItemToSpawn( new TrinketCatalyst());
-			}
+				if (Dungeon.souNeeded()) {
+					Dungeon.LimitedDrops.UPGRADE_SCROLLS.count++;
+					//every 2nd scroll of upgrade is removed with forbidden runes challenge on
+					//TODO while this does significantly reduce this challenge's levelgen impact, it doesn't quite remove it
+					//for 0 levelgen impact, we need to do something like give the player all SOU, but nerf them
+					//or give a random scroll (from a separate RNG) instead of every 2nd SOU
+					if (!Dungeon.isChallenged(Challenges.NO_SCROLLS) || Dungeon.LimitedDrops.UPGRADE_SCROLLS.count%2 != 0){
+						addItemToSpawn(new ScrollOfUpgrade());
+					}
+				}
+				if (Dungeon.asNeeded()) {
+					Dungeon.LimitedDrops.ARCANE_STYLI.count++;
+					addItemToSpawn( new Stylus() );
+				}
+				if ( Dungeon.enchStoneNeeded() ){
+					Dungeon.LimitedDrops.ENCH_STONE.drop();
+					addItemToSpawn( new StoneOfEnchantment() );
+				}
+				if ( Dungeon.intStoneNeeded() ){
+					Dungeon.LimitedDrops.INT_STONE.drop();
+					addItemToSpawn( new StoneOfIntuition() );
+				}
+				if ( Dungeon.trinketCataNeeded() ){
+					Dungeon.LimitedDrops.TRINKET_CATA.drop();
+					addItemToSpawn( new TrinketCatalyst());
+				}
 			
-			if (Dungeon.depth > 1) {
-				//50% chance of getting a level feeling
-				//~7.15% chance for each feeling
-				switch (Random.Int( 14 )) {
-					case 0:
-						feeling = Feeling.CHASM;
-						break;
-					case 1:
-						feeling = Feeling.WATER;
-						break;
-					case 2:
-						feeling = Feeling.GRASS;
-						break;
-					case 3:
-						feeling = Feeling.DARK;
-						viewDistance = Math.round(5*viewDistance/8f);
-						break;
-					case 4:
-						feeling = Feeling.LARGE;
-						addItemToSpawn(Generator.random(Generator.Category.FOOD));
-						break;
-					case 5:
-						feeling = Feeling.TRAPS;
-						break;
-					case 6:
-						feeling = Feeling.SECRETS;
-						break;
-					default:
-						//if-else statements are fine here as only one chance can be above 0 at a time
-						// we pre-generate the floats to ensure Random is called consistently
-						float mossyChance = Random.Float();
-						float trapMechChance = Random.Float();
-						if (mossyChance < MossyClump.overrideNormalLevelChance()){
-							feeling = MossyClump.getNextFeeling();
-						} else if (trapMechChance < TrapMechanism.overrideNormalLevelChance()) {
-							feeling = TrapMechanism.getNextFeeling();
-						} else {
-							feeling = Feeling.NONE;
-						}
+				if (Dungeon.depth > 1) {
+					//50% chance of getting a level feeling
+					//~7.15% chance for each feeling
+					switch (Random.Int( 14 )) {
+						case 0:
+							feeling = Feeling.CHASM;
+							break;
+						case 1:
+							feeling = Feeling.WATER;
+							break;
+						case 2:
+							feeling = Feeling.GRASS;
+							break;
+						case 3:
+							feeling = Feeling.DARK;
+							viewDistance = Math.round(5*viewDistance/8f);
+							break;
+						case 4:
+							feeling = Feeling.LARGE;
+							addItemToSpawn(Generator.random(Generator.Category.FOOD));
+							break;
+						case 5:
+							feeling = Feeling.TRAPS;
+							break;
+						case 6:
+							feeling = Feeling.SECRETS;
+							break;
+						default:
+							//if-else statements are fine here as only one chance can be above 0 at a time
+							// we pre-generate the floats to ensure Random is called consistently
+							float mossyChance = Random.Float();
+							float trapMechChance = Random.Float();
+							if (mossyChance < MossyClump.overrideNormalLevelChance()){
+								feeling = MossyClump.getNextFeeling();
+							} else if (trapMechChance < TrapMechanism.overrideNormalLevelChance()) {
+								feeling = TrapMechanism.getNextFeeling();
+							} else {
+								feeling = Feeling.NONE;
+							}
+					}
 				}
 			}
+		
+			if (plannedLevel != null) plannedLevel.prepareNaturalLoot(floorSeed);
+
+			do {
+				width = height = length = 0;
+
+				transitions = new ArrayList<>();
+
+				mobs = new HashSet<>();
+				heaps = new SparseArray<>();
+				blobs = new HashMap<>();
+				plants = new SparseArray<>();
+				traps = new SparseArray<>();
+				customTiles = new ArrayList<>();
+				customTerrain = new ArrayList<>();
+				customWalls = new ArrayList<>();
+			
+			} while (!build());
+		
+			buildFlagMaps();
+			cleanWalls();
+		
+			createMobs();
+			createItems();
+
+		} finally {
+			if (plannedLevel != null) plannedLevel.clearNaturalLoot();
+			Random.popGenerator();
 		}
-		
-		do {
-			width = height = length = 0;
-
-			transitions = new ArrayList<>();
-
-			mobs = new HashSet<>();
-			heaps = new SparseArray<>();
-			blobs = new HashMap<>();
-			plants = new SparseArray<>();
-			traps = new SparseArray<>();
-			customTiles = new ArrayList<>();
-			customTerrain = new ArrayList<>();
-			customWalls = new ArrayList<>();
-			
-		} while (!build());
-		
-		buildFlagMaps();
-		cleanWalls();
-		
-		createMobs();
-		createItems();
-
-		Random.popGenerator();
 	}
 	
 	public void setSize(int w, int h){

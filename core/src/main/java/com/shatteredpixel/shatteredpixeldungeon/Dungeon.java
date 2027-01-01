@@ -221,6 +221,8 @@ public class Dungeon {
 	//first variable is only assigned when game is started, second is updated every time game is saved
 	public static int initialVersion;
 	public static int version;
+	/** 0 = legacy level generation; new runs opt into content-first generation. */
+	public static int generationVersion;
 
 	public static boolean daily;
 	public static boolean dailyReplay;
@@ -251,6 +253,7 @@ public class Dungeon {
         ChronoflowFragmentLedger.reset();
 
 		initialVersion = version = Game.versionCode;
+		generationVersion = com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.VERSION;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = 1;
 
@@ -621,6 +624,7 @@ public class Dungeon {
 
 	private static final String INIT_VER	= "init_ver";
 	public  static final String VERSION		= "version";
+	private static final String GENERATION_VERSION = "generation_version";
 	private static final String SEED		= "seed";
 	private static final String CUSTOM_SEED	= "custom_seed";
 	private static final String DAILY	    = "daily";
@@ -663,6 +667,7 @@ public class Dungeon {
 
 		bundle.put( INIT_VER, initialVersion );
 		bundle.put( VERSION, storedVersion );
+		bundle.put(GENERATION_VERSION, generationVersion);
 		bundle.put( SEED, seed );
 		bundle.put( CUSTOM_SEED, customSeedText );
 		bundle.put( DAILY, daily );
@@ -767,6 +772,7 @@ public class Dungeon {
 
 		initialVersion = bundle.getInt( INIT_VER );
 		version = bundle.getInt( VERSION );
+		generationVersion = bundle.contains(GENERATION_VERSION) ? bundle.getInt(GENERATION_VERSION) : 0;
 
 		seed = bundle.contains( SEED ) ? bundle.getLong( SEED ) : DungeonSeed.randomSeed();
 		customSeedText = bundle.getString( CUSTOM_SEED );

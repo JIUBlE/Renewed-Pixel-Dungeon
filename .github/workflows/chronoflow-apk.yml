@@ -1,7 +1,7 @@
 name: Renewed Pixel Dungeon Android release APK
 on:
   push:
-    branches: [feature/chronoflow-pocket-watch, feature/renewed-branding, develop]
+    branches: [feature/chronoflow-pocket-watch, feature/renewed-branding, feature/content-first-loot, develop]
     paths-ignore:
       - 'design/**'
   workflow_dispatch:
