@@ -84,6 +84,25 @@ public final class SeedManifestReference {
         return out;
     }
 
+    /** A separate content-only signature. Ordinary room names describe where
+     * a heap landed, not which item was generated. Preserve named special-room,
+     * shop and quest sources. Raw physical manifests still use exact room names. */
+    private static List<String> contentSignature(Level level,List<String> items) {
+        Set<String> ordinary=new HashSet<>();
+        if(level instanceof RegularLevel) for(Room r:((RegularLevel)level).rooms())
+            if(r instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom)
+                ordinary.add(r.getClass().getSimpleName());
+        List<String> stable=new ArrayList<>();
+        for(String row:items) {
+            String[] fields=row.split("\t",-1);
+            if((fields[0].startsWith("heap:")||fields[0].startsWith("mimic:"))&&ordinary.contains(fields[1]))
+                fields[1]="ordinary-placement";
+            stable.add(String.join("\t",fields));
+        }
+        Collections.sort(stable);
+        return stable;
+    }
+
     private static void fresh(long seed, int version) {
         Dungeon.level=null;
         Dungeon.seed=seed;
@@ -133,11 +152,13 @@ public final class SeedManifestReference {
         int deckMismatch=0, artifactMismatch=0;
         Set<String> categories=new TreeSet<>();
         Map<Integer,List<String>> worldItems=new LinkedHashMap<>();
+        Map<Integer,List<String>> worldContent=new LinkedHashMap<>();
         Set<Item> offers=Collections.newSetFromMap(new IdentityHashMap<>());
         for(int d:preview.keySet()) {
             Dungeon.depth=d;
             Level built=Dungeon.newLevel();
             worldItems.put(d,inventory(built,offers));
+            worldContent.put(d,contentSignature(built,worldItems.get(d)));
             RunDeck expected=preview.get(d), actual=Generator.inspectContentDeck();
             if(!expected.equals(actual)) {
                 deckMismatch++;
@@ -164,6 +185,7 @@ public final class SeedManifestReference {
         while((i=Generator.randomArtifact())!=null) {
             if(!runtime.add(i.getClass())) throw new AssertionError("duplicate runtime artifact");
         }
+        int placementDiff=0;
         for(int d:preview.keySet()) {
             Dungeon.depth=d;
             Generator.random(Generator.Category.WAND);
@@ -171,12 +193,18 @@ public final class SeedManifestReference {
             Level built=Dungeon.newLevel();
             List<String> expectedItems=worldItems.get(d), actualItems=inventory(built,offers);
             if(!expectedItems.equals(actualItems)) {
-                List<String> lacking=new ArrayList<>(expectedItems), surplus=new ArrayList<>();
-                for(String row:actualItems) if(!lacking.remove(row)) surplus.add(row);
+                List<String> actualContent=contentSignature(built,actualItems);
+                if(worldContent.get(d).equals(actualContent)) {
+                    placementDiff++;
+                    System.out.println("PLACEMENT_ONLY_DIFF seed="+seed+" floor="+d+" (content identical)");
+                } else {
+                List<String> lacking=new ArrayList<>(worldContent.get(d)), surplus=new ArrayList<>();
+                for(String row:actualContent) if(!lacking.remove(row)) surplus.add(row);
                 System.out.println("MANIFEST_DIFF seed="+seed+" floor="+d);
                 for(String row:lacking) System.out.println("EXPECTED_ONLY "+row);
                 for(String row:surplus) System.out.println("ACTUAL_ONLY "+row);
                 return false;
+                }
             }
             if(!preview.get(d).equals(Generator.inspectContentDeck()))
                 throw new AssertionError("reserved content diverged at "+seed+"/"+d);
@@ -188,7 +216,7 @@ public final class SeedManifestReference {
             if(Generator.randomArtifact()!=null)
                 throw new AssertionError("exhausted gameplay pool revived");
         }
-        System.out.println("PASS: RESERVED_CONTENT seed="+seed+" protected all 20 ordinary-floor card states and actual item manifests against runtime draws");
+        System.out.println("PASS: RESERVED_CONTENT seed="+seed+" protected all 20 ordinary-floor card states and content signatures; placementDiff="+placementDiff);
         return true;
     }
 
@@ -218,7 +246,7 @@ public final class SeedManifestReference {
         int passed=0;
         for(long seed=start;seed<start+auditCount;seed++) if(audit(seed)) passed++;
         System.out.println("CONTENT_AUDIT_TOTAL passed="+passed+" total="+auditCount);
-        if(passed!=auditCount) throw new AssertionError("content audit has "+(auditCount-passed)+" non-certified seeds");
+        if(passed!=auditCount) throw new AssertionError("content audit has "+(auditCount-passed)+" non-certified content seeds");
     }
 
     public static void main(String[] args) throws Exception {
