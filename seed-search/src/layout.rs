@@ -53,6 +53,7 @@ pub struct LayoutRun{
     seed:u64,special:Vec<&'static str>,secret:Vec<&'static str>,secret_counts:[u32;5],
     pit:u32,lab:u32,pos:u32,sou:u32,stylus:u32,ench:bool,intuition:bool,catalyst:bool,
     wandmaker:bool,smith:bool,imp:bool,next_depth:u32,
+    pending_quest:Option<(&'static str,Rng)>,
 }
 impl LayoutRun{
     pub fn new(seed:u64)->Self{
@@ -65,7 +66,7 @@ impl LayoutRun{
         let mut secret_counts=[0;5];
         for (i,&v) in [2.0_f32,2.25,2.5,2.75,3.0].iter().enumerate(){secret_counts[i]=v as u32+u32::from(rng.float()<v.fract());}
         let mut secret=SECRET.to_vec();shuffle(&mut secret,&mut rng);
-        Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,imp:false,next_depth:1}
+        Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,imp:false,next_depth:1,pending_quest:None}
     }
     /// Assign guaranteed loot and floor feeling using the original floor stream.
     /// A food draw consumes its own category deck and no floor RNG.
@@ -99,6 +100,7 @@ impl LayoutRun{
     }
     /// Full original room-type order, including entrance/exit and quest rooms.
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
+        self.pending_quest=None;
         assert_eq!(depth,self.next_depth);self.next_depth=if depth%5==4{depth+2}else{depth+1};
         let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor_seed(self.seed,depth,0)^ROOM_SELECTION);
         let mut out=Vec::with_capacity(20);
@@ -143,12 +145,22 @@ impl LayoutRun{
         for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret.remove(i);self.secret.push(r);out.push(r);}
         if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
             self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
+            self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed(self.seed,depth,0)^QUEST)));
         }
-        if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{self.smith=true;out.push("BlacksmithRoom");}
-        if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{self.imp=true;out.push("AmbitiousImpRoom");}
+        if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{
+            self.smith=true;out.push("BlacksmithRoom");
+            rng.float(); // BlacksmithRoom extends StandardRoom; constructor size draw
+            rng.bounded(2); // type
+            self.pending_quest=Some(("Blacksmith",rng));
+        }
+        if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{
+            self.imp=true;out.push("AmbitiousImpRoom"); // SpecialRoom, no size draw
+            self.pending_quest=Some(("Imp",rng));
+        }
         if region==4{out.push("DemonSpawnerRoom");}
         out
     }
+    pub fn take_regional_quest(&mut self)->Option<(&'static str,Rng)>{self.pending_quest.take()}
 }
 #[cfg(test)]
 mod tests{

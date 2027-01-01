@@ -28,7 +28,7 @@ public final class SeedSourceReference {
         }
         return j.toString();
     }
-    private static String deck(RunDeck d,long seed) {
+    static String deck(RunDeck d,long seed) {
         StringBuilder s=new StringBuilder(d.first?"1:":"0:").append(cards(d.categories()));
         for(Generator.Category c:Generator.Category.values()) {
             if(c.defaultProbs==null) continue;
@@ -40,7 +40,7 @@ public final class SeedSourceReference {
         }
         return s.toString();
     }
-    private static String items(List<Item> items) {
+    static String items(List<Item> items) {
         if(items==null)return "?";
         StringJoiner out=new StringJoiner(";");
         for(Item i:items)

@@ -55,3 +55,12 @@ tasks.register('seedLayoutReference', JavaExec) {
     args file("${buildDir}/seed-layout-v5.tsv").absolutePath,
             project.findProperty('layoutCount') ?: '10000'
 }
+
+tasks.register('seedWorldSourceReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedWorldSourceReference')
+    workingDir = file('src/main/assets')
+    args file("${buildDir}/seed-world-source-v5.tsv").absolutePath,
+            project.findProperty('worldCount') ?: '10000'
+}

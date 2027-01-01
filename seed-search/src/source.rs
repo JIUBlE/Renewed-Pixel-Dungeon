@@ -343,7 +343,7 @@ mod independent_tests {
         let mut state=RunState::new(0);let mut layout=LayoutRun::new(0);
         let mut ghost=false;let mut feeling=Feeling::None;let mut supply:Vec<Supply>=Vec::new();let mut rooms=Vec::new();
         let mut natural=[None;7];let mut seen=0;let mut floors=0;let mut failures=0;let mut failed_seeds=0;let mut seeds=0;
-        let mut broken=false;let mut next_room=0;
+        let mut broken=false;let mut next_room=0;let mut extras:Vec<String>=Vec::new();
         for row in rows {
             let row=row.unwrap();let f:Vec<_>=row.split('\t').collect();let seed=f[0].parse::<u64>().unwrap();let depth=f[1].parse::<u32>().unwrap();
             if current_seed!=Some(seed){
@@ -376,6 +376,8 @@ mod independent_tests {
                     Some((items,a,b))=>(items.into_iter().map(fields).collect::<Vec<_>>().join(";"),format!("{a},{b}")),
                     None=>(String::new(),"-,-".to_string())
                 },
+                "RoomCarrier"=>(std::mem::take(&mut extras).join(";"),(next_room-1).to_string()),
+                "SupplyLeft"=>(supply.iter().map(|&s|s.fields()).collect::<Vec<_>>().join(";"),"-".into()),
                 _=>{
                     if rooms.get(next_room).copied()!=Some(source){
                         if failures<10{eprintln!("ROOM ORDER seed={seed} depth={depth} ord={ordinal}: rust={:?} java={source}",rooms.get(next_room));}
@@ -383,6 +385,7 @@ mod independent_tests {
                     }
                     next_room+=1;
                     let loot=state.room_with_supply(seed,depth,ordinal as usize,rooms[ordinal as usize],&mut supply).unwrap();
+                    extras=loot.carrier_extras;
                     (loot.items.map_or("?".to_string(),|x|x.join(";")),"-".to_string())
                 }
             };
@@ -396,3 +399,6 @@ mod independent_tests {
         assert_eq!(seeds,10000);assert_eq!(failed_seeds,0);assert_eq!(floors,40000);
     }
 }
+
+#[path="world.rs"]
+pub mod world;

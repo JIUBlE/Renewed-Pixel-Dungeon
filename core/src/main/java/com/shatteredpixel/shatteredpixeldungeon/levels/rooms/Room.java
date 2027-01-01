@@ -320,6 +320,11 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 		plannedContent = null;
 	}
 
+    /** Extra carrier loot, separate from the primary room item plan, audit only. */
+    public java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auditCarrierExtras() {
+        return java.util.Collections.emptyList();
+    }
+
     /** Read-only list for a disposable content audit; null marks an unmigrated source. */
     public final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auditPreparedContent() {
         return plannedContent;

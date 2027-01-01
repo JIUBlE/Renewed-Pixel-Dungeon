@@ -39,6 +39,14 @@ public class TreasuryRoom extends SpecialRoom {
 	private int plannedMainCount;
     private java.util.List<java.util.List<Item>> plannedMimics;
 
+    @Override
+    public java.util.List<Item> auditCarrierExtras() {
+        java.util.ArrayList<Item> extras = new java.util.ArrayList<>();
+        if (plannedMimics != null) for (java.util.List<Item> carrier : plannedMimics)
+            if (carrier != null) extras.addAll(carrier.subList(1, carrier.size()));
+        return extras;
+    }
+
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
 		plannedHeapType = Random.Int(2) == 0 ? Heap.Type.CHEST : Heap.Type.HEAP;

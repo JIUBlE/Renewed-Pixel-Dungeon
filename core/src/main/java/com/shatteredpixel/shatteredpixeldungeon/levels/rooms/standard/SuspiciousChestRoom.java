@@ -34,6 +34,12 @@ import com.watabou.utils.Random;
 public class SuspiciousChestRoom extends StandardRoom {
     private java.util.List<Item> plannedMimic;
 
+    @Override
+    public java.util.List<Item> auditCarrierExtras() {
+        return plannedMimic == null ? java.util.Collections.emptyList()
+                : new java.util.ArrayList<>(plannedMimic.subList(1, plannedMimic.size()));
+    }
+
 	@Override
 	protected java.util.List<Item> generateContent(Level level) {
 		Item prize = level.findPrizeItem();

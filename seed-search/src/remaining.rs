@@ -41,6 +41,13 @@ impl RunState{
         let mut rng=Rng::game(floor_seed(seed,depth,0)^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();let mut carrier_extras=Vec::new();
         match name{
+            "PlantsRoom"=>{
+                for _ in 0..4{
+                    let mut item=self.defaults(SEED,&mut rng,depth);
+                    while item.name()=="Firebloom$Seed"{item=self.defaults(SEED,&mut rng,depth);}
+                    items.push(fields(item));
+                }
+            }
             "ArmoryRoom"=>{
                 let n=2+rng.bounded(2);let mut cats=[1.;4];
                 for _ in 0..n{
@@ -131,18 +138,111 @@ impl RunState{
                 if rng.float()<=0.6{items.push(fields(self.random_general(&mut rng,depth)));}
                 if rng.float()<=0.3{items.push(fields(self.category(ARMOR,&mut rng,depth)));}
             }
+            "ShopRoom"=>{
+                return Ok(RoomLoot{items:Some(self.shop(&mut rng,depth)),carrier_extras:Vec::new()});
+            }
             "BlacksmithRoom"=>{
                 for _ in 0..2{let cat=[ARMOR,WEAPON,MISSILE][rng.bounded(3) as usize];items.push(fields(self.category(cat,&mut rng,depth)));}
             }
             // Explicitly denote classes without a prepaint item plan.
             // Garden/plant/key/guide/paint-time sources must be audited separately;
             // this result does not assert that the final room is empty.
-            "AquariumRoom"|"BurnedRoom"|"CircleBasinRoom"|"FissureRoom"|"GardenRoom"|"MagicWellRoom"|"MinefieldRoom"|"PlantsRoom"|"PlatformRoom"|"RegionDecoPatchRoom"|"RingRoom"|"SecretGardenRoom"|"SecretWellRoom"|"SewerPipeRoom"|"StripedRoom"|"WaterBridgeRoom"|"WeakFloorRoom"|"RegionDecoLineRoom"|"SegmentedRoom"|"PillarsRoom"|"CellBlockRoom"|"ChasmBridgeRoom"|"CaveRoom"|"RegionDecoBridgeRoom"|"CavesFissureRoom"|"CirclePitRoom"|"CircleWallRoom"|"HallwayRoom"|"LibraryHallRoom"|"LibraryRingRoom"|"StatuesRoom"|"SegmentedLibraryRoom"|"RuinsRoom"|"ChasmRoom"|"SkullsRoom"|"RitualSiteRoom"|"RotGardenRoom"|"AmbitiousImpRoom"|"DemonSpawnerRoom"=>{
+            "AquariumRoom"|"BurnedRoom"|"CircleBasinRoom"|"FissureRoom"|"GardenRoom"|"MagicWellRoom"|"MinefieldRoom"|"PlatformRoom"|"RegionDecoPatchRoom"|"RingRoom"|"SecretGardenRoom"|"SecretWellRoom"|"SewerPipeRoom"|"StripedRoom"|"WaterBridgeRoom"|"WeakFloorRoom"|"RegionDecoLineRoom"|"SegmentedRoom"|"PillarsRoom"|"CellBlockRoom"|"ChasmBridgeRoom"|"CaveRoom"|"RegionDecoBridgeRoom"|"CavesFissureRoom"|"CirclePitRoom"|"CircleWallRoom"|"HallwayRoom"|"LibraryHallRoom"|"LibraryRingRoom"|"StatuesRoom"|"SegmentedLibraryRoom"|"RuinsRoom"|"ChasmRoom"|"SkullsRoom"|"RitualSiteRoom"|"RotGardenRoom"|"AmbitiousImpRoom"|"DemonSpawnerRoom"=>{
                 return Ok(RoomLoot::default());
             }
             n if n.ends_with("EntranceRoom")||n.ends_with("ExitRoom")=>return Ok(RoomLoot::default()),
             _=>return Err(format!("unsupported room source {name}")),
         }
         Ok(RoomLoot{items:Some(items),carrier_extras})
+    }
+}
+
+
+// Equipment classes, leveled formula and all rolls from the experimental v5 game.
+fn good_except(rng:&mut Rng,armor:bool,old:&str)->&'static str{
+    let kind=weighted(&[50.,40.,10.],rng);
+    let list=if armor{[ARMOR_COMMON,ARMOR_UNCOMMON,ARMOR_RARE][kind]}else{[WEAPON_COMMON,WEAPON_UNCOMMON,WEAPON_RARE][kind]};
+    let count=list.iter().filter(|&&e|e!=old).count();
+    let mut keep=rng.bounded(count as u32) as usize;
+    for &x in list{if x!=old{if keep==0{return x}keep-=1;}}
+    unreachable!()
+}
+impl RunState{
+    fn shop(&mut self,rng:&mut Rng,depth:u32)->Vec<String>{
+        assert!(matches!(depth,6|11|16));
+        let tier=(depth/5) as usize;
+        let mut weapon=self.category(WEP_T1+tier,rng,depth);
+        let mut missile=self.category(MIS_T1+tier,rng,depth);
+        weapon.level=0;weapon.cursed=false;weapon.effect="-";
+        missile.level=0;missile.cursed=false;missile.effect="-";
+        let mut items=vec![fields(plain(ItemId{category:ARMOR,slot:tier})),fields(weapon),fields(missile)];
+        const DARTS:[&str;12]=["RotDart","HealingDart","DisplacingDart","ChillingDart","IncendiaryDart","PoisonDart","AdrenalineDart","BlindingDart","ShockingDart","ParalyticDart","CleansingDart","HolyDart"];
+        let seed=self.defaults(SEED,rng,depth);items.push(fixed(DARTS[seed.id.slot],2));
+        items.push(fixed("Alchemize",2+rng.bounded(2) as u16));
+        // Starting Warrior, no items collected or discarded en route.
+        // Bag selection is profile-dependent; this is the explicit fixture profile.
+        items.push(fixed(["PotionBandolier","MagicalHolster","ScrollHolder"][tier-1],1));
+        items.push(fixed("PotionOfHealing",1));
+        for _ in 0..2{items.push(fields(self.defaults(POTION,rng,depth)));}
+        for s in ["ScrollOfIdentify","ScrollOfRemoveCurse","ScrollOfMagicMapping"]{items.push(fixed(s,1));}
+        for _ in 0..2{let cat=if rng.bounded(2)==0{POTION}else{SCROLL};items.push(fields(self.defaults(cat,rng,depth)));}
+        items.push(fixed("SmallRation",1));items.push(fixed("SmallRation",1));
+        items.push(fixed(["Bomb","Bomb$DoubleBomb","Bomb$DoubleBomb","Honeypot"][rng.bounded(4) as usize],1));
+        items.push(fixed("Ankh",1));items.push(fixed("StoneOfAugmentation",1));
+        let rare=match rng.bounded(10){
+            roll@0..=2=>{let mut r=self.category([WAND,RING,ARTIFACT][roll as usize],rng,depth);if roll<2{r.level=0;}r.cursed=false;fields(r)}
+            _=>fixed("Stylus",1)
+        };
+        items.push(rare);
+        let mut nested=Rng::game(rng.long());
+        for i in (1..items.len()).rev(){items.swap(i,nested.bounded(i as u32+1) as usize);}
+        items
+    }
+    pub fn regional_quest(&mut self,name:&str,mut rng:Rng,depth:u32)->(Vec<String>,String){
+        match name{
+            "Wandmaker"=>{
+                let mut a=self.category(WAND,&mut rng,depth);a.cursed=false;a.level+=1;rng.bounded(3);
+                let mut b=self.category(WAND,&mut rng,depth);
+                while b.id==a.id{b=self.category(WAND,&mut rng,depth);}
+                b.cursed=false;b.level+=1;rng.bounded(3);
+                (vec![fields(a),fields(b)],"-".into())
+            }
+            "Blacksmith"=>{
+                // Java passes its true useDecks parameter to randomWeapon's
+                // useDefaults parameter; preserve the actual v5 source behavior.
+                let a=self.defaults(WEAPON,&mut rng,15);
+                let mut b=self.defaults(WEAPON,&mut rng,15);
+                while b.id==a.id{b=self.defaults(WEAPON,&mut rng,15);}
+                let c=self.defaults(MISSILE,&mut rng,15);
+                let d=self.category(ARMOR,&mut rng,15);
+                let roll=rng.float();
+                let lvl=if roll<0.3{0}else if roll<0.75{1}else if roll<0.95{2}else{3};
+                let items=[a,b,c,d].map(|mut i|{i.level=lvl;i.effect="-";i.cursed=false;fields(i)});
+                let ench=good_effect(&mut rng,false);let glyph=good_effect(&mut rng,true);
+                let (ench,glyph)=if rng.float()>0.3{("-","-")}else{(ench,glyph)};
+                (items.into_iter().collect(),format!("{ench},{glyph}"))
+            }
+            "Imp"=>{
+                let mut a=if let Some(slot)=self.decks.draw(ARTIFACT){
+                    let mut i=properties_at_depth(ItemId{category:ARTIFACT,slot},&mut rng,depth);
+                    i.level=match i.name(){"TimekeepersHourglass"|"EtherealChains"=>3,"SandalsOfNature"=>2,_=>5};i
+                }else{let mut i=self.category(RING,&mut rng,depth);i.level=2+rng.bounded(3) as u8;i};
+                let mut b=self.category(RING,&mut rng,depth);
+                while b.id==a.id{b=self.category(RING,&mut rng,depth);}
+                b.level=2+rng.bounded(3) as u8;a.cursed=false;b.cursed=false;
+                let mut items=vec![fields(a),fields(b)];
+                let (c1,c2)=if rng.bounded(2)==0{(WEP_T5,MIS_T4)}else{(MIS_T5,WEP_T4)};
+                for (cat,base) in [(c1,2),(c2,3)]{
+                    let mut i=self.category(cat,&mut rng,depth);
+                    i.effect=good_except(&mut rng,false,i.effect);i.level=base+rng.bounded(3) as u8;i.cursed=false;
+                    items.push(fields(i));
+                }
+                let mut armor=plain(ItemId{category:ARMOR,slot:4});
+                armor.effect=good_effect(&mut rng,true);armor.level=2+rng.bounded(3) as u8;items.push(fields(armor));
+                let mut wand=self.category(WAND,&mut rng,depth);wand.level=2+rng.bounded(3) as u8;wand.cursed=false;items.push(fields(wand));
+                (items,"-".into())
+            }
+            _=>panic!("unknown quest {name}")
+        }
     }
 }

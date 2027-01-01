@@ -37,6 +37,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -128,9 +131,19 @@ public abstract class RegularLevel extends Level {
 
 	final void prepareRoomContent(long floorSeed) {
 		if (contentRooms != null) throw new IllegalStateException("Room plan already prepared");
+        com.shatteredpixel.shatteredpixeldungeon.items.RunDeck selectionBefore = auditDeck();
 		contentRooms = com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
 				com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.roomSelectionSeed(floorSeed),
 				this::initRooms);
+        if (sourceAudit != null) {
+            for (Room room : contentRooms) {
+                String name = room.getClass().getSimpleName();
+                if (name.equals("BlacksmithRoom")) auditSource("Blacksmith", -1, selectionBefore,
+                        Blacksmith.Quest.smithRewards, effectPair(Blacksmith.Quest.smithEnchant, Blacksmith.Quest.smithGlyph));
+                if (name.equals("AmbitiousImpRoom")) auditSource("Imp", -1, selectionBefore,
+                        Imp.Quest.rewardOptions, "-");
+            }
+        }
         if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION) {
             com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
             com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.inStream(
@@ -146,6 +159,13 @@ public abstract class RegularLevel extends Level {
                             (glyph == null ? "-" : glyph.getClass().getSimpleName()));
                 } else auditSource("Ghost", -1, before, java.util.Collections.emptyList(), "-,-");
             }
+            if (sourceAudit != null && this instanceof PrisonLevel) {
+                for (Room room : contentRooms) {
+                    String name = room.getClass().getSimpleName();
+                    if (name.equals("MassGraveRoom") || name.equals("RitualSiteRoom") || name.equals("RotGardenRoom"))
+                        auditSource("Wandmaker", -1, before, java.util.Arrays.asList(Wandmaker.Quest.wand1, Wandmaker.Quest.wand2), "-");
+                }
+            }
         }
 		for (int ordinal = 0; ordinal < contentRooms.size(); ordinal++) {
             com.shatteredpixel.shatteredpixeldungeon.items.RunDeck before = auditDeck();
@@ -154,9 +174,16 @@ public abstract class RegularLevel extends Level {
             if (sourceAudit != null) {
                 Room room = contentRooms.get(ordinal);
                 auditSource(room.getClass().getSimpleName(), ordinal, before, room.auditPreparedContent(), "-");
+                List<Item> extras = room.auditCarrierExtras();
+                if (!extras.isEmpty()) auditSource("RoomCarrier", -1, auditDeck(), extras, Integer.toString(ordinal));
             }
 		}
+        if (sourceAudit != null) auditSource("SupplyLeft", -1, auditDeck(), new ArrayList<>(itemsToSpawn), "-");
 	}
+
+    private static String effectPair(Object a, Object b) {
+        return (a == null ? "-" : a.getClass().getSimpleName()) + "," + (b == null ? "-" : b.getClass().getSimpleName());
+    }
 
     /** Headless audit only. Consumes run state, so never call on a live save.
      * No builder, painter, actors or heaps are created.
