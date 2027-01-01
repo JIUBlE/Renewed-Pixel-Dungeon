@@ -1,0 +1,232 @@
+package com.shatteredpixel.shatteredpixeldungeon;
+
+import com.badlogic.gdx.ApplicationAdapter;
+import com.badlogic.gdx.Files;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.backends.headless.HeadlessApplication;
+import com.badlogic.gdx.backends.headless.HeadlessApplicationConfiguration;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowHistory;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowTransaction;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.watabou.noosa.Game;
+import com.watabou.utils.FileUtils;
+import com.watabou.utils.GameSettings;
+import com.watabou.utils.Random;
+import com.watabou.utils.SparseArray;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Base64;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Actual game-model round trip, not a mock transaction. Uses an original empty
+ * test room and a disposable run, without a graphical scene, actor thread,
+ * gameplay callbacks or any existing save. Failures propagate to Gradle.
+ */
+public final class ChronoflowWorldSmoke {
+    private static int checks;
+    private static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+        checks++;
+    }
+
+    /** Public because the real Bundle deserializer reconstructs the fixture. */
+    public static final class TestLevel extends Level {
+        public TestLevel() {}
+        @Override protected boolean build() {
+            setSize(9, 9);
+            for (int y=1; y<8; y++) for (int x=1; x<8; x++) map[y*9+x] = Terrain.EMPTY;
+            return true;
+        }
+        @Override protected void createMobs() {}
+        @Override protected void createItems() {}
+
+        void prepare() {
+            build();
+            mobs = new HashSet<>();
+            heaps = new SparseArray<>();
+            blobs = new HashMap<>();
+            plants = new SparseArray<>();
+            traps = new SparseArray<>();
+            transitions = new ArrayList<>();
+            customTiles = new ArrayList<>();
+            customTerrain = new ArrayList<>();
+            customWalls = new ArrayList<>();
+            buildFlagMaps();
+            cleanWalls();
+        }
+    }
+
+    private static ChronoflowPocketWatch equippedWatch() {
+        return (ChronoflowPocketWatch) Dungeon.hero.belongings.artifact;
+    }
+
+    private static Map<String, String> saveFiles(Path dir) throws Exception {
+        Map<String, String> contents = new HashMap<>();
+        if (java.nio.file.Files.exists(dir)) {
+            try (java.util.stream.Stream<Path> paths = java.nio.file.Files.walk(dir)) {
+                for (Path p : (Iterable<Path>) paths.filter(java.nio.file.Files::isRegularFile)::iterator) {
+                    contents.put(dir.relativize(p).toString(), Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(p)));
+                }
+            }
+        }
+        return contents;
+    }
+
+    private static void run(Path scratch) throws Exception {
+        // Instantiate only the Game singleton for static helpers; do not create
+        // a real GL scene or run the Game application listener.
+        new Game(null, null);
+        Game.version = "4.0.4-INDEV";
+        Game.versionCode = 937; // upstream v4.0.4
+        GameSettings.set(Gdx.app.getPreferences("chronoflow-smoke"));
+        FileUtils.setDefaultFileProperties(Files.FileType.Absolute, scratch.resolve("saves").toString() + "/");
+        SPDSettings.challenges(0);
+        System.setProperty("chronoflow.playtest", "false");
+        Dungeon.seed = 123456789L;
+        GamesInProgress.selectedClass = HeroClass.WARRIOR;
+        Dungeon.init();
+
+        TestLevel level = new TestLevel();
+        level.prepare();
+        Dungeon.level = level;
+        Hero hero = Dungeon.hero;
+        hero.pos = 40;
+        hero.HP = 17;
+        hero.exp = 2;
+        hero.ready = true;
+        level.visited[40] = true;
+        level.heroFOV[40] = true;
+        hero.fieldOfView = level.heroFOV;
+        Dungeon.gold = 20;
+
+        // Equip actual game objects without consuming a turn or opening UI.
+        if (hero.belongings.weapon != null) hero.belongings.weapon.activate(hero);
+        if (hero.belongings.armor != null) hero.belongings.armor.activate(hero);
+        ChronoflowPocketWatch watch = new ChronoflowPocketWatch();
+        hero.belongings.artifact = watch;
+        watch.activate(hero);
+
+        Rat rat = new Rat();
+        rat.pos = 41;
+        rat.HP = 6;
+        level.mobs.add(rat);
+        Heap heap = new Heap();
+        heap.pos = 42;
+        heap.items.add(new Gold().quantity(13));
+        level.heaps.put(42, heap);
+
+        Actor.init();
+        level.addRespawner();
+        int heroId = hero.id(), ratId = rat.id();
+        int buffId = hero.buff(ChronoflowPocketWatch.WatchRecharge.class).id();
+        int hungerId = hero.buff(Hunger.class).id();
+        int originalActors = Actor.all().size();
+        int originalItems = hero.belongings.backpack.items.size();
+        float respawnCooldown = level.chronoflowRespawner().cooldown();
+
+        Map<String, String> priorFiles = saveFiles(scratch.resolve("saves"));
+        Dungeon.ChronoflowWorld world = new Dungeon.ChronoflowWorld();
+        check(world.readyToRestore(), "detached world is ready to restore");
+        Random.pushGenerator(888);
+        long[] rngState = Random.captureState();
+        byte[] bytes = world.capture();
+        check(bytes.length > 0, "actual Bundle checkpoint produced");
+        check(java.util.Arrays.equals(rngState, Random.captureState()), "capture preserves RNG");
+        int expectedRandom = Random.Int();
+        Random.restoreState(rngState);
+
+        ChronoflowHistory history = new ChronoflowHistory();
+        ChronoflowHistory.Frame frame = history.append(Dungeon.ChronoflowWorld.time(), bytes);
+
+        // Simulate completed actions at model level, not combat/render callbacks.
+        hero.HP = 3;
+        hero.pos = 49;
+        hero.exp = 7;
+        Dungeon.gold += 13;
+        level.heaps.remove(42);
+        level.mobs.remove(rat);
+        Actor.remove(rat);
+        level.map[42] = Terrain.WATER;
+        level.visited[49] = true;
+        hero.belongings.backpack.items.add(new PotionOfHealing());
+        Buff.affect(hero, Poison.class).set(3);
+        Random.Int(); Random.Int();
+        int presentActors = Actor.all().size();
+
+        // Deliberately fail AFTER reconstructing the target: recover the
+        // present from the real Bundle backup, including an item-owned buff.
+        ChronoflowTransaction.Result failed = ChronoflowTransaction.rewind(history, frame, world, () -> {
+            equippedWatch().consumeChronoflowCharge(100);
+            throw new IllegalStateException("intentional cost callback failure");
+        });
+        check(failed == ChronoflowTransaction.Result.RESTORE_FAILED_RECOVERED, "real failed rewind recovers present");
+        check(Dungeon.hero != hero && Dungeon.hero.HP == 3 && Dungeon.hero.pos == 49 && Dungeon.hero.exp == 7,
+                "present hero reconstructed");
+        check(Dungeon.gold == 33 && Dungeon.level.heaps.get(42) == null, "present pickup retained on failure");
+        check(Actor.findById(ratId) == null && Dungeon.level.mobs.isEmpty(), "present slain mob stays absent on failure");
+        check(Dungeon.hero.buff(Poison.class) != null, "present poison retained on failure");
+        check(Actor.all().size() == presentActors, "present scheduler recovered");
+        check(equippedWatch().chargePercent() == 100 && history.contains(frame), "failure leaves charge and anchor intact");
+
+        ChronoflowTransaction.Result result = ChronoflowTransaction.rewind(history, frame, world,
+                () -> equippedWatch().consumeChronoflowCharge(100));
+        check(result == ChronoflowTransaction.Result.SUCCESS, "real world rewind succeeds");
+        check(Dungeon.hero.id() == heroId && Dungeon.hero.HP == 17 && Dungeon.hero.pos == 40 && Dungeon.hero.exp == 2,
+                "hero identity/stats/position restored");
+        check(Dungeon.gold == 20, "gold restored");
+        check(Dungeon.hero.belongings.backpack.items.size() == originalItems, "gained backpack item removed");
+        check(Dungeon.level.heaps.get(42) != null && Dungeon.level.heaps.get(42).items.getFirst().quantity() == 13,
+                "ground heap restored");
+        check(Actor.findById(ratId) instanceof Rat && ((Rat)Actor.findById(ratId)).HP == 6
+                && ((Rat)Actor.findById(ratId)).pos == 41 && Dungeon.level.mobs.size() == 1, "monster restored with original identity");
+        check(Dungeon.level.map[42] == Terrain.EMPTY && !Dungeon.level.visited[49], "terrain and exploration restored");
+        check(Dungeon.hero.buff(Poison.class) == null && Dungeon.hero.buff(Hunger.class).id() == hungerId, "buffs restored");
+        check(Dungeon.hero.buff(ChronoflowPocketWatch.WatchRecharge.class).id() == buffId, "item-owned passive restored");
+        check(Actor.all().size() == originalActors
+                && Dungeon.level.chronoflowRespawner().cooldown() == respawnCooldown, "actor graph and respawner timer restored");
+        check(Random.Int() == expectedRandom, "same next gameplay RNG result");
+        check(equippedWatch() != watch && equippedWatch().chargePercent() == 0, "only reconstructed watch pays full cost");
+        check(Dungeon.hero.ready && !history.contains(frame), "input boundary and discarded anchor");
+        check(priorFiles.equals(saveFiles(scratch.resolve("saves"))), "no save files written by rewind");
+        System.out.println("PASS: " + checks + " real Dungeon world round-trip checks");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path scratch = java.nio.file.Files.createTempDirectory("chronoflow-world-smoke-");
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        HeadlessApplicationConfiguration config = new HeadlessApplicationConfiguration();
+        config.preferencesDirectory = scratch.resolve("prefs").toString() + "/";
+        HeadlessApplication app = new HeadlessApplication(new ApplicationAdapter() {
+            @Override public void create() {
+                try { run(scratch); }
+                catch (Throwable t) { error.set(t); }
+                finally { finished.countDown(); Gdx.app.exit(); }
+            }
+        }, config);
+        if (!finished.await(60, TimeUnit.SECONDS)) {
+            app.exit();
+            throw new AssertionError("Timed out waiting for real game-model test");
+        }
+        if (error.get() != null) throw new AssertionError("Chronoflow world smoke failed", error.get());
+    }
+}
