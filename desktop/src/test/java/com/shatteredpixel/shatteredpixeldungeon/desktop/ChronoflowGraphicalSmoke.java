@@ -137,6 +137,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private long plannedShortDuration, plannedLongDuration;
     private int longPreviousIndex = Integer.MAX_VALUE, longPresentedFrames, longRecordedFrames;
     private long longSoundStart;
+    private int longOriginalCell, longCellA, longCellB;
     private int combatCell, ratId, combatGold, combatHeroPos, combatExp, attackAttempts, pickupAttempts;
     private double combatAnchor;
     private int[] combatAnchorPixels, combatPresentPixels;
@@ -577,6 +578,42 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             }
         }
         throw new AssertionError("Fixed seed did not produce safe adjacent movement");
+    }
+
+    /** Use an isolated pair of real clean tiles, because the preceding
+     * combat rollback restores an occupied adjacent cell. */
+    private void prepareLongReplayMovement() {
+        Level level = Dungeon.level;
+        longOriginalCell = Dungeon.hero.pos;
+        for (int a=0; a<level.length(); a++) {
+            if (!cleanReplayTile(level, a)) continue;
+            for (int offset : PathFinder.NEIGHBOURS4) {
+                int b=a+offset;
+                if (!level.adjacent(a,b) || !cleanReplayTile(level,b)) continue;
+                longCellA=a;
+                longCellB=b;
+                Dungeon.hero.pos=a;
+                Dungeon.hero.sprite.place(a);
+                Dungeon.observe();
+                check(true, "disposable movement fixture uses two real empty generated-floor cells");
+                return;
+            }
+        }
+        throw new AssertionError("No two clean adjacent cells for long replay");
+    }
+
+    private static boolean cleanReplayTile(Level level, int c) {
+        return c>=0 && c<level.length() && level.passable[c] && !level.pit[c] && !level.avoid[c]
+                && (level.map[c]==Terrain.EMPTY || level.map[c]==Terrain.EMPTY_DECO)
+                && Actor.findChar(c)==null && level.heaps.get(c)==null && level.traps.get(c)==null
+                && level.plants.get(c)==null && level.getTransition(c)==null;
+    }
+
+    private void longReplayStep() {
+        check(Dungeon.hero.pos == (waitCount%2==0 ? longCellA : longCellB),
+                "+10 hero reached actual movement tile");
+        waitCount++;
+        GameScene.handleCell(waitCount%2==1 ? longCellB : longCellA);
     }
 
     @Override public void render() {
@@ -1074,6 +1111,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 // Actual 15-turn moving +10 tape using the phone GPU path.
                 System.setProperty("chronoflow.mobileReplay", "true");
                 beforeMobileGpu = ChronoflowReplay.gpuCopies();
+                prepareLongReplayMovement();
                 refill();
                 beginBoundaryRecord();
                 phase = 1500;
@@ -1081,16 +1119,15 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 1500:
                 if (ChronoflowManual.visualFrameCount() == 0) break;
                 phase = 1501;
-                waitCount++;
-                GameScene.handleCell(safeAdjacent());
+                longReplayStep();
                 break;
             case 1501:
                 checkElapsed();
                 if (waitCount < 15) {
-                    waitCount++;
-                    GameScene.handleCell(safeAdjacent());
+                    longReplayStep();
                     break;
                 }
+                check(Dungeon.hero.pos == longCellB, "fifteenth movement reached its real destination");
                 // The graphical harness runs after drawing: all fifteen
                 // movements were rendered through the real capture path.
                 longRecordedFrames = ChronoflowManual.visualFrameCount();
@@ -1115,6 +1152,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         +" displayed, "+plannedLongDuration/1_000_000+" ms planned; "
                         +(System.nanoTime()-longSoundStart)/1_000_000+" ms including rebuild");
                 System.clearProperty("chronoflow.mobileReplay");
+                Dungeon.hero.pos=longOriginalCell;
+                Dungeon.hero.sprite.place(longOriginalCell);
+                Dungeon.observe();
                 phase = 1503;
                 break;
             case 1503:
@@ -1823,7 +1863,14 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             error.printStackTrace();
             backgroundFailure = error;
         });
-        new Lwjgl3Application(new ChronoflowGraphicalSmoke(screenshots), config);
-        if (!passed || backgroundFailure != null) throw new AssertionError("Desktop smoke did not finish successfully", backgroundFailure);
+        try {
+            new Lwjgl3Application(new ChronoflowGraphicalSmoke(screenshots), config);
+            if (!passed || backgroundFailure != null) throw new AssertionError("Desktop smoke did not finish successfully", backgroundFailure);
+        } catch (Throwable failure) {
+            failure.printStackTrace();
+            // The actor thread can survive an assertion in the GL loop.
+            // Fail immediately instead of waiting for the CI timeout.
+            System.exit(1);
+        }
     }
 }
