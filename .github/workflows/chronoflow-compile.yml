@@ -1,0 +1,40 @@
+name: Chronoflow compile check
+
+on:
+  push:
+    branches:
+      - feature/chronoflow-pocket-watch
+    paths-ignore:
+      - 'design/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chronoflow-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the tested feature commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the upstream recommended JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Record exact revision and tools
+        run: |
+          git rev-parse HEAD
+          java -version
+          sh ./gradlew --version
+      - name: Run independent watch rules and lifecycle tests
+        run: sh tools/chronoflow-tests/run.sh
+      - name: Compile actual game and desktop Java modules
+        run: sh ./gradlew --no-daemon --stacktrace :SPD-classes:compileJava :core:compileJava :desktop:compileJava
