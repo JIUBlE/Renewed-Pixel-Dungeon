@@ -31,7 +31,7 @@ jobs:
       - name: Install required Android platform
         run: |
           sdkmanager --list_installed
-          sdkmanager "platforms;android-37"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - name: Build the isolated signed test APK
         run: sh ./gradlew --no-daemon --stacktrace :android:assembleDebug -PchronoflowPlaytest=true
       - name: Verify APK signature, identity and packaged assets
