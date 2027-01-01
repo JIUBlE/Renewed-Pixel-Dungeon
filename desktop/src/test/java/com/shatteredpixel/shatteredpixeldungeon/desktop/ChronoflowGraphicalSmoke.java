@@ -1364,8 +1364,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && fragmentBudget==ChronoflowFragmentPlan.drops(Dungeon.seed,6,0,true,0,0)
                         && watch().fragmentsGenerated()==fragmentBudget, "actual late-acquisition seeded fragment count and shared budget");
                 fragmentCell=-1;
-                for (Heap h : Dungeon.level.heaps.valueList()) {
-                    if (h.peek() instanceof TemporalFragment) { fragmentCell=h.pos; break; }
+                for (Heap fragmentCandidate : Dungeon.level.heaps.valueList()) {
+                    if (fragmentCandidate.peek() instanceof TemporalFragment) { fragmentCell=fragmentCandidate.pos; break; }
                 }
                 check(fragmentCell>=0 && Dungeon.level.heaps.get(fragmentCell).sprite!=null,
                         "actual fragment has a rendered heap sprite on generated floor");
