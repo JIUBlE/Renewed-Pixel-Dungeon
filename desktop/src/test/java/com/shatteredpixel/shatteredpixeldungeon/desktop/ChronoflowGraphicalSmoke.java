@@ -52,6 +52,14 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ChronoflowRecordStatus;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoBuff;
+import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
+import com.watabou.noosa.ui.Component;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -431,12 +439,65 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         window = null;
     }
 
-    private void pointerClick(RedButton button) {
+    private void pointerClick(Component button) {
         Point center = button.camera().cameraToScreen((button.left() + button.right()) / 2f,
                 (button.top() + button.bottom()) / 2f);
         PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.DOWN, PointerEvent.LEFT));
         PointerEvent.addPointerEvent(new PointerEvent(center.x, center.y, 9001, PointerEvent.Type.UP, PointerEvent.LEFT));
         PointerEvent.processPointerEvents();
+    }
+
+    /** Inspect and click the actual stock BuffButton, never fabricate a UI callback. */
+    private IconButton nativeRecordButton(int turns, float fraction) throws Exception {
+        Field instance = BuffIndicator.class.getDeclaredField("heroInstance");
+        instance.setAccessible(true);
+        BuffIndicator indicator = (BuffIndicator)instance.get(null);
+        Field entries = BuffIndicator.class.getDeclaredField("buffButtons");
+        entries.setAccessible(true);
+        Map<?, ?> buttons = (Map<?, ?>)entries.get(indicator);
+        for (Map.Entry<?, ?> entry : buttons.entrySet()) {
+            if (!(entry.getKey() instanceof ChronoflowRecordStatus)) continue;
+            ChronoflowRecordStatus status = (ChronoflowRecordStatus)entry.getKey();
+            IconButton button = (IconButton)entry.getValue();
+            check(status.turns() == turns && button.visible
+                    && button.icon() instanceof BuffIcon, "record uses the visible native BuffIcon and exact remaining time");
+            check(button.width() == button.icon().width()+1, "record uses exactly one native buff slot");
+            Field fadeField = button.getClass().getDeclaredField("grey");
+            fadeField.setAccessible(true);
+            Image fade = (Image)fadeField.get(button);
+            Field countField = button.getClass().getDeclaredField("text");
+            countField.setAccessible(true);
+            BitmapText count = (BitmapText)countField.get(button);
+            check(fade.visible && !count.visible
+                    && Math.abs(fade.scale.y/button.icon().height()-fraction) <= 0.12f,
+                    "native grey mask tracks elapsed time without independent text");
+            check(Dungeon.hero.buff(ChronoflowRecordStatus.class) == null
+                    && Actor.all().stream().noneMatch(a -> a instanceof ChronoflowRecordStatus),
+                    "presentation-only status never changes actor graph or gameplay buffs");
+            check(status.name().equals("时光锚点")
+                    && status.desc().contains("剩余记录时间："+turns+" 回合。")
+                    && (turns != 0 || status.desc().contains("时光的印记即将消散，这是你最后的机会。")),
+                    "approved Chinese native status description and final-instant text");
+            // Both native atlas formats must resolve their exact authored pixels.
+            for (boolean large : new boolean[]{false, true}) {
+                BuffIcon icon = new BuffIcon(status, large);
+                int size = large ? 16 : 7;
+                int arrowX = large ? 5 : 2;
+                check(icon.width() == size && icon.height() == size
+                        && icon.texture.getPixel(0,0) == 0xff218a79
+                        && icon.texture.getPixel(arrowX,0) == 0xfff6f6dc,
+                        "custom atlas resolves approved "+size+"px teal reverse-arrow pixels");
+                icon.destroy();
+            }
+            return button;
+        }
+        throw new AssertionError("Native record BuffButton not present");
+    }
+
+    private WndInfoBuff recordInfoWindow() throws Exception {
+        for (Gizmo child : children(Game.scene()))
+            if (child instanceof WndInfoBuff) return (WndInfoBuff)child;
+        throw new AssertionError("The native status detail window did not open");
     }
 
     private void screenshot(String filename) {
@@ -884,6 +945,18 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 watch().level(0);
                 refill();
                 beginBoundaryRecord();
+                phase = 1101;
+                break;
+            case 1101:
+                pointerClick(nativeRecordButton(2, 0f));
+                phase = 1102;
+                break;
+            case 1102:
+                WndInfoBuff openingInfo = recordInfoWindow();
+                check(GameScene.showingWindow() && sameTime(boundaryTime),
+                        "tapping native buff opens status detail without taking game time");
+                screenshot("08a-native-record-info.png");
+                openingInfo.hide();
                 phase = 11;
                 waitTurn();
                 break;
@@ -892,6 +965,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(waitCount == 1 && ChronoflowManual.isRecording(watch()) && logCount("last_turn") == 0
                         && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 1,
                         "+0 shows one remaining turn in status bar without intermediate message");
+                nativeRecordButton(1, .5f);
                 screenshot("08-record-countdown.png");
                 phase = 12;
                 waitTurn();
@@ -901,6 +975,14 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(waitCount == 2 && ChronoflowManual.isRecording(watch()) && watch().chargePercent() == 100
                         && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 0,
                         "+0 exactly two turns is still rewindable");
+                pointerClick(nativeRecordButton(0, 1f));
+                phase = 1103;
+                break;
+            case 1103:
+                WndInfoBuff finalInfo = recordInfoWindow();
+                check(sameTime(boundaryTime+2), "final-instant native tooltip does not advance time");
+                screenshot("08b-native-record-last-instant.png");
+                finalInfo.hide();
                 boundaryHero = Dungeon.hero;
                 watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
                 check(ChronoflowManual.rewinding(), "+0 rewind accepted at exact limit");

@@ -27,11 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -150,7 +146,10 @@ public class BuffIndicator extends Component {
 	public static final int SEAL_SHIELD = 84;
 	public static final int THROWN_WEP  = 85;
 
-	public static final int SIZE_SMALL  = 7;
+	// First cell of the otherwise-empty custom buff atlases.
+    public static final int CHRONOFLOW_RECORD = CUSTOM_THRESHOLD;
+
+    public static final int SIZE_SMALL  = 7;
 	public static final int SIZE_LARGE  = 16;
 	
 	private static BuffIndicator heroInstance;
@@ -158,14 +157,14 @@ public class BuffIndicator extends Component {
 	
 	private LinkedHashMap<Buff, BuffButton> buffButtons = new LinkedHashMap<>();
 	private volatile boolean needsRefresh;
-    private BuffButton chronoflowButton;
-    private int chronoflowTurns = -1;
+    private ChronoflowRecordStatus chronoflowStatus;
 
-    /** UI-only, not a Buff/Actor and never included in world snapshots. */
+    /** UI test/diagnostic: returns a count only if the native icon is visible. */
     public static int displayedChronoflowTurns() {
         BuffIndicator indicator = heroInstance;
-        return indicator != null && indicator.chronoflowButton != null
-                && indicator.chronoflowButton.visible ? indicator.chronoflowTurns : -1;
+        if (indicator == null || indicator.chronoflowStatus == null) return -1;
+        BuffButton button = indicator.buffButtons.get(indicator.chronoflowStatus);
+        return button != null && button.visible ? indicator.chronoflowStatus.turns() : -1;
     }
 	private Char ch;
 
@@ -199,10 +198,17 @@ public class BuffIndicator extends Component {
 	public synchronized void update() {
 		super.update();
         if (this == heroInstance) {
-            int remaining = ChronoflowManual.remainingRecordTurns(ch);
-            if (remaining != chronoflowTurns) {
-                chronoflowTurns = remaining;
+            ChronoflowManual.RecordDisplay display = ChronoflowManual.recordDisplay(ch);
+            if (chronoflowStatus == null && display.turns >= 0) {
+                chronoflowStatus = new ChronoflowRecordStatus(display);
                 needsRefresh = true;
+            } else if (chronoflowStatus != null) {
+                if (display.turns < 0) {
+                    chronoflowStatus = null;
+                    needsRefresh = true;
+                } else if (chronoflowStatus.updateDisplay(display)) {
+                    needsRefresh = true;
+                }
             }
         }
         if (needsRefresh){
@@ -224,7 +230,9 @@ public class BuffIndicator extends Component {
 			}
 		}
 
-		int size = large ? SIZE_LARGE : SIZE_SMALL;
+        if (chronoflowStatus != null) newBuffs.add(chronoflowStatus);
+
+        int size = large ? SIZE_LARGE : SIZE_SMALL;
 
 		//remove any icons no longer present
 		for (Buff buff : buffButtons.keySet().toArray(new Buff[0])){
@@ -261,29 +269,13 @@ public class BuffIndicator extends Component {
 			}
 		}
 
-		// The countdown is a presentation-only entry and takes priority over ordinary buffs.
-        if (chronoflowTurns >= 0 && chronoflowButton == null) {
-            chronoflowButton = new BuffButton(null, large);
-            add(chronoflowButton);
-        } else if (chronoflowTurns < 0 && chronoflowButton != null) {
-            remove(chronoflowButton);
-            chronoflowButton.destroy();
-            chronoflowButton = null;
-        }
-        ArrayList<BuffButton> entries = new ArrayList<>();
-        if (chronoflowButton != null) {
-            chronoflowButton.turns = chronoflowTurns;
-            entries.add(chronoflowButton);
-        }
-        entries.addAll(buffButtons.values());
-
         //layout
         int row = 1;
 		float rowTop = 0;
 		int pos = 0;
 		float lastIconRight = 0;
 		int total = 0;
-		for (BuffButton icon : entries){
+		for (BuffButton icon : buffButtons.values()){
 			if (total >= maxBuffs){
 				icon.visible = false;
 				continue;
@@ -294,10 +286,9 @@ public class BuffIndicator extends Component {
 			icon.topOffset = (row > 1 && !large) ? -1 : 0;
 			icon.updateIcon();
 			//button areas are slightly oversized, especially on small buttons
-			int slots = icon.buff == null && !large ? 2 : 1;
-            icon.setRect(x + pos * (size + 1), y + rowTop-icon.topOffset, slots * (size + 1), size + (large ? 0 : 5));
+			icon.setRect(x + pos * (size + 1), y + rowTop-icon.topOffset, size + 1, size + (large ? 0 : 5));
 			PixelScene.align(icon);
-            pos += slots;
+            pos++;
 
 			lastIconRight = icon.right()-1;
 
@@ -320,7 +311,7 @@ public class BuffIndicator extends Component {
 			ArrayList<BuffButton> buttons = new ArrayList<>();
 			float lastRowY = PixelScene.align(y + rowTop);
 			int i = 1;
-			for (BuffButton button : entries){
+			for (BuffButton button : buffButtons.values()){
 				if (i > maxBuffs){
 					button.visible = false;
 					buffsHidden = true;
@@ -349,7 +340,7 @@ public class BuffIndicator extends Component {
 			}
 		}
 
-		if (this == heroInstance && buffButtons.size() >= 10){
+		if (this == heroInstance && buffButtons.size() - (chronoflowStatus == null ? 0 : 1) >= 10){
 			Badges.validateManyBuffs();
 		}
 	}
@@ -361,7 +352,6 @@ public class BuffIndicator extends Component {
 	private static class BuffButton extends IconButton {
 
 		private Buff buff;
-        private int turns;
 
 		private boolean large;
 		private int topOffset = 0;
@@ -370,10 +360,9 @@ public class BuffIndicator extends Component {
 		public BitmapText text; //only for large
 
 		public BuffButton( Buff buff, boolean large ){
-			super(buff == null ? new ItemSprite(ItemSpriteSheet.ARTIFACT_CHRONOFLOW_WATCH) : new BuffIcon(buff, large));
+			super(new BuffIcon(buff, large));
 			this.buff = buff;
 			this.large = large;
-            if (buff == null && !large) icon.scale.set(7f/16f);
 
             bringToFront(grey);
 			bringToFront(text);
@@ -390,15 +379,6 @@ public class BuffIndicator extends Component {
 		}
 
 		public void updateIcon(){
-			if (buff == null) {
-                grey.visible = false;
-                text.visible = true;
-                text.hardlight(CharSprite.POSITIVE);
-                text.alpha(1f);
-                text.text(Integer.toString(turns));
-                text.measure();
-                return;
-            }
             ((BuffIcon)icon).refresh(buff);
 			//round up to the nearest pixel if <50% faded, otherwise round down
 			if (!large || buff.iconTextDisplay().isEmpty()) {
@@ -435,21 +415,12 @@ public class BuffIndicator extends Component {
 				text.scale.set(1f);
 			}
 			text.x = this.x + width() - text.width() - 1;
-			text.y = buff == null && !large
-                    ? icon.y + (SIZE_SMALL-text.baseLine())/2f
-                    : this.y + width() - text.baseLine() - 2;
-            if (buff == null && !large) {
-                text.x = this.x + 9;
-                PixelScene.align(text);
-            }
+			text.y = this.y + width() - text.baseLine() - 2;
 		}
 
 		@Override
 		protected void onClick() {
-			if (buff == null) {
-                GameScene.show(new WndMessage(Messages.get(ChronoflowPocketWatch.class,
-                        turns == 0 ? "status_last" : "status_remaining", turns)));
-            } else if (buff.icon() != NONE) GameScene.show(new WndInfoBuff(buff));
+            if (buff.icon() != NONE) GameScene.show(new WndInfoBuff(buff));
 		}
 
 		@Override
@@ -465,7 +436,7 @@ public class BuffIndicator extends Component {
 
 		@Override
 		protected String hoverText() {
-			return buff == null ? Messages.get(ChronoflowPocketWatch.class, "status_remaining", turns) : Messages.titleCase(buff.name());
+			return Messages.titleCase(buff.name());
 		}
 	}
 	

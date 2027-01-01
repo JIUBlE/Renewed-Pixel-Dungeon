@@ -38,6 +38,8 @@ public final class ChronoflowManual {
         final ChronoflowManualRecord record = new ChronoflowManualRecord();
         final boolean sealed;
         ChronoflowReplay.Tape tape;
+        RecordDisplay display;
+        double displayElapsed = Double.NaN;
         Session(Hero hero, ChronoflowPocketWatch watch) {
             this.hero = hero;
             this.level = Dungeon.level;
@@ -62,14 +64,36 @@ public final class ChronoflowManual {
         return session != null && session.watch == watch && session.record.active();
     }
 
-    /** -1 means inactive. Zero is the inclusive, last instant at which rewind is still legal. */
-    public static synchronized int remainingRecordTurns(com.shatteredpixel.shatteredpixeldungeon.actors.Char hero) {
+    /** Read-only UI projection of the already-existing session clock. */
+    public static final class RecordDisplay {
+        public final int turns;
+        public final float fade;
+        private RecordDisplay(int turns, float fade) {
+            this.turns = turns;
+            this.fade = fade;
+        }
+    }
+
+    private static final RecordDisplay INACTIVE_DISPLAY = new RecordDisplay(-1, 0f);
+
+    /** Negative turns hide the icon; zero is still the inclusive last usable instant. */
+    public static synchronized RecordDisplay recordDisplay(com.shatteredpixel.shatteredpixeldungeon.actors.Char hero) {
         Session s = session;
-        if (pending || s == null || s.hero != hero || !s.record.active()
-                || Dungeon.level != s.level || s.level.locked != s.sealed) return -1;
+        if (pending || ChronoflowBlessing.pending() || ChronoflowCurse.pending()
+                || s == null || s.hero != hero || !s.record.active()
+                || Dungeon.level != s.level || s.level.locked != s.sealed) return INACTIVE_DISPLAY;
         double elapsed = Dungeon.ChronoflowWorld.time() - s.record.anchorTime();
-        if (elapsed < 0 || ChronoflowRules.expired(elapsed, s.record.limit())) return -1;
-        return Math.max(0, (int)Math.ceil(s.record.limit() - elapsed - 1e-9));
+        if (elapsed < 0 || ChronoflowRules.expired(elapsed, s.record.limit())) return INACTIVE_DISPLAY;
+        if (s.display == null || s.displayElapsed != elapsed) {
+            s.displayElapsed = elapsed;
+            s.display = new RecordDisplay(Math.max(0, (int)Math.ceil(s.record.limit() - elapsed - 1e-9)),
+                    (float)Math.min(1d, Math.max(0d, elapsed/s.record.limit())));
+        }
+        return s.display;
+    }
+
+    public static int remainingRecordTurns(com.shatteredpixel.shatteredpixeldungeon.actors.Char hero) {
+        return recordDisplay(hero).turns;
     }
 
     public static synchronized boolean blocksOtherTimeAbility() {
