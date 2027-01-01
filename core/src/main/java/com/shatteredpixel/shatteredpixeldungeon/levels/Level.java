@@ -227,92 +227,7 @@ public abstract class Level implements Bundlable {
 						Dungeon.generationVersion, Dungeon.branch, Dungeon.depth) ? (RegularLevel)this : null;
 		try {
 
-			//TODO maybe just make this part of RegularLevel?
-			if (!Dungeon.bossLevel() && Dungeon.branch == 0) {
-
-				addItemToSpawn(Generator.random(Generator.Category.FOOD));
-
-				if (Dungeon.posNeeded()) {
-					Dungeon.LimitedDrops.STRENGTH_POTIONS.count++;
-					addItemToSpawn( new PotionOfStrength() );
-				}
-				if (Dungeon.souNeeded()) {
-					Dungeon.LimitedDrops.UPGRADE_SCROLLS.count++;
-					//every 2nd scroll of upgrade is removed with forbidden runes challenge on
-					//TODO while this does significantly reduce this challenge's levelgen impact, it doesn't quite remove it
-					//for 0 levelgen impact, we need to do something like give the player all SOU, but nerf them
-					//or give a random scroll (from a separate RNG) instead of every 2nd SOU
-					if (!Dungeon.isChallenged(Challenges.NO_SCROLLS) || Dungeon.LimitedDrops.UPGRADE_SCROLLS.count%2 != 0){
-						addItemToSpawn(new ScrollOfUpgrade());
-					}
-				}
-				if (Dungeon.asNeeded()) {
-					Dungeon.LimitedDrops.ARCANE_STYLI.count++;
-					addItemToSpawn( new Stylus() );
-				}
-				if ( Dungeon.enchStoneNeeded() ){
-					Dungeon.LimitedDrops.ENCH_STONE.drop();
-					addItemToSpawn( new StoneOfEnchantment() );
-				}
-				if ( Dungeon.intStoneNeeded() ){
-					Dungeon.LimitedDrops.INT_STONE.drop();
-					addItemToSpawn( new StoneOfIntuition() );
-				}
-				if ( Dungeon.trinketCataNeeded() ){
-					Dungeon.LimitedDrops.TRINKET_CATA.drop();
-					addItemToSpawn( new TrinketCatalyst());
-				}
-			
-				if (Dungeon.depth > 1) {
-					//50% chance of getting a level feeling
-					//~7.15% chance for each feeling
-					switch (Random.Int( 14 )) {
-						case 0:
-							feeling = Feeling.CHASM;
-							break;
-						case 1:
-							feeling = Feeling.WATER;
-							break;
-						case 2:
-							feeling = Feeling.GRASS;
-							break;
-						case 3:
-							feeling = Feeling.DARK;
-							viewDistance = Math.round(5*viewDistance/8f);
-							break;
-						case 4:
-							feeling = Feeling.LARGE;
-							addItemToSpawn(Generator.random(Generator.Category.FOOD));
-							break;
-						case 5:
-							feeling = Feeling.TRAPS;
-							break;
-						case 6:
-							feeling = Feeling.SECRETS;
-							break;
-						default:
-							//if-else statements are fine here as only one chance can be above 0 at a time
-							// we pre-generate the floats to ensure Random is called consistently
-							float mossyChance = Random.Float();
-							float trapMechChance = Random.Float();
-							if (mossyChance < MossyClump.overrideNormalLevelChance()){
-								feeling = MossyClump.getNextFeeling();
-							} else if (trapMechChance < TrapMechanism.overrideNormalLevelChance()) {
-								feeling = TrapMechanism.getNextFeeling();
-							} else {
-								feeling = Feeling.NONE;
-							}
-					}
-				}
-			}
-		
-			if (plannedLevel != null) {
-				plannedLevel.prepareNaturalLoot(floorSeed);
-				if (com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
-						Dungeon.generationVersion, Dungeon.branch, Dungeon.depth)) {
-					plannedLevel.prepareRoomContent(floorSeed);
-				}
-			}
+			prepareInitialContent(floorSeed, plannedLevel);
 
 			do {
 				width = height = length = 0;
@@ -342,6 +257,101 @@ public abstract class Level implements Bundlable {
 		}
 	}
 	
+    /** Shared by actual level creation and the isolated headless content audit. */
+    final void prepareInitialContent(long floorSeed, RegularLevel plannedLevel) {
+        prepareRegionalSupplies();
+		//TODO maybe just make this part of RegularLevel?
+		if (!Dungeon.bossLevel() && Dungeon.branch == 0) {
+
+			addItemToSpawn(Generator.random(Generator.Category.FOOD));
+
+			if (Dungeon.posNeeded()) {
+				Dungeon.LimitedDrops.STRENGTH_POTIONS.count++;
+				addItemToSpawn( new PotionOfStrength() );
+			}
+			if (Dungeon.souNeeded()) {
+				Dungeon.LimitedDrops.UPGRADE_SCROLLS.count++;
+				//every 2nd scroll of upgrade is removed with forbidden runes challenge on
+				//TODO while this does significantly reduce this challenge's levelgen impact, it doesn't quite remove it
+				//for 0 levelgen impact, we need to do something like give the player all SOU, but nerf them
+				//or give a random scroll (from a separate RNG) instead of every 2nd SOU
+				if (!Dungeon.isChallenged(Challenges.NO_SCROLLS) || Dungeon.LimitedDrops.UPGRADE_SCROLLS.count%2 != 0){
+					addItemToSpawn(new ScrollOfUpgrade());
+				}
+			}
+			if (Dungeon.asNeeded()) {
+				Dungeon.LimitedDrops.ARCANE_STYLI.count++;
+				addItemToSpawn( new Stylus() );
+			}
+			if ( Dungeon.enchStoneNeeded() ){
+				Dungeon.LimitedDrops.ENCH_STONE.drop();
+				addItemToSpawn( new StoneOfEnchantment() );
+			}
+			if ( Dungeon.intStoneNeeded() ){
+				Dungeon.LimitedDrops.INT_STONE.drop();
+				addItemToSpawn( new StoneOfIntuition() );
+			}
+			if ( Dungeon.trinketCataNeeded() ){
+				Dungeon.LimitedDrops.TRINKET_CATA.drop();
+				addItemToSpawn( new TrinketCatalyst());
+			}
+		
+			if (Dungeon.depth > 1) {
+				//50% chance of getting a level feeling
+				//~7.15% chance for each feeling
+				switch (Random.Int( 14 )) {
+					case 0:
+						feeling = Feeling.CHASM;
+						break;
+					case 1:
+						feeling = Feeling.WATER;
+						break;
+					case 2:
+						feeling = Feeling.GRASS;
+						break;
+					case 3:
+						feeling = Feeling.DARK;
+						viewDistance = Math.round(5*viewDistance/8f);
+						break;
+					case 4:
+						feeling = Feeling.LARGE;
+						addItemToSpawn(Generator.random(Generator.Category.FOOD));
+						break;
+					case 5:
+						feeling = Feeling.TRAPS;
+						break;
+					case 6:
+						feeling = Feeling.SECRETS;
+						break;
+					default:
+						//if-else statements are fine here as only one chance can be above 0 at a time
+						// we pre-generate the floats to ensure Random is called consistently
+						float mossyChance = Random.Float();
+						float trapMechChance = Random.Float();
+						if (mossyChance < MossyClump.overrideNormalLevelChance()){
+							feeling = MossyClump.getNextFeeling();
+						} else if (trapMechChance < TrapMechanism.overrideNormalLevelChance()) {
+							feeling = TrapMechanism.getNextFeeling();
+						} else {
+							feeling = Feeling.NONE;
+						}
+				}
+			}
+		}
+	
+		if (plannedLevel != null) {
+			plannedLevel.prepareNaturalLoot(floorSeed);
+			if (com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
+					Dungeon.generationVersion, Dungeon.branch, Dungeon.depth)) {
+				plannedLevel.prepareRoomContent(floorSeed);
+			}
+		}
+
+    }
+
+    protected void prepareRegionalSupplies() {}
+
+
 	public void setSize(int w, int h){
 		
 		width = w;

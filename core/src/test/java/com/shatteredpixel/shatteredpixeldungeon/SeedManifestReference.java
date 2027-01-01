@@ -84,6 +84,106 @@ public final class SeedManifestReference {
         return out;
     }
 
+    private static void fresh(long seed, int version) {
+        Dungeon.level=null;
+        Dungeon.seed=seed;
+        GamesInProgress.selectedClass=HeroClass.WARRIOR;
+        Dungeon.init();
+        Dungeon.generationVersion=version;
+        // Imp reset in prior versions leaves stale reward objects after a previous run.
+        Imp.Quest.rewardOptions.clear();
+    }
+
+    private static RegularLevel ordinaryFloor(int d) {
+        if (d < 5) return new SewerLevel();
+        if (d < 10) return new PrisonLevel();
+        if (d < 15) return new CavesLevel();
+        if (d < 20) return new CityLevel();
+        return new HallsLevel();
+    }
+
+    /** Disposable Java run, no layout. Followed by an independent full real-world run.
+     * This diagnostic does not claim that item attributes/positions match just because
+     * the content card states match; those are separate verification stages.
+     */
+    private static void audit(long seed) {
+        int art=Generator.Category.ARTIFACT.ordinal();
+        fresh(seed, ArtifactReservations.VERSION);
+        Generator.initializeContentDeck();
+        RunDeck initial=Generator.inspectContentDeck();
+        Map<Integer,RunDeck> preview=new LinkedHashMap<>();
+        long start=System.nanoTime();
+        for(int d=1;d<=24;d++) {
+            if(d%5==0) continue;
+            Dungeon.depth=d;
+            Dungeon.generatedLevels.add(d);
+            Statistics.deepestFloor=d;
+            RegularLevel l=ordinaryFloor(d);
+            try(Generator.ContentScope scope=Generator.openContentDeck()) {
+                l.auditContentOnly();
+                scope.commit();
+            }
+            preview.put(d,Generator.inspectContentDeck());
+        }
+        long previewNanos=System.nanoTime()-start;
+        ArtifactReservations plan=ArtifactReservations.fromPreview(initial.cards(art),preview.get(24).cards(art));
+        fresh(seed, ArtifactReservations.VERSION);
+        Generator.initializeContentDeck();
+        start=System.nanoTime();
+        int deckMismatch=0, artifactMismatch=0;
+        Set<String> categories=new TreeSet<>();
+        Map<Integer,List<String>> worldItems=new LinkedHashMap<>();
+        Set<Item> offers=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(int d:preview.keySet()) {
+            Dungeon.depth=d;
+            Level built=Dungeon.newLevel();
+            worldItems.put(d,inventory(built,offers));
+            RunDeck expected=preview.get(d), actual=Generator.inspectContentDeck();
+            if(!expected.equals(actual)) {
+                deckMismatch++;
+                if(!expected.cards(art).equals(actual.cards(art))) artifactMismatch++;
+                for(Generator.Category c:Generator.Category.values())
+                    if(!expected.cards(c.ordinal()).equals(actual.cards(c.ordinal()))) categories.add(c.name());
+                if(!Arrays.equals(expected.categories(),actual.categories())) categories.add("GENERAL");
+            }
+        }
+        long worldNanos=System.nanoTime()-start;
+        System.out.printf(Locale.ROOT,"CONTENT_AUDIT seed=%d floors=%d deckDiff=%d artifactDiff=%d categories=%s previewMs=%.3f worldMs=%.3f%n",
+                seed,preview.size(),deckMismatch,artifactMismatch,categories,previewNanos/1e6,worldNanos/1e6);
+        if(deckMismatch!=0) {
+            System.out.println("RESERVATION_NOT_CERTIFIED seed="+seed+"; preview and world differ");
+            return;
+        }
+        // With an admitted mask, artificially exhaust the gameplay artifact pool
+        // before the first real floor and add independent runtime draws throughout.
+        fresh(seed, ArtifactReservations.VERSION);
+        Generator.initializeReservedContentDeck(plan);
+        Set<Class<?>> runtime=new HashSet<>();
+        offers=Collections.newSetFromMap(new IdentityHashMap<>());
+        Item i;
+        while((i=Generator.randomArtifact())!=null) {
+            if(!runtime.add(i.getClass())) throw new AssertionError("duplicate runtime artifact");
+        }
+        for(int d:preview.keySet()) {
+            Dungeon.depth=d;
+            Generator.random(Generator.Category.WAND);
+            Generator.random(Generator.Category.SCROLL);
+            Level built=Dungeon.newLevel();
+            if(!worldItems.get(d).equals(inventory(built,offers)))
+                throw new AssertionError("reserved actual item manifest diverged at "+seed+"/"+d);
+            if(!preview.get(d).equals(Generator.inspectContentDeck()))
+                throw new AssertionError("reserved content diverged at "+seed+"/"+d);
+            Bundle save=new Bundle();
+            Generator.storeInBundle(save);
+            Generator.restoreFromBundle(save);
+            if(!preview.get(d).equals(Generator.inspectContentDeck()))
+                throw new AssertionError("reserved content save diverged at "+seed+"/"+d);
+            if(Generator.randomArtifact()!=null)
+                throw new AssertionError("exhausted gameplay pool revived");
+        }
+        System.out.println("PASS: RESERVED_CONTENT seed="+seed+" protected all 20 ordinary-floor card states and actual item manifests against runtime draws");
+    }
+
     private static void run(Path scratch, Path output, long start, int count) throws Exception {
         new Game(null,null);
         Game.version="4.0.4-Renewed-experiment"; Game.versionCode=937;
@@ -94,11 +194,7 @@ public final class SeedManifestReference {
         try(BufferedWriter w=Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
             w.write("generation\tseed\thero\tchallenges\tfloor\tsource\tgroup\titem\tlevel\tqty\tcursed\tfx\n");
             for(long seed=start;seed<start+count;seed++) {
-                Dungeon.level=null;
-                Dungeon.seed=seed;
-                GamesInProgress.selectedClass=HeroClass.WARRIOR;
-                Dungeon.init();
-                Dungeon.generationVersion=RunDeck.VERSION;
+                fresh(seed, RunDeck.VERSION);
                 Generator.initializeContentDeck();
                 Set<Item> seenOffers=Collections.newSetFromMap(new IdentityHashMap<>());
                 for(int d=1;d<=24;d++) {
@@ -110,6 +206,8 @@ public final class SeedManifestReference {
             }
         }
         System.out.println("Actual-world baseline manifest exported: "+count+" seeds x 20 main floors");
+        // Separate audit; v3 manifest schema and reference remain unchanged.
+        for(long seed=start;seed<start+Math.min(count,4);seed++) audit(seed);
     }
 
     public static void main(String[] args) throws Exception {

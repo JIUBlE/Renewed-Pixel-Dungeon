@@ -19,10 +19,13 @@ compile "$UTIL/Random.java" "$UTIL/SnapshotRandom.java" \
   "$ROOT/tools/loot-tests/FloorContentPlanTest.java" \
   "$ROOT/tools/loot-tests/ContentStreamVectors.java" \
   "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/RunDeck.java" \
-  "$ROOT/tools/loot-tests/RunDeckTest.java"
+  "$ROOT/tools/loot-tests/RunDeckTest.java" \
+  "$ROOT/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ArtifactReservations.java" \
+  "$ROOT/tools/loot-tests/ArtifactReservationsTest.java"
 if [ "${1:-}" != "--deck-vectors" ]; then
   java -cp "$BUILD" NaturalLootPlanTest
   java -cp "$BUILD" FloorContentPlanTest
+  java -cp "$BUILD" ArtifactReservationsTest
 fi
 if [ "${1:-}" = "--vectors" ]; then java -cp "$BUILD" ContentStreamVectors; fi
 if [ "${1:-}" = "--deck-vectors" ]; then

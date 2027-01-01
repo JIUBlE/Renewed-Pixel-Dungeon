@@ -630,6 +630,8 @@ public class Generator {
     // floor-construction scope; no actor, save, or query may interleave with it.
     private static RunDeck contentDeck;
     private static ContentScope contentScope;
+    private static ArtifactReservations artifactReservations;
+    private static final String ARTIFACT_RESERVATIONS = "artifact_reservations_v4";
     private static final String CONTENT_DECK = "content_deck_v3";
 
     private static RunDeck snapshotDeck() {
@@ -665,6 +667,24 @@ public class Generator {
         contentDeck = snapshotDeck();
     }
 
+    /** Explicit experimental initialization only, with a precomputed complete mask. */
+    public static void initializeReservedContentDeck(ArtifactReservations plan) {
+        if (Dungeon.generationVersion != ArtifactReservations.VERSION || plan == null)
+            throw new IllegalStateException("artifact reservation requires an explicit v4 plan");
+        initializeContentDeck();
+        artifactReservations = plan;
+        int slot = Category.ARTIFACT.ordinal();
+        installDeck(contentDeck.replacing(slot, plan.maskGameplay(contentDeck.cards(slot))));
+    }
+
+    /** Immutable value-only audit snapshot, no item construction or RNG. */
+    public static RunDeck inspectContentDeck() {
+        if (contentScope != null || contentDeck == null)
+            throw new IllegalStateException("content deck not idle");
+        return artifactReservations == null
+                ? contentDeck.sharing(Category.ARTIFACT.ordinal(), snapshotDeck()) : contentDeck;
+    }
+
     public static boolean contentDeckInitialized() { return contentDeck != null; }
 
     public static final class ContentScope implements AutoCloseable {
@@ -675,7 +695,8 @@ public class Generator {
             if (contentScope != null || contentDeck == null)
                 throw new IllegalStateException("content deck unavailable or already active");
             gameplay = snapshotDeck();
-            installDeck(contentDeck.sharing(Category.ARTIFACT.ordinal(), gameplay));
+            installDeck(artifactReservations == null
+                    ? contentDeck.sharing(Category.ARTIFACT.ordinal(), gameplay) : contentDeck);
             contentScope = this;
         }
 
@@ -690,7 +711,8 @@ public class Generator {
             try {
                 if (committed) {
                     RunDeck next = snapshotDeck();
-                    installDeck(gameplay.sharing(Category.ARTIFACT.ordinal(), next));
+                    installDeck(artifactReservations == null
+                            ? gameplay.sharing(Category.ARTIFACT.ordinal(), next) : gameplay);
                     contentDeck = next;
                 } else {
                     installDeck(gameplay);
@@ -745,6 +767,7 @@ public class Generator {
 	public static void fullReset() {
         if (contentScope != null) throw new IllegalStateException("cannot reset an active content deck");
         contentDeck = null;
+        artifactReservations = null;
 		usingFirstDeck = Random.Int(2) == 0;
 		generalReset();
 		for (Category cat : Category.values()) {
@@ -997,6 +1020,7 @@ public class Generator {
 		Category cat = Category.ARTIFACT;
         if (Dungeon.generationVersion >= RunDeck.VERSION && cat.seed != null) {
             int i = drawSeededSlot(cat, true);
+            if (i >= 0 && contentScope != null && artifactReservations != null) artifactReservations.requirePlanned(i);
             return i < 0 ? null : (Artifact) Reflection.newInstance((Class<? extends Artifact>) cat.classes[i]).random();
         }
 
@@ -1026,6 +1050,7 @@ public class Generator {
 		Category cat = Category.ARTIFACT;
 		for (int i = 0; i < cat.classes.length; i++){
 			if (cat.classes[i].equals(artifact) && cat.probs[i] > 0) {
+                if (contentScope != null && artifactReservations != null) artifactReservations.requirePlanned(i);
 				cat.probs[i] = 0;
 				return true;
 			}
@@ -1044,7 +1069,8 @@ public class Generator {
         if (contentScope != null) throw new IllegalStateException("cannot save during content generation");
         if (Dungeon.generationVersion >= RunDeck.VERSION) {
             if (contentDeck == null) throw new IllegalStateException("missing content deck");
-            bundle.put(CONTENT_DECK, encodeDeck(contentDeck.sharing(Category.ARTIFACT.ordinal(), snapshotDeck())));
+            bundle.put(CONTENT_DECK, encodeDeck(inspectContentDeck()));
+            if (artifactReservations != null) bundle.put(ARTIFACT_RESERVATIONS, artifactReservations.mask());
         }
 		bundle.put(FIRST_DECK, usingFirstDeck);
 
@@ -1125,6 +1151,14 @@ public class Generator {
 		
         if (Dungeon.generationVersion >= RunDeck.VERSION) {
             contentDeck = decodeDeck(bundle.getBundle(CONTENT_DECK));
+            if (bundle.contains(ARTIFACT_RESERVATIONS)) {
+                if (Dungeon.generationVersion != ArtifactReservations.VERSION)
+                    throw new IllegalStateException("unexpected artifact reservation version");
+                artifactReservations = new ArtifactReservations(bundle.getIntArray(ARTIFACT_RESERVATIONS));
+                RunDeck.Cards live = snapshotDeck().cards(Category.ARTIFACT.ordinal());
+                if (!live.equals(artifactReservations.maskGameplay(live)))
+                    throw new IllegalStateException("reserved artifact in gameplay pool");
+            }
         }
 
 	}

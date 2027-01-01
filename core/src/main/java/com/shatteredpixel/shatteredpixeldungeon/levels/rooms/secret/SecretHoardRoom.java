@@ -37,6 +37,15 @@ import com.watabou.utils.Reflection;
 
 public class SecretHoardRoom extends SecretRoom {
 	
+    @Override
+    protected java.util.List<Item> generateContent(Level level) {
+        // Gold total is selected before geometry; geometry only distributes it.
+        if (Dungeon.generationVersion < com.shatteredpixel.shatteredpixeldungeon.items.ArtifactReservations.VERSION) return null;
+        int total = 0;
+        for (int i = 0; i < 8; i++) total += new Gold().random().quantity();
+        return java.util.Collections.singletonList(new Gold().quantity(total));
+    }
+
 	@Override
 	public void paint(Level level) {
 		Painter.fill(level, this, Terrain.WALL);
@@ -61,8 +70,14 @@ public class SecretHoardRoom extends SecretRoom {
 			do {
 				goldPos = level.pointToCell(random());
 			} while (level.heaps.get(goldPos) != null);
-			Item gold = new Gold().random();
-			gold.quantity(Math.round(gold.quantity() * goldRatio));
+			Item gold;
+            if (plannedContent() != null) {
+                int total = plannedContent().get(0).quantity();
+                gold = new Gold().quantity(total / totalGold + (i < total % totalGold ? 1 : 0));
+            } else {
+                gold = new Gold().random();
+                gold.quantity(Math.round(gold.quantity() * goldRatio));
+            }
 			level.drop(gold, goldPos);
 		}
 		
@@ -81,3 +96,4 @@ public class SecretHoardRoom extends SecretRoom {
 		return false;
 	}
 }
+

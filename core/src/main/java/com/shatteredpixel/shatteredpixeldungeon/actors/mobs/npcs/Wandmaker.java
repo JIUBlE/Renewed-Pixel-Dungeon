@@ -305,6 +305,16 @@ public class Wandmaker extends NPC {
             }
         }
 
+        /** Complete quest selection in the disposable content audit, without an NPC. */
+        public static void finishContentAudit() {
+            if (questRoomSpawned) {
+                if (!rewardPrepared) throw new IllegalStateException("wandmaker rewards not planned");
+                spawned = true;
+                questRoomSpawned = false;
+                rewardPrepared = false;
+            }
+        }
+
         private static void generateRewards() {
 				given = false;
 				wand1 = (Wand) Generator.random(Generator.Category.WAND);

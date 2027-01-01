@@ -41,6 +41,29 @@ impl Cards {
     }
 }
 
+/// Experimental v4 reservation mask. The prediction deck keeps its complete
+/// original weights, while the runtime pool cannot draw future content artifacts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactReservations(Vec<bool>);
+impl ArtifactReservations {
+    pub fn from_preview(initial: &Cards, end: &Cards) -> Self {
+        assert_eq!(initial.weights.len(), end.weights.len());
+        Self(initial.weights.iter().zip(&end.weights).map(|(&a, &b)| {
+            assert!((a == 0.0 || a == 1.0) && (b == 0.0 || b == 1.0) && b <= a);
+            a > b
+        }).collect())
+    }
+    pub fn contains(&self, slot: usize) -> bool { self.0[slot] }
+    pub fn mask_gameplay(&self, initial: &Cards) -> Cards {
+        assert_eq!(self.0.len(), initial.weights.len());
+        let mut result = initial.clone();
+        for (w, &reserved) in result.weights.iter_mut().zip(&self.0) {
+            if reserved { *w = 0.0; }
+        }
+        result
+    }
+}
+
 fn pick(weights: &[f32], sample: f32) -> Option<usize> {
     let mut total = 0.0f32;
     for &w in weights {
@@ -75,6 +98,31 @@ mod tests {
         assert_eq!(renewable.draw(&a, Some(&b), false), Some(0));
         assert_eq!(renewable.draw(&a, Some(&b), false), Some(1));
         assert_eq!(renewable.draw(&a, Some(&b), false), Some(0));
+    }
+    #[test]
+    fn artifact_reservations_isolate_runtime() {
+        let weights = [1.,1.,0.,1.,1.,0.,1.,1.,1.,1.,1.,1.,1.,1.];
+        for seed in 0..10_000 {
+            let initial = Cards::new(&weights,None,false,seed);
+            let mut content = initial.clone();
+            let mut planned = HashSet::new();
+            for _ in 0..seed%13 {
+                if let Some(slot) = content.draw(&weights,None,true) { planned.insert(slot); }
+            }
+            let mask = ArtifactReservations::from_preview(&initial,&content);
+            let mut runtime = mask.mask_gameplay(&initial);
+            let mut seen = HashSet::new();
+            for _ in 0..weights.len()+2 {
+                if let Some(slot) = runtime.draw(&weights,None,true) {
+                    assert!(!mask.contains(slot) && !planned.contains(&slot) && seen.insert(slot));
+                }
+            }
+            let mut replay = initial.clone();
+            for _ in 0..seed%13 {
+                if let Some(slot) = replay.draw(&weights,None,true) { assert!(mask.contains(slot)); }
+            }
+            assert_eq!(content,replay);
+        }
     }
     fn weights(s: &str) -> Vec<f32> {
         s.split(',').map(|w| w.parse::<f32>().unwrap()).collect()

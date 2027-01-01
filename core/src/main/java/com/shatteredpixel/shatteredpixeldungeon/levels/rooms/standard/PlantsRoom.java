@@ -34,6 +34,20 @@ import com.watabou.utils.Rect;
 
 public class PlantsRoom extends StandardRoom {
 	
+    private int seedIndex;
+
+    @Override
+    protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> generateContent(Level level) {
+        if (com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion < com.shatteredpixel.shatteredpixeldungeon.items.ArtifactReservations.VERSION) return null;
+        java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.Item> seeds = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) seeds.add(randomSeed());
+        return seeds;
+    }
+
+    private Plant.Seed nextSeed() {
+        return plannedContent() == null ? randomSeed() : (Plant.Seed)plannedContent().get(seedIndex++);
+    }
+
 	@Override
 	public int minWidth() {
 		return Math.max(super.minWidth(), 5);
@@ -61,6 +75,7 @@ public class PlantsRoom extends StandardRoom {
 
 	@Override
 	public void paint(Level level) {
+        seedIndex = 0;
 		Painter.fill( level, this, Terrain.WALL );
 		Painter.fill( level, this, 1, Terrain.GRASS );
 		Painter.fill( level, this, 2, Terrain.HIGH_GRASS );
@@ -78,29 +93,29 @@ public class PlantsRoom extends StandardRoom {
 			if (Math.min(width(), height()) >= 11) {
 				Painter.drawLine(level, new Point(left+2, center.y), new Point(right-2, center.y), Terrain.HIGH_GRASS);
 				Painter.drawLine(level, new Point(center.x, top+2), new Point(center.x, bottom-2), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y+1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y+1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x-1, center.y-1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x+1, center.y-1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x-1, center.y+1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x+1, center.y+1)));
 			
 			//place 2 plants otherwise
 			//left/right
 			} else if (width() > height() || (width() == height() && Random.Int(2) == 0)){
 				Painter.drawLine(level, new Point(center.x, top+2), new Point(center.x, bottom-2), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x-1, center.y)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x+1, center.y)));
 			
 			//top/bottom
 			} else {
 				Painter.drawLine(level, new Point(left+2, center.y), new Point(right-2, center.y), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x, center.y+1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x, center.y-1)));
+				level.plant( nextSeed(), level.pointToCell(new Point(center.x, center.y+1)));
 			
 			}
 			
 		//place just one plant for smaller sized rooms
 		} else {
-			level.plant( randomSeed(), level.pointToCell(center));
+			level.plant( nextSeed(), level.pointToCell(center));
 		}
 		
 		for (Door door : connected.values()) {
@@ -126,3 +141,4 @@ public class PlantsRoom extends StandardRoom {
 		return result;
 	}
 }
+

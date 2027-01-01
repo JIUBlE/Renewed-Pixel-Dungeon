@@ -116,10 +116,9 @@ public class HallsLevel extends RegularLevel {
 	}
 	
 	@Override
-	public void create() {
+	protected void prepareRegionalSupplies() {
 		addItemToSpawn( new Torch() );
 		addItemToSpawn( new Torch() );
-		super.create();
 	}
 	
 	@Override
@@ -278,3 +277,4 @@ public class HallsLevel extends RegularLevel {
 		}
 	}
 }
+

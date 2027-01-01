@@ -137,6 +137,12 @@ public final class RunDeck {
     public int size() { return cards.length; }
     public Cards cards(int index) { return cards[index]; }
 
+    public RunDeck replacing(int index, Cards replacement) {
+        Cards[] copy = cards.clone();
+        copy[index] = Objects.requireNonNull(replacement);
+        return new RunDeck(first, categories, copy);
+    }
+
     /** Return a new snapshot with the globally shared unique-card state. */
     public RunDeck sharing(int index, RunDeck authoritative) {
         if (size() != authoritative.size()) throw new IllegalArgumentException("incompatible decks");

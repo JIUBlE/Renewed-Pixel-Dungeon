@@ -119,6 +119,26 @@ public abstract class RegularLevel extends Level {
 		}
 	}
 
+    /** Headless audit only. Consumes run state, so never call on a live save.
+     * No builder, painter, actors or heaps are created.
+     */
+    public final void auditContentOnly() {
+        if (!com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan.enabled(
+                Dungeon.generationVersion, Dungeon.branch, Dungeon.depth))
+            throw new IllegalStateException("not a planned main floor");
+        long seed = Dungeon.seedCurDepth();
+        Random.pushGenerator(seed);
+        try {
+            prepareInitialContent(seed, this);
+            if (this instanceof PrisonLevel)
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker.Quest.finishContentAudit();
+        } finally {
+            clearNaturalLoot();
+            Random.popGenerator();
+        }
+    }
+
+
     protected void prepareQuestContent() {}
 
 	final void prepareNaturalLoot(long floorSeed) {
