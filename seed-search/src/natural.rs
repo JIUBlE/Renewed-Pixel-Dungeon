@@ -68,7 +68,7 @@ impl ItemId {
     }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub struct Item { pub id:ItemId,pub level:u8,pub cursed:bool,pub effect:&'static str,pub gold:u16 }
+pub struct Item { pub id:ItemId,pub level:u8,pub cursed:bool,pub effect:&'static str,pub gold:u16,pub quantity:u16 }
 impl Item {
     pub fn name(self)->&'static str { self.id.name() }
 }
@@ -118,9 +118,10 @@ fn effect(rng:&mut Rng,armor:bool)->(bool,&'static str) {
     (roll<0.3,list[rng.bounded(list.len() as u32) as usize])
 }
 fn properties(id:ItemId,rng:&mut Rng)->Item {
-    let mut item=Item{id,level:0,cursed:false,effect:"-",gold:0};
+    let mut item=Item{id,level:0,cursed:false,effect:"-",gold:0,quantity:1};
     match id.category {
         WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR=>{
+            if (MIS_T1..=MIS_T5).contains(&id.category) {item.quantity=3;} // MissileWeapon.defaultQuantity()
             item.level=level(rng,4);
             (item.cursed,item.effect)=effect(rng,id.category==ARMOR);
         },
@@ -136,7 +137,7 @@ fn properties(id:ItemId,rng:&mut Rng)->Item {
             }
             item.cursed=rng.float()<0.3;
         },
-        GOLD=>{item.gold=40+rng.bounded(41) as u16;},
+        GOLD=>{item.gold=40+rng.bounded(41) as u16;item.quantity=item.gold;},
         _=>{},
     }
     item
@@ -231,13 +232,13 @@ mod tests {
         let filename=std::env::var("RENEWED_NATURAL_VECTORS").unwrap();
         let data=std::fs::read_to_string(filename).unwrap();
         let mut rows=data.lines();
-        assert_eq!(rows.next(),Some("seed\tordinal\tcategory\tslot\tname\tlevel\tcursed\teffect\tgold"));
+        assert_eq!(rows.next(),Some("seed\tordinal\tcategory\tslot\tname\tlevel\tcursed\teffect\tgold\tquantity"));
         let mut seeds=0u64;let mut compared=0usize;
         let mut expected=( [None;5],0usize);
         let mut ordinal=0usize;
         for row in rows {
             let f:Vec<_>=row.split('\t').collect();
-            assert_eq!(f.len(),9);
+            assert_eq!(f.len(),10);
             let seed=f[0].parse::<u64>().unwrap();
             let i=f[1].parse::<usize>().unwrap();
             if i==0 {
@@ -254,6 +255,7 @@ mod tests {
             assert_eq!(item.cursed,f[6]=="1","seed {seed} ordinal {i}");
             assert_eq!(item.effect,f[7],"seed {seed} ordinal {i}");
             assert_eq!(item.gold,f[8].parse::<u16>().unwrap(),"seed {seed} ordinal {i}");
+            assert_eq!(item.quantity,f[9].parse::<u16>().unwrap(),"seed {seed} ordinal {i} quantity");
             compared+=1;
         }
         assert_eq!(ordinal,expected.1);

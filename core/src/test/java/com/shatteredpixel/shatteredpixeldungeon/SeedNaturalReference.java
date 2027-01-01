@@ -42,7 +42,7 @@ public final class SeedNaturalReference {
     private static String writeRow(Item i) {
         for(Generator.Category cat:Generator.Category.values()) {
             for(int slot=0;slot<cat.classes.length;slot++) if(cat.classes[slot]==i.getClass())
-                return cat.ordinal()+"\t"+slot+"\t"+fields(i);
+                return cat.ordinal()+"\t"+slot+"\t"+fields(i)+"\t"+i.quantity();
         }
         throw new AssertionError("unmapped natural item: "+i.getClass());
     }
@@ -67,7 +67,7 @@ public final class SeedNaturalReference {
         Files.createDirectories(output.toAbsolutePath().getParent());
         int rows=0;
         try(BufferedWriter w=Files.newBufferedWriter(output,StandardCharsets.UTF_8)) {
-            w.write("seed\tordinal\tcategory\tslot\tname\tlevel\tcursed\teffect\tgold\n");
+            w.write("seed\tordinal\tcategory\tslot\tname\tlevel\tcursed\teffect\tgold\tquantity\n");
             for(long seed=0;seed<count;seed++) {
                 fresh(seed);
                 Dungeon.generatedLevels.add(1);
