@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -101,6 +102,11 @@ public class TimekeepersHourglass extends Artifact {
 
 		if (action.equals(AC_ACTIVATE)){
 
+			if (ChronoflowManual.blocksOtherTimeAbility()) {
+				GLog.i(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
+				return;
+			}
+
 			if (!isEquipped( hero ))        GLog.i( Messages.get(Artifact.class, "need_to_equip") );
 			else if (activeBuff != null) {
 				if (activeBuff instanceof timeStasis) { //do nothing
@@ -118,6 +124,12 @@ public class TimekeepersHourglass extends Artifact {
 								Messages.get(this, "freeze")) {
 							@Override
 							protected void onSelect(int index) {
+								if (ChronoflowManual.blocksOtherTimeAbility()) {
+									GLog.i(Messages.get(ChronoflowPocketWatch.class, "reverse_conflict"));
+									return;
+								}
+								if (hero != Dungeon.hero || !isEquipped(hero) || cursed || activeBuff != null
+										|| charge <= 0 || hero.buff(MagicImmune.class) != null) return;
 								if (index == 0) {
 									GLog.i( Messages.get(TimekeepersHourglass.class, "onstasis") );
 									GameScene.flash(0x80FFFFFF);

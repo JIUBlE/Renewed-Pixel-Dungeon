@@ -25,6 +25,12 @@ tasks.register('debug', JavaExec) {
     systemProperty 'Implementation-Version', appVersionCode
     systemProperty 'Developer-Email', appDevEmail
 
+    // This opt-in fixture affects new debug runs only, never release builds.
+    if (project.hasProperty('chronoflowPlaytest')) {
+        systemProperty 'chronoflow.playtest', 'true'
+        systemProperty 'chronoflow.level', project.findProperty('chronoflowLevel') ?: '0'
+    }
+
     if (osName.contains('mac')) {
         jvmArgs '-XstartOnFirstThread'
     }

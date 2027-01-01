@@ -1,0 +1,253 @@
+package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChronoflowPocketWatch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.noosa.Game;
+import com.watabou.utils.DeviceCompat;
+import com.watabou.utils.Random;
+
+/**
+ * Experimental manual interaction controller. No death, curse or drop hooks.
+ * Only explicitly opted-in debug sessions may exercise world replacement.
+ * The record lives outside the serialized watch, so a failed restoration can
+ * rebind it to the reconstructed present without granting free charge.
+ */
+public final class ChronoflowManual {
+    private ChronoflowManual() {}
+
+    private static Session session;
+    private static boolean pending;
+
+    private static final class Session {
+        Hero hero;
+        Level level;
+        ChronoflowPocketWatch watch;
+        final Dungeon.ChronoflowWorld world;
+        final ChronoflowManualRecord record = new ChronoflowManualRecord();
+        final boolean sealed;
+        double lastCheckpoint;
+        Session(Hero hero, ChronoflowPocketWatch watch) {
+            this.hero = hero;
+            this.level = Dungeon.level;
+            this.watch = watch;
+            this.world = new Dungeon.ChronoflowWorld();
+            this.sealed = level.locked;
+        }
+    }
+
+    public static boolean enabled() {
+        return DeviceCompat.isDebug() && Boolean.getBoolean("chronoflow.playtest");
+    }
+
+    public static boolean timeConflict(Hero hero) {
+        return hero != null && (hero.buff(TimekeepersHourglass.timeFreeze.class) != null
+                || hero.buff(TimekeepersHourglass.timeStasis.class) != null
+                || hero.buff(Swiftthistle.TimeBubble.class) != null
+                || hero.buff(TimeStasis.class) != null);
+    }
+
+    public static synchronized boolean isRecording(ChronoflowPocketWatch watch) {
+        return session != null && session.watch == watch && session.record.active();
+    }
+
+    public static synchronized boolean blocksOtherTimeAbility() {
+        return pending || (session != null && session.record.active());
+    }
+
+    public static synchronized boolean rewinding() { return pending; }
+
+    private static void log(String key) { GLog.i(Messages.get(ChronoflowPocketWatch.class, key)); }
+
+    private static boolean immune(Hero hero) { return hero.buff(MagicImmune.class) != null; }
+
+    private static boolean usable(Hero hero, ChronoflowPocketWatch watch) {
+        return enabled() && hero == Dungeon.hero && hero != null && hero.isAlive()
+                && watch.isEquipped(hero) && !watch.cursed && !immune(hero) && !timeConflict(hero)
+                && GameScene.chronoflowCanInteract();
+    }
+
+    private static void explainBlocked(Hero hero, ChronoflowPocketWatch watch) {
+        if (watch.cursed) log("blocked_cursed");
+        else if (timeConflict(hero) || pending) log("time_conflict");
+        else if (hero != null && !watch.isEquipped(hero)) log("need_equipped");
+        else log("unavailable");
+    }
+
+    public static synchronized void start(Hero hero, ChronoflowPocketWatch watch) {
+        if (!usable(hero, watch) || pending || session != null) {
+            explainBlocked(hero, watch);
+            return;
+        }
+        if (watch.chargePercent() != ChronoflowRules.FULL_CHARGE) { log("need_full"); return; }
+        try {
+            Session s = new Session(hero, watch);
+            double time = Dungeon.ChronoflowWorld.time();
+            byte[] state = s.world.capture();
+            if (!s.record.start(time, watch.level(), Dungeon.bossLevel() && Dungeon.branch == 0 && s.sealed,
+                    true, false, false, false, watch.chargePercent(), state)) {
+                log("snapshot_failed");
+                return;
+            }
+            s.lastCheckpoint = time;
+            session = s;
+            log("record_started");
+            watch.refreshChronoflowDisplay();
+        } catch (Exception e) {
+            ShatteredPixelDungeon.reportException(e);
+            log("snapshot_failed");
+        }
+    }
+
+    /** Safe actor tick. No game time is spent by this bookkeeping. */
+    public static synchronized void tick() {
+        Session s = session;
+        if (pending || s == null || !s.record.active()) return;
+        if (Dungeon.hero != s.hero || Dungeon.level != s.level) { interrupt("floor_boundary"); return; }
+        if (s.level.locked != s.sealed) {
+            interrupt(Dungeon.bossLevel() && Dungeon.branch == 0
+                    ? (s.level.locked ? "boss_start" : "boss_end") : "record_cancelled");
+            return;
+        }
+        if (!s.hero.isAlive() || !s.watch.isEquipped(s.hero) || s.watch.cursed || immune(s.hero)
+                || timeConflict(s.hero)) { interrupt("record_cancelled"); return; }
+        double now = Dungeon.ChronoflowWorld.time();
+        if (now < s.record.anchorTime()) { interrupt("record_cancelled"); return; }
+        ChronoflowRecording.Event event = s.record.advance(now);
+        if (event == ChronoflowRecording.Event.LAST_TURN_WARNING) log("last_turn");
+        else if (event == ChronoflowRecording.Event.EXPIRED) {
+            session = null;
+            s.watch.consumeChronoflowCharge(event.chargeCost());
+            log("record_expired");
+        }
+    }
+
+    /** Called only when the actor thread is parked and the hero awaits input. */
+    public static synchronized void stableFrame() {
+        if (pending || session == null || !GameScene.chronoflowCanInteract()) return;
+        tick();
+        Session s = session;
+        if (s == null) return;
+        double now = Dungeon.ChronoflowWorld.time();
+        if (now <= s.lastCheckpoint) return;
+        try {
+            s.record.checkpoint(now, s.world.capture());
+            s.lastCheckpoint = now;
+        } catch (Exception e) {
+            // Keep the already-valid pin. Do not retry expensive capture each render frame.
+            s.lastCheckpoint = now;
+        }
+    }
+
+    public static synchronized void cancel(Hero hero, ChronoflowPocketWatch watch) {
+        if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
+        tick();
+        if (isRecording(watch)) interrupt("record_cancelled");
+    }
+
+    public static synchronized void interruptWatch(ChronoflowPocketWatch watch) {
+        if (isRecording(watch) && !pending) interrupt("record_cancelled");
+    }
+
+    /** Called BEFORE a floor/boss/exit save, including non-main-floor transitions. */
+    public static synchronized void boundary(String message) {
+        if (session != null) interrupt(message);
+    }
+
+    private static void interrupt(String message) {
+        Session s = session;
+        session = null;
+        if (s == null) return;
+        ChronoflowRecording.Event event = s.record.interrupt();
+        if (event.chargeCost() > 0) {
+            s.watch.consumeChronoflowCharge(event.chargeCost());
+            log(message);
+        }
+    }
+
+    /** A fresh run or disk load must never resurrect a session-only anchor. */
+    public static synchronized void reset() { session = null; pending = false; }
+
+    public static synchronized void rewind(Hero hero, ChronoflowPocketWatch watch) {
+        if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
+        tick();
+        final Session s = session;
+        if (s == null || s.watch != watch
+                || !s.record.canRewind(Dungeon.ChronoflowWorld.time(), true, false, false, false)) return;
+        // Back up the present while the old scene is intact and before any
+        // actor/sprite detachment. The parked actor cannot advance.
+        final byte[] present;
+        try { present = s.world.capture(); }
+        catch (Exception e) { ShatteredPixelDungeon.reportException(e); log("snapshot_failed"); return; }
+        pending = true;
+        boolean accepted;
+        try {
+            accepted = GameScene.requestChronoflowRebuild(new Game.SceneChangeCallback() {
+            private ChronoflowTransaction.Result result = ChronoflowTransaction.Result.NOT_READY;
+            private boolean attempted;
+            private long[] rng;
+            @Override public void beforeCreate() {
+                synchronized (ChronoflowManual.class) {
+                    if (session == s && s.record.active()) {
+                        attempted = true;
+                        ChronoflowTransaction.World detached = new ChronoflowTransaction.World() {
+                            public boolean readyToRestore() { return s.world.readyToRestore(); }
+                            public byte[] capture() { return present.clone(); }
+                            public void restore(byte[] state) throws Exception { s.world.restore(state); }
+                            public void validate() throws Exception { s.world.validate(); }
+                        };
+                        result = s.record.rewind(detached, () -> {
+                            ChronoflowPocketWatch restored = equippedWatch(Dungeon.hero);
+                            if (restored == null || restored.cursed || restored.chargePercent() != ChronoflowRules.FULL_CHARGE)
+                                throw new IllegalStateException("Restored anchor has no usable fully charged watch");
+                            restored.consumeChronoflowCharge(ChronoflowRules.SUCCESS_COST);
+                        });
+                        if (result == ChronoflowTransaction.Result.SUCCESS) session = null;
+                        else if (result == ChronoflowTransaction.Result.RESTORE_FAILED_RECOVERED) {
+                            // The current-world backup was reconstructed, so reference the new objects.
+                            s.hero = Dungeon.hero;
+                            s.level = Dungeon.level;
+                            s.watch = equippedWatch(s.hero);
+                            if (s.watch == null) session = null;
+                        }
+                    }
+                    rng = Random.captureState();
+                }
+            }
+            @Override public void afterCreate() {
+                synchronized (ChronoflowManual.class) {
+                    try {
+                        if (rng != null) Random.restoreState(rng);
+                        if (result == ChronoflowTransaction.Result.SUCCESS) log("rewound");
+                        else if (attempted) log("snapshot_failed");
+                    } finally { pending = false; }
+                }
+            }
+            });
+        } catch (RuntimeException e) {
+            pending = false;
+            ShatteredPixelDungeon.reportException(e);
+            log("snapshot_failed");
+            return;
+        }
+        if (!accepted) { pending = false; log("unavailable"); }
+    }
+
+    private static ChronoflowPocketWatch equippedWatch(Hero hero) {
+        if (hero == null) return null;
+        if (hero.belongings.artifact() instanceof ChronoflowPocketWatch)
+            return (ChronoflowPocketWatch) hero.belongings.artifact();
+        if (hero.belongings.misc() instanceof ChronoflowPocketWatch)
+            return (ChronoflowPocketWatch) hero.belongings.misc();
+        return null;
+    }
+}

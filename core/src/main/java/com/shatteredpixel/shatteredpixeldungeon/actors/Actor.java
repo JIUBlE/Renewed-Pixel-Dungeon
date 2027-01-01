@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -226,6 +227,30 @@ public abstract class Actor implements Bundlable {
 		return current == null || (current == Dungeon.hero && Dungeon.hero.ready);
 	}
 
+	/** A live scene may accept a new action only at the already-processed hero gate. */
+	public static synchronized boolean chronoflowAtInputGate() {
+		return current == Dungeon.hero && Dungeon.hero != null && Dungeon.hero.ready;
+	}
+
+	/** Called after a detached actor thread has stopped. */
+	public static synchronized void releaseChronoflowInput() {
+		if (current == Dungeon.hero && Dungeon.hero != null && Dungeon.hero.ready) current = null;
+		if (current != null) throw new IllegalStateException("Actor is not waiting for hero input");
+	}
+
+	/** Restore the already-processed player-input gate, without running Hero.act again. */
+	public static synchronized void holdChronoflowInput() {
+		if (current != null || Dungeon.hero == null || !Dungeon.hero.ready)
+			throw new IllegalStateException("Cannot restore player input gate");
+		current = Dungeon.hero;
+	}
+
+	private static boolean innerBuff(Actor actor) {
+		Class<?> type = actor.getClass();
+		return actor instanceof Buff && type.isMemberClass()
+				&& !java.lang.reflect.Modifier.isStatic(type.getModifiers());
+	}
+
 	/** Record absolute scheduler times, IDs and dynamic priorities at a stable checkpoint. */
 	public static synchronized Bundle chronoflowSchedule() {
 		if (!all.equals(chronoflowGraph(Dungeon.level.chronoflowRespawner()))) {
@@ -240,6 +265,20 @@ public abstract class Actor implements Bundlable {
 			actorIds[i] = actor.id();
 			times[i] = actor.time;
 			priorities[i++] = actor.actPriority;
+			if (innerBuff(actor)) {
+				Buff buff = (Buff) actor;
+				if (buff.target == null) throw new IllegalStateException("Detached equipment buff");
+				int matches = 0;
+				for (Buff b : buff.target.buffs()) if (b.getClass() == buff.getClass()) matches++;
+				// Multiple identical item-owned buff instances require source-item identity.
+				// Refuse ambiguous records until that association can be serialized.
+				if (matches != 1) throw new IllegalStateException("Ambiguous equipment buff: " + buff.getClass());
+				Bundle state = new Bundle();
+				buff.storeInBundle(state);
+				state.put("owner", buff.target.id());
+				state.put("type", buff.getClass().getName());
+				result.put("inner_" + actor.id(), state);
+			}
 		}
 		result.put("ids", actorIds);
 		result.put("times", times);
@@ -269,6 +308,28 @@ public abstract class Actor implements Bundlable {
 		}
 
 		HashSet<Actor> restored = chronoflowGraph(respawner);
+		// The normal Bundle format deliberately skips non-static inner buffs.
+		// Items recreate them on activation. Restore the saved payload onto the
+		// actual item-owned instance, before validating IDs or registering actors.
+		clear();
+		for (int actorId : actorIds) {
+			Bundle state = schedule.getBundle("inner_" + actorId);
+			if (state.isNull()) continue;
+			Buff match = null;
+			for (Actor candidate : restored) {
+				if (innerBuff(candidate)) {
+					Buff buff = (Buff) candidate;
+					if (buff.target != null && buff.target.id() == state.getInt("owner")
+							&& buff.getClass().getName().equals(state.getString("type"))) {
+						if (match != null) throw new IllegalStateException("Ambiguous restored equipment buff");
+						match = buff;
+					}
+				}
+			}
+			if (match == null) throw new IllegalStateException("Missing restored equipment buff");
+			match.restoreFromBundle(state);
+			if (match.id() != actorId) throw new IllegalStateException("Equipment buff ID mismatch");
+		}
 		java.util.HashMap<Integer, Actor> byId = new java.util.HashMap<>();
 		for (Actor actor : restored) {
 			if (actor == null || actor.id <= 0 || byId.put(actor.id, actor) != null) {
@@ -380,6 +441,7 @@ public abstract class Actor implements Bundlable {
 			if  (current != null) {
 
 				now = current.time;
+				ChronoflowManual.tick();
 				Actor acting = current;
 
 				if (acting instanceof Char && ((Char) acting).sprite != null) {
@@ -422,6 +484,12 @@ public abstract class Actor implements Bundlable {
 						interrupted = false;
 					}
 
+					if (!keepActorThreadAlive) {
+						current = null;
+						Thread.currentThread().notify();
+						return;
+					}
+
 					//signals to the gamescene that actor processing is finished for now
 					Thread.currentThread().notify();
 					
@@ -434,6 +502,7 @@ public abstract class Actor implements Bundlable {
 			}
 
 		} while (keepActorThreadAlive);
+		current = null;
 	}
 	
 	public static void add( Actor actor ) {

@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
@@ -573,7 +574,7 @@ public class GameScene extends PixelScene {
 				break;
 		}
 
-		ArrayList<Item> dropped = Dungeon.droppedItems.get( Dungeon.depth );
+		ArrayList<Item> dropped = chronoflowRebuilding ? null : Dungeon.droppedItems.get( Dungeon.depth );
 		if (dropped != null) {
 			for (Item item : dropped) {
 				int pos = Dungeon.level.randomRespawnCell( null );
@@ -727,7 +728,7 @@ public class GameScene extends PixelScene {
 		}
 
 		//Tutorial
-		if (SPDSettings.intro()){
+		if (!chronoflowRebuilding && SPDSettings.intro()){
 
 			if (Document.ADVENTURERS_GUIDE.isPageFound(Document.GUIDE_INTRO)){
 				GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_INTRO);
@@ -746,14 +747,14 @@ public class GameScene extends PixelScene {
 			if (inventory != null) inventory.visible = inventory.active = false;
 		}
 
-		if (!SPDSettings.intro() &&
+		if (!chronoflowRebuilding && !SPDSettings.intro() &&
 				Rankings.INSTANCE.totalNumber > 0 &&
 				!Document.ADVENTURERS_GUIDE.isPageRead(Document.GUIDE_DIEING)){
 			GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_DIEING);
 		}
 
 		TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
-		if (cata != null && cata.hasRolledTrinkets()){
+		if (!chronoflowRebuilding && cata != null && cata.hasRolledTrinkets()){
 			addToFront(new TrinketCatalyst.WndTrinket(cata));
 		}
 
@@ -822,6 +823,7 @@ public class GameScene extends PixelScene {
 	public synchronized void onPause() {
 		try {
 			if (!Dungeon.hero.ready) waitForActorThread(500, false);
+			ChronoflowManual.boundary("record_cancelled");
 			Dungeon.saveAll();
 			Badges.saveGlobal();
 			Journal.saveGlobal();
@@ -831,6 +833,57 @@ public class GameScene extends PixelScene {
 	}
 
 	private static Thread actorThread;
+
+	private static boolean chronoflowRebuilding;
+
+	/** Only UI-ready checkpoints; never snapshot a running act or moving hero. */
+	public static boolean chronoflowCanInteract() {
+		return scene != null && Game.scene() == scene && !Game.switchingScene() && !chronoflowRebuilding
+				&& Dungeon.hero != null && Dungeon.hero.isAlive() && Dungeon.hero.ready
+				&& !Dungeon.hero.resting && Dungeon.hero.curAction == null
+				&& Dungeon.hero.sprite != null && !Dungeon.hero.sprite.isMoving
+				&& Actor.chronoflowAtInputGate()
+				&& (actorThread == null || !actorThread.isAlive()
+					|| actorThread.getState() == Thread.State.WAITING);
+	}
+
+	/**
+	 * The original Game callback runs after the old scene is destroyed and
+	 * before the replacement scene is created. Stop the parked actor thread
+	 * first; never swap a model underneath existing actor or sprite callbacks.
+	 */
+	public static boolean requestChronoflowRebuild(final Game.SceneChangeCallback callback) {
+		if (!chronoflowCanInteract() || callback == null) return false;
+		if (actorThread != null && actorThread.isAlive()) {
+			endActorThread();
+			try {
+				actorThread.join(1500);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return false;
+			}
+			if (actorThread.isAlive()) return false;
+		}
+		Actor.releaseChronoflowInput();
+		chronoflowRebuilding = true;
+		InterlevelScene.mode = InterlevelScene.Mode.NONE;
+		// Unlike seamlessResetScene, do not preserve/reopen references to old inventory windows.
+		ShatteredPixelDungeon.switchNoFade(GameScene.class, new Game.SceneChangeCallback() {
+			@Override public void beforeCreate() {
+				callback.beforeCreate();
+			}
+			@Override public void afterCreate() {
+				try {
+					Dungeon.hero.resumeChronoflowInput();
+					Actor.holdChronoflowInput();
+				} finally {
+					chronoflowRebuilding = false;
+					callback.afterCreate();
+				}
+			}
+		});
+		return true;
+	}
 
 	/** Rewind must not replace model objects while old sprites or actor callbacks are alive. */
 	public static boolean chronoflowRestoreSafe() {
@@ -872,6 +925,10 @@ public class GameScene extends PixelScene {
 		}
 
 		super.update();
+
+		// An item action can schedule a replacement scene during super.update().
+		if (Game.switchingScene() || chronoflowRebuilding) return;
+		ChronoflowManual.stableFrame();
 
 		if (notifyDelay > 0) notifyDelay -= Game.elapsed;
 

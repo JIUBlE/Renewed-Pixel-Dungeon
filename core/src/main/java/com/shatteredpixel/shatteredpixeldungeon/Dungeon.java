@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -235,6 +236,7 @@ public class Dungeon {
 	}
 	
 	public static void init() {
+		ChronoflowManual.reset();
 
 		initialVersion = version = Game.versionCode;
 		challenges = SPDSettings.challenges();
@@ -731,6 +733,7 @@ public class Dungeon {
 	}
 	
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
+		ChronoflowManual.reset();
 		
 		restoreRunBundle(FileUtils.bundleFromFile(GamesInProgress.gameFile(save)), fullLoad);
 	}
@@ -882,7 +885,7 @@ public class Dungeon {
 			long[] rng = Random.captureState();
 			try {
 				Bundle envelope = new Bundle();
-				envelope.put("chronoflow_schema", 1);
+				envelope.put("chronoflow_schema", 2);
 				envelope.put("seed", runSeed);
 				envelope.put("depth", floor);
 				envelope.put("branch", floorBranch);
@@ -893,6 +896,7 @@ public class Dungeon {
 				envelope.put("rng", rng);
 				envelope.put("hero_fov", level.heroFOV);
 				envelope.put("hero_view_distance", hero.viewDistance);
+				envelope.put("hero_input", hero.captureChronoflowInput());
 				ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 				if (!Bundle.write(envelope, bytes)
 						|| bytes.size() > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
@@ -915,7 +919,7 @@ public class Dungeon {
 				throw new IOException("Invalid Chronoflow snapshot size");
 			}
 			Bundle envelope = Bundle.read(new ByteArrayInputStream(bytes));
-			if (envelope.getInt("chronoflow_schema") != 1
+			if (envelope.getInt("chronoflow_schema") != 2
 					|| envelope.getLong("seed") != runSeed || envelope.getInt("depth") != floor
 					|| envelope.getInt("branch") != floorBranch
 					|| envelope.getBoolean("sealed") != sealed) {
@@ -926,12 +930,13 @@ public class Dungeon {
 			long[] rng = envelope.getLongArray("rng");
 			if (run.isNull() || schedule.isNull() || rng == null
 					|| run.getLong(SEED) != runSeed || run.getInt(DEPTH) != floor || run.getInt(BRANCH) != floorBranch
-					|| envelope.getBundle("level").isNull()) {
+					|| envelope.getBundle("level").isNull() || envelope.getBundle("hero_input").isNull()) {
 				throw new IOException("Incomplete world checkpoint");
 			}
 
 			// Ordinary deserialization expects a clear registry; this does not
 			// advance time, place the hero, invoke onLevelSwitch, or save.
+			com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator.clearAction();
 			restoreRunBundle(run, true);
 			level = (Level) envelope.get("level");
 			if (!sameContext() || hero.pos < 0 || hero.pos >= level.length()) {
@@ -947,6 +952,7 @@ public class Dungeon {
 			hero.viewDistance = envelope.getInt("hero_view_distance");
 			hero.curAction = hero.lastAction = null;
 			Actor.restoreChronoflowSchedule(schedule, level.chronoflowRespawner());
+			hero.restoreChronoflowInput(envelope.getBundle("hero_input"));
 			expectedActors = schedule.getIntArray("ids").length;
 			// Restoring objects can consume RNG; restoring the saved stream LAST
 			// ensures those reconstruction draws do not appear in future play.

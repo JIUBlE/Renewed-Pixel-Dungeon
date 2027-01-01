@@ -5,15 +5,17 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowRecording;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowRules;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 
+import java.util.ArrayList;
+
 /**
- * Foundation adapter. Intentionally not registered in Generator until the
- * world-snapshot engine and fatal-damage hooks work. No fake rewind action.
+ * Original artifact. Manual actions are available only in an opt-in debug run;
+ * normal spawning, curse and lethal-damage protection are not enabled yet.
  */
 public class ChronoflowPocketWatch extends Artifact {
     private static final String BLESSED = "chronoflow_blessed";
@@ -24,8 +26,9 @@ public class ChronoflowPocketWatch extends Artifact {
 
     private boolean blessed;
     private int fragmentsGenerated;
-    private boolean rewinding;
-    private final ChronoflowRecording recording = new ChronoflowRecording();
+    public static final String AC_RECORD = "RECORD";
+    public static final String AC_REWIND = "REWIND";
+    public static final String AC_CANCEL_RECORD = "CANCEL_RECORD";
 
     {
         image = ItemSpriteSheet.ARTIFACT_CHRONOFLOW_WATCH;
@@ -52,6 +55,61 @@ public class ChronoflowPocketWatch extends Artifact {
 
     public int chargePercent() {
         return charge;
+    }
+
+    @Override
+    public ArrayList<String> actions(Hero hero) {
+        ArrayList<String> result = super.actions(hero);
+        if (ChronoflowManual.enabled() && isEquipped(hero) && !cursed
+                && hero.buff(MagicImmune.class) == null && !ChronoflowManual.timeConflict(hero)) {
+            if (ChronoflowManual.isRecording(this)) {
+                result.add(AC_REWIND);
+                result.add(AC_CANCEL_RECORD);
+            } else if (charge == chargeCap && !ChronoflowManual.blocksOtherTimeAbility()) {
+                result.add(AC_RECORD);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public String defaultAction() {
+        if (!ChronoflowManual.enabled() || cursed) return null;
+        return ChronoflowManual.isRecording(this) ? AC_REWIND : AC_RECORD;
+    }
+
+    @Override
+    public void execute(Hero hero, String action) {
+        // These operations do not call spend, next, Talent.onArtifactUsed, or
+        // any default item action; they must cost no game time.
+        if (AC_RECORD.equals(action)) ChronoflowManual.start(hero, this);
+        else if (AC_REWIND.equals(action)) ChronoflowManual.rewind(hero, this);
+        else if (AC_CANCEL_RECORD.equals(action)) ChronoflowManual.cancel(hero, this);
+        else super.execute(hero, action);
+    }
+
+    @Override
+    public boolean doUnequip(Hero hero, boolean collect, boolean single) {
+        if (!super.doUnequip(hero, collect, single)) return false;
+        ChronoflowManual.interruptWatch(this);
+        return true;
+    }
+
+    @Override
+    protected void onDetach() {
+        super.onDetach();
+        ChronoflowManual.interruptWatch(this);
+    }
+
+    public void refreshChronoflowDisplay() { updateQuickslot(); }
+
+    /** Used by the manual session/controller, always on the current watch object. */
+    public void consumeChronoflowCharge(int points) {
+        if (points < 0 || points > chargeCap) throw new IllegalArgumentException("Invalid charge cost");
+        double remaining = ChronoflowRules.chargeAfter(charge + (double)partialCharge, -points);
+        charge = (int)Math.floor(remaining);
+        partialCharge = (float)(remaining - charge);
+        updateQuickslot();
     }
 
     /** The future action handler must call this after selection and validation. */
@@ -101,7 +159,7 @@ public class ChronoflowPocketWatch extends Artifact {
     /** Invoked by the game's existing ArtifactRecharge buff, not a new scroll. */
     @Override
     public void charge(Hero target, float amount) {
-        if (target == null || cursed || rewinding || !isEquipped(target)
+        if (target == null || cursed || ChronoflowManual.rewinding() || !isEquipped(target)
                 || target.buff(MagicImmune.class) != null) return;
         if (!Float.isFinite(amount) || amount <= 0f) return;
         addCharge(EXTERNAL_CHARGE_POINTS * amount);
@@ -124,7 +182,8 @@ public class ChronoflowPocketWatch extends Artifact {
             if (target instanceof Hero && Regeneration.regenOn()) {
                 Hero hero = (Hero) target;
                 double gain = ChronoflowRules.naturalChargeGain(1d, isEquipped(hero), cursed,
-                        recording.active(), rewinding, hero.buff(MagicImmune.class) != null);
+                        ChronoflowManual.isRecording(ChronoflowPocketWatch.this), ChronoflowManual.rewinding(),
+                        hero.buff(MagicImmune.class) != null);
                 addCharge(gain * rechargeSpeedMultiplier(hero));
             }
             spend(TICK);

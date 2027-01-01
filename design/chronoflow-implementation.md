@@ -132,3 +132,107 @@ The synthetic transaction test is not a test of actual Dungeon objects.
 
 No generated item, live input action, automatic rewind, or save-format
 migration has been added.
+
+## Checkpoint 3 — opt-in desktop manual interaction prototype
+
+This checkpoint wires the original manual design to the game source, but
+**requires a full Gradle build and real-game verification before enabling
+normal gameplay**. Normal artifact generation is unchanged; the automatic
+blessing, cursed rewind, fragment generation, and approved audio/animation
+integration remain disabled.
+
+### Start the experimental desktop fixture
+
+From the complete feature branch checkout, use the upstream desktop debug
+task (the following commands are intended for a normal development machine;
+not executed in this workspace):
+
+    ./gradlew :desktop:debug -PchronoflowPlaytest -PchronoflowLevel=0
+    ./gradlew :desktop:debug -PchronoflowPlaytest -PchronoflowLevel=10
+
+On Windows use `gradlew.bat`. The opt-in property sets the debug JVM
+properties, and a **new debug run** receives a fully charged watch in the
+backpack at the requested clamped level. Use a disposable test save, not an
+existing valuable run. Equip the watch before trying its actions. Normal
+desktop debug runs without that flag and release builds do not receive or
+activate this fixture. No public APK has been built.
+
+### Implemented path
+
+- Equip the watch; use Record, Rewind, or Cancel Record (including the
+  dynamic quickslot default). A cursed watch has no active action; execution
+  checks curse/equipment/charge/magic immunity/time conflict again. No action
+  spends hero time. Charge remains full when recording begins, interruption
+  deducts 50 percentage points, successful restore deducts 100 from the
+  **reconstructed** watch, never from a stale item reference.
+- Recording state stays outside the serialized watch. The manual session
+  retains its anchor and additional stable checkpoints; expiry is checked by
+  actor standard game time including rest/movement, with the one-turn warning
+  and the inclusive final turn. The scene uses the actual Boss seal state
+  (main branch Boss floors) to select the shortened duration. Seal/unseal,
+  floor transition, unequip, and normal pause/quit invalidate the record.
+  The Hourglass rejects activation both at action selection and at its
+  subsequent mode choice; the watch also rejects active Hourglass, TimeBubble
+  and other TimeStasis effects. A newly acquired conflicting effect
+  interrupts a record for safety. English and simplified Chinese messages
+  include the approved poetic wording.
+- Before rewind, capture the present while the current actor thread is
+  parked and hero is waiting at the current input gate. Stop that thread;
+  request a normal scene replacement without saving/reopening old inventory
+  windows. Restore using the transactional engine in the existing
+  `SceneChangeCallback.beforeCreate`, between old scene teardown and new
+  scene creation. Rebuild sprites, restore the already-processed input gate
+  without re-running the first hero-ready actor turn; restore RNG again after
+  scene construction to discard visual initialization draws. If recovery of
+  the present succeeds on a failed rewind, rebind the recording to the new
+  current-world watch. No fake reverse animation is shown.
+- The normal Bundle serializer intentionally skips non-static inner buffs,
+  including many equipment effects; ordinary deserialization reactivates
+  those item-owned effects with new IDs. Save their original payload, owner
+  and class in the actor-schedule envelope; reapply to the recreated instance
+  before registering the actor graph. Refuse a record when multiple
+  identical-class item-owned buffs share one target, because their originating
+  item identities are not yet safely distinguishable. Capture and restore
+  the stable hero input/visibility lists, self-trample and resume flags in
+  the memory envelope. Clear stale static action references.
+- Memory schema is session-only v2, not a disk save format migration. Old
+  on-disk game saves use the original serialization format. Forced process
+  termination before normal save cannot yet guarantee the interruption
+  expenditure is persisted; normal exit/pause paths cancel before saving.
+
+### Local checks
+
+`sh tools/chronoflow-tests/run.sh`: 111 rule checks + 44 history/transaction
+checks + 3,845 RNG compatibility/replay checks + 24 manual-lifecycle checks =
+4,024 independent assertions. A JDK syntax-only parse of the 17 Java files
+in the local core subset passed. This does **not** resolve game types, compile
+the game, verify rendering/thread behavior, or establish whole-world replay
+determinism.
+
+### First in-game smoke test (pending)
+
+1. New disposable +0 debug run: equip, record with 100%, verify no turn
+   elapsed; cancel with 50%, verify no turn elapsed. New +10 debug run:
+   record, move just within/outside 15 standard turns; verify last-turn
+   warning and exact final-turn behavior.
+2. Record before killing a monster or picking up a floor item; after rewind
+   the same monster ID, health, position, item count, XP, hunger, buffs, tiles,
+   traps, inventory and charge should match the recorded instant except
+   100-point watch cost. Repeating the same action sequence must reproduce
+   the randomized results. Try equipped rings, wands, artifact buffs,
+   fractional-speed actions, and rapid taps; ambiguous unsupported snapshots
+   must fail without consuming charge or changing the world.
+3. Verify the scene is recreated once, callbacks finish, no extra Actor.act
+   occurs until new input, no duplicate pending ground items, no old UI
+   windows, and no lockup/actor thread leak. Test intentional capture/restore
+   failures with a disposable save and inspect logs.
+4. Test the Hourglass conflict in both directions; cursed watch cannot
+   record/rewind/cancel actively; boss start/end and ordinary floor change
+   remove the old anchor and deduct 50 once. Boss battle +10 limit is 10
+   turns; after defeating Boss cannot rewind into the battle. On normal
+   exit/restart there must be no active record, and 50% charge cost is saved.
+5. Only after that smoke test passes: fix unsupported equipment identity
+   mapping, audit runtime/global state and cosmetic RNG streams, profile
+   compressed snapshots and scene reconstruction, then implement rolling
+   history for death/curse and persistent irreversible-cost/curse ledger.
+   Do not turn on normal drops or release a mod until those tests pass.

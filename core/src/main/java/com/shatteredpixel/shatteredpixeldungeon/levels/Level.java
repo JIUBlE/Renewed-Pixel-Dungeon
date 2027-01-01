@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -613,6 +614,7 @@ public abstract class Level implements Bundlable {
 
 	//some buff effects have special logic or are cancelled from the hero before transitioning levels
 	public static void beforeTransition(){
+		ChronoflowManual.boundary("floor_boundary");
 
 		//time freeze effects need to resolve their pressed cells before transitioning
 		TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
@@ -650,6 +652,8 @@ public abstract class Level implements Bundlable {
 
 	public void seal(){
 		if (!locked) {
+			if (this == Dungeon.level) ChronoflowManual.boundary(
+                    Dungeon.bossLevel() && Dungeon.branch == 0 ? "boss_start" : "record_cancelled");
 			locked = true;
 			Buff.affect(Dungeon.hero, LockedFloor.class);
 		}
@@ -657,6 +661,8 @@ public abstract class Level implements Bundlable {
 
 	public void unseal(){
 		if (locked) {
+			if (this == Dungeon.level) ChronoflowManual.boundary(
+                    Dungeon.bossLevel() && Dungeon.branch == 0 ? "boss_end" : "record_cancelled");
 			locked = false;
 			if (Dungeon.hero.buff(LockedFloor.class) != null){
 				Dungeon.hero.buff(LockedFloor.class).detach();

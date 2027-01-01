@@ -15,9 +15,10 @@ compile() {
     fi
 }
 compile "$SRC/ChronoflowRules.java" "$SRC/ChronoflowRecording.java" \
-    "$SRC/ChronoflowHistory.java" "$SRC/ChronoflowTransaction.java" \
+    "$SRC/ChronoflowHistory.java" "$SRC/ChronoflowTransaction.java" "$SRC/ChronoflowManualRecord.java" \
     "$UTIL/SnapshotRandom.java" "$UTIL/Random.java" "$TEST/stubs/com/watabou/noosa/Game.java" \
-    "$TEST/ChronoflowRulesTest.java" "$TEST/ChronoflowHistoryTest.java" "$TEST/ChronoflowRandomTest.java"
+    "$TEST/ChronoflowRulesTest.java" "$TEST/ChronoflowHistoryTest.java" "$TEST/ChronoflowRandomTest.java" "$TEST/ChronoflowManualRecordTest.java"
 java -cp "$BUILD" ChronoflowRulesTest
 java -cp "$BUILD" ChronoflowHistoryTest
 java -cp "$BUILD" com.watabou.utils.ChronoflowRandomTest
+java -cp "$BUILD" ChronoflowManualRecordTest

@@ -942,6 +942,70 @@ public class Hero extends Char {
 		return actResult;
 	}
 	
+	/** Extra input-boundary state not present in ordinary disk persistence. */
+	public Bundle captureChronoflowInput() {
+		if (!ready || resting || curAction != null || attackTarget != null
+				|| belongings.thrownWeapon != null || belongings.abilityWeapon != null)
+			throw new IllegalStateException("Player input checkpoint is not stable");
+		Bundle result = new Bundle();
+		result.put("damage_interrupt", damageInterrupt);
+		result.put("wait_or_pickup", waitOrPickup);
+		result.put("self_trample", canSelfTrample);
+		result.put("awareness", awareness);
+		if (lastAction instanceof HeroAction.Move || lastAction instanceof HeroAction.LvlTransition) {
+			result.put("last_type", lastAction instanceof HeroAction.Move ? 1 : 2);
+			result.put("last_dst", lastAction.dst);
+		}
+		int[] visible = new int[visibleEnemies.size()];
+		for (int i = 0; i < visible.length; i++) visible[i] = visibleEnemies.get(i).id();
+		result.put("visible", visible);
+		int[] mind = new int[mindVisionEnemies.size()];
+		for (int i = 0; i < mind.length; i++) mind[i] = mindVisionEnemies.get(i).id();
+		result.put("mind", mind);
+		Char target = QuickSlotButton.lastTarget;
+		if (target instanceof Mob && Actor.findById(target.id()) == target)
+			result.put("quick_target", target.id());
+		return result;
+	}
+
+	private int chronoflowQuickTarget = -1;
+
+	public void restoreChronoflowInput(Bundle state) {
+		if (state.isNull()) throw new IllegalStateException("Missing player input state");
+		ready = true;
+		resting = false;
+		curAction = null;
+		attackTarget = null;
+		damageInterrupt = state.getBoolean("damage_interrupt");
+		waitOrPickup = state.getBoolean("wait_or_pickup");
+		canSelfTrample = state.getBoolean("self_trample");
+		awareness = state.getFloat("awareness");
+		int last = state.getInt("last_type");
+		lastAction = last == 1 ? new HeroAction.Move(state.getInt("last_dst"))
+				: last == 2 ? new HeroAction.LvlTransition(state.getInt("last_dst")) : null;
+		visibleEnemies.clear();
+		for (int id : state.getIntArray("visible")) {
+			Actor actor = Actor.findById(id);
+			if (actor instanceof Mob) visibleEnemies.add((Mob)actor);
+		}
+		mindVisionEnemies.clear();
+		for (int id : state.getIntArray("mind")) {
+			Actor actor = Actor.findById(id);
+			if (actor instanceof Mob) mindVisionEnemies.add((Mob)actor);
+		}
+		chronoflowQuickTarget = state.contains("quick_target") ? state.getInt("quick_target") : -1;
+	}
+
+	/** Only refresh UI; ready() would re-run gameplay notifications/triggers. */
+	public void resumeChronoflowInput() {
+		if (!ready) throw new IllegalStateException("Not at a player input checkpoint");
+		GameScene.ready();
+		Actor target = Actor.findById(chronoflowQuickTarget);
+		if (target instanceof Mob && ((Mob)target).isAlive()) QuickSlotButton.target((Mob)target);
+		chronoflowQuickTarget = -1;
+		AttackIndicator.updateState();
+	}
+
 	public void busy() {
 		ready = false;
 	}
