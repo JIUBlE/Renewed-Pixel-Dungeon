@@ -81,7 +81,7 @@ impl RoomList{
 pub struct LayoutRun{
     seed:u64,special:[RoomKind;19],secret:[RoomKind;12],secret_counts:[u32;5],
     pit:u32,lab:u32,pos:u32,sou:u32,stylus:u32,ench:bool,intuition:bool,catalyst:bool,
-    wandmaker:bool,smith:bool,smith_quest:Option<(u32,u32)>,imp:bool,next_depth:u32,
+    wandmaker:bool,smith:bool,smith_quest:Option<(u32,u32)>,imp:bool,imp_depth:Option<u32>,next_depth:u32,
     pending_quest:Option<(&'static str,Rng)>,
 }
 impl LayoutRun{
@@ -101,7 +101,7 @@ impl LayoutRun{
         let mut secret_counts=[0;5];
         for (i,&v) in [2.0_f32,2.25,2.5,2.75,3.0].iter().enumerate(){secret_counts[i]=v as u32+u32::from(rng.float()<v.fract());}
         let mut secret=SECRET;shuffle(&mut secret,&mut rng);
-        Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,smith_quest:None,imp:false,next_depth:1,pending_quest:None}
+        Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,smith_quest:None,imp:false,imp_depth:None,next_depth:1,pending_quest:None}
     }
     /// Assign guaranteed loot and floor feeling using the original floor stream.
     /// A food draw consumes its own category deck and no floor RNG.
@@ -215,12 +215,13 @@ impl LayoutRun{
             self.pending_quest=Some(("Blacksmith",rng));
         }
         if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{
-            self.imp=true;out.push(AmbitiousImpRoom); // SpecialRoom, no size draw
+            self.imp=true;self.imp_depth=Some(depth);out.push(AmbitiousImpRoom); // SpecialRoom, no size draw
             self.pending_quest=Some(("Imp",rng));
         }
         if region==4{out.push(DemonSpawnerRoom);}
         out
     }
+    pub(super) fn imp_depth(&self)->Option<u32>{self.imp_depth}
     pub(super) fn smith_quest(&self)->Option<(u32,u32)>{self.smith_quest}
     pub fn take_regional_quest(&mut self)->Option<(&'static str,Rng)>{self.pending_quest.take()}
 }

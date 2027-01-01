@@ -88,6 +88,9 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.builders.Builder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.GridBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.CityPainter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.BranchContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultEntranceRoom;
@@ -127,8 +130,33 @@ public class VaultLevel extends CityLevel {
 		Music.INSTANCE.play(Assets.Music.CITY_TENSE, true);
 	}
 
+	private boolean renewedVault(){return Dungeon.generationVersion>=SeedContentStreams.VERSION;}
+	private final int[] equipmentCycles=new int[4], consumableCycles=new int[4];
+	private void resetRenewedLoot(){
+		equipmentLoot=new Item[4][];
+		higherTierIdx=lowerTierIdx=0;
+		generatedClasses.clear();
+		consumableLoot.clear();
+		mobsToSpawn.clear();
+		Arrays.fill(equipmentCycles,0);
+		Arrays.fill(consumableCycles,0);
+	}
+
 	@Override
 	protected boolean build() {
+		if (renewedVault()) resetRenewedLoot();
+		populateInitialLoot();
+		return super.build();
+	}
+
+	/** The guaranteed floor supply plan precedes all map and combat layout. */
+	public java.util.List<Item> auditInitialContent(){
+		if(!renewedVault())throw new IllegalStateException("R5 only");
+		resetRenewedLoot();
+		populateInitialLoot();
+		return new ArrayList<>(itemsToSpawn);
+	}
+	private void populateInitialLoot(){
 		itemsToSpawn.clear();
 
 		for (int i = 0; i < 4; i++){
@@ -138,15 +166,21 @@ public class VaultLevel extends CityLevel {
 		for (int i = 0; i < 5; i++){
 			addItemToSpawn(createConsumabe(0));
 		}
-		addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
-		addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
-		addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
-
-		return super.build();
+		if(renewedVault()){
+			for(Item item:BranchContentPlan.vaultFood(Dungeon.seedCurDepth()))addItemToSpawn(item);
+		}else{
+			addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
+			addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
+			addItemToSpawn(Generator.randomUsingDefaults(Generator.Category.FOOD));
+		}
 	}
 
 	@Override
 	protected ArrayList<Room> initRooms() {
+		if(renewedVault())return FloorContentPlan.inStream(BranchContentPlan.vaultRoomsSeed(Dungeon.seedCurDepth()),this::selectVaultRooms);
+		return selectVaultRooms();
+	}
+	private ArrayList<Room> selectVaultRooms(){
 		ArrayList<Room> initRooms = new ArrayList<>();
 
 		initRooms.add(roomEntrance = new VaultEntranceRoom());
@@ -239,6 +273,12 @@ public class VaultLevel extends CityLevel {
 	private HashSet<Class<? extends Item>> generatedClasses = new HashSet<>();
 
 	public void setupEquipmentAtTier(int lootTier){
+		if(renewedVault()){
+			FloorContentPlan.inStream(BranchContentPlan.vaultEquipmentSeed(Dungeon.seedCurDepth(),lootTier,equipmentCycles[lootTier]++),
+					()->{rollEquipmentAtTier(lootTier);return null;});
+		}else rollEquipmentAtTier(lootTier);
+	}
+	private void rollEquipmentAtTier(int lootTier){
 
 		ArrayList<Item> lootList = new ArrayList<>();
 
@@ -429,56 +469,62 @@ public class VaultLevel extends CityLevel {
 	ArrayList<ArrayList<Item>> consumableLoot = new ArrayList<>();
 
 	private void setupConsumables(){
-		if (consumableLoot.isEmpty()) {
-			consumableLoot.add(new ArrayList<>());
-			consumableLoot.add(new ArrayList<>());
-			consumableLoot.add(new ArrayList<>());
-			consumableLoot.add(new ArrayList<>());
+		if(consumableLoot.isEmpty())for(int i=0;i<4;i++)consumableLoot.add(new ArrayList<>());
+		for(int i=0;i<4;i++)if(consumableLoot.get(i).isEmpty()){
+			final int tier=i;
+			if(renewedVault())FloorContentPlan.inStream(BranchContentPlan.vaultConsumableSeed(Dungeon.seedCurDepth(),tier,consumableCycles[tier]++),
+					()->{rollConsumableTier(tier);return null;});
+			else rollConsumableTier(tier);
 		}
-
-		//T0, floor loot
-		if (consumableLoot.get(0).isEmpty()){
+	}
+	private void rollConsumableTier(int tier){
+		switch(tier){
+		case 0:{
 			consumableLoot.get(0).addAll(Arrays.asList(
 					Reflection.newInstance(Random.oneOf(PotionOfFrost.class, PotionOfLevitation.class)),
 					Reflection.newInstance(Random.oneOf(Mageroyal.Seed.class, Icecap.Seed.class, Stormvine.Seed.class)),
 					Reflection.newInstance(Random.oneOf(ScrollOfMirrorImage.class, ScrollOfTeleportation.class)),
 					Reflection.newInstance(Random.oneOf(StoneOfFlock.class, StoneOfShock.class, StoneOfFear.class))));
-			Collections.shuffle(consumableLoot.get(0));
+			if(renewedVault())Random.shuffle(consumableLoot.get(0));else Collections.shuffle(consumableLoot.get(0));
 			//first item in each tier is always a potion of healing (except T3, which has one randomly)
 			consumableLoot.get(0).add(0, new PotionOfHealing());
+		
+			break;
 		}
-
-		//T1
-		if (consumableLoot.get(1).isEmpty()){
+		case 1:{
 			consumableLoot.get(1).addAll(Arrays.asList(
 					Reflection.newInstance(Random.oneOf(PotionOfToxicGas.class, PotionOfParalyticGas.class)),
 					Reflection.newInstance(Random.oneOf(Firebloom.Seed.class, Sorrowmoss.Seed.class, Blindweed.Seed.class)),
 					Reflection.newInstance(Random.oneOf(ScrollOfRecharging.class, ScrollOfTerror.class)),
 					Reflection.newInstance(Random.oneOf(StoneOfDeepSleep.class, StoneOfClairvoyance.class, StoneOfAggression.class))));
-			Collections.shuffle(consumableLoot.get(1));
+			if(renewedVault())Random.shuffle(consumableLoot.get(1));else Collections.shuffle(consumableLoot.get(1));
 			consumableLoot.get(1).add(0, new PotionOfHealing());
+		
+			break;
 		}
-
-		//T2
-		if (consumableLoot.get(2).isEmpty()){
+		case 2:{
 			consumableLoot.get(2).addAll(Arrays.asList(
 					Reflection.newInstance(Random.oneOf(PotionOfMindVision.class, PotionOfLiquidFlame.class)),
 					Reflection.newInstance(Random.oneOf(Swiftthistle.Seed.class, Sungrass.Seed.class)),
 					Reflection.newInstance(Random.oneOf(ScrollOfLullaby.class, ScrollOfMagicMapping.class)),
 					Reflection.newInstance(Random.oneOf(StoneOfBlast.class, StoneOfBlink.class))));
-			Collections.shuffle(consumableLoot.get(2));
+			if(renewedVault())Random.shuffle(consumableLoot.get(2));else Collections.shuffle(consumableLoot.get(2));
 			consumableLoot.get(2).add(0, new PotionOfHealing());
+		
+			break;
 		}
-
-		//T3
-		if (consumableLoot.get(3).isEmpty()){
+		case 3:{
 			consumableLoot.get(3).addAll(Arrays.asList(
 					Reflection.newInstance(Random.oneOf(PotionOfExperience.class, PotionOfInvisibility.class)),
 					Reflection.newInstance(Random.oneOf(Earthroot.Seed.class, Starflower.Seed.class)),
 					Reflection.newInstance(Random.oneOf(ScrollOfRetribution.class, ScrollOfTransmutation.class)),
 					Reflection.newInstance(Random.oneOf(StoneOfEnchantment.class, StoneOfAugmentation.class)),
 					new PotionOfHealing()));
-			Collections.shuffle(consumableLoot.get(3));
+			if(renewedVault())Random.shuffle(consumableLoot.get(3));else Collections.shuffle(consumableLoot.get(3));
+		
+			break;
+		}
+		default:throw new IllegalArgumentException("vault tier");
 		}
 	}
 
@@ -708,3 +754,4 @@ public class VaultLevel extends CityLevel {
 	}
 
 }
+

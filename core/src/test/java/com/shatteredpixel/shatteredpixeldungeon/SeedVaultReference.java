@@ -1,0 +1,76 @@
+/* Renewed Pixel Dungeon, GPL-3.0-or-later. */
+package com.shatteredpixel.shatteredpixeldungeon;
+import com.badlogic.gdx.*;
+import com.badlogic.gdx.backends.headless.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.levels.*;
+import com.watabou.noosa.Game;
+import com.watabou.utils.FileUtils;
+import com.watabou.utils.GameSettings;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class SeedVaultReference {
+    private static RegularLevel regular(int depth){
+        return depth<5?new SewerLevel():depth<10?new PrisonLevel():depth<15?new CavesLevel():new CityLevel();
+    }
+    private static Map<String,Integer> counts(Iterable<Item> items){
+        Map<String,Integer> result=new HashMap<>();
+        for(Item i:items)result.merge(i.getClass().getName()+"|"+i.level()+"|"+i.cursed,i.quantity(),Integer::sum);
+        return result;
+    }
+    private static void run(Path output,Path scratch,int count,int physical)throws Exception{
+        new Game(null,null);Game.version="R5-vault";Game.versionCode=937;
+        GameSettings.set(Gdx.app.getPreferences("renewed-vault-reference"));
+        FileUtils.setDefaultFileProperties(com.badlogic.gdx.Files.FileType.Absolute,scratch.resolve("saves").toString()+"/");
+        SPDSettings.challenges(0);Dungeon.daily=false;Dungeon.customSeedText="";
+        Files.createDirectories(output.toAbsolutePath().getParent());int actual=0;
+        try(BufferedWriter out=Files.newBufferedWriter(output)){
+            out.write("seed\tdepth\titems\n");
+            for(long seed=0;seed<count;seed++){
+                SeedNaturalReference.fresh(seed);Imp.Quest.rewardOptions.clear();
+                int d;
+                for(d=1;d<=19;d++){
+                    if(d%5==0)continue;
+                    Dungeon.depth=d;Dungeon.generatedLevels.add(d);Statistics.deepestFloor=d;
+                    try(Generator.ContentScope scope=Generator.openContentDeck()){
+                        regular(d).auditContentSources((source,ordinal,large,before,after,loot,extra)->{});
+                        scope.commit();
+                    }
+                    if(!Imp.Quest.rewardOptions.isEmpty())break;
+                }
+                if(d>19)throw new AssertionError("missing Imp "+seed);
+                Dungeon.depth=d;Dungeon.branch=1;
+                List<Item> planned=new VaultLevel().auditInitialContent();
+                out.write(seed+"\t"+d+"\t"+SeedSourceReference.items(planned)+"\n");
+                if(seed<physical){
+                    Map<String,Integer> expected=counts(planned);
+                    Level level=Dungeon.newLevel();ArrayList<Item> items=new ArrayList<>();
+                    for(Heap heap:level.heaps.valueList())items.addAll(heap.items);
+                    Map<String,Integer> obtained=counts(items);
+                    for(Map.Entry<String,Integer> e:expected.entrySet())
+                        if(obtained.getOrDefault(e.getKey(),0)<e.getValue())throw new AssertionError("missing Vault initial "+seed+" "+e);
+                    actual++;
+                }
+            }
+        }
+        System.out.println("VAULT_BASE_PHYSICAL seeds="+actual+" missing=0 scope=guaranteed-initial-supplies");
+    }
+    public static void main(String[] args)throws Exception{
+        Path output=Path.of(args[0]).toAbsolutePath();int count=Integer.parseInt(args[1]),physical=Integer.parseInt(args[2]);
+        Path scratch=Files.createTempDirectory("renewed-vault-reference-");
+        CountDownLatch done=new CountDownLatch(1);AtomicReference<Throwable> error=new AtomicReference<>();
+        HeadlessApplicationConfiguration cfg=new HeadlessApplicationConfiguration();
+        cfg.preferencesDirectory=scratch.resolve("prefs").toString()+"/";
+        HeadlessApplication app=new HeadlessApplication(new ApplicationAdapter(){
+            @Override public void create(){try{run(output,scratch,count,physical);}catch(Throwable t){error.set(t);}finally{done.countDown();Gdx.app.exit();}}
+        },cfg);
+        if(!done.await(25,TimeUnit.MINUTES)){app.exit();throw new AssertionError("vault reference timeout");}
+        if(error.get()!=null)throw new AssertionError("vault reference failed",error.get());
+    }
+}

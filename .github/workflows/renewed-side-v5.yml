@@ -33,3 +33,18 @@ jobs:
         run: |
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-range ChronoflowPocketWatch 0 uncursed 1 4 0 1000000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-range WandOfFireblast 3 any 1 4 0 1000000 "$(nproc)"
+  vault-base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run Vault guaranteed supply and physical sample
+        run: sh ./gradlew --no-daemon --stacktrace :core:seedVaultReference
+      - name: Compare guaranteed initial supplies on 10000 seeds
+        run: RENEWED_VAULT_VECTORS="$PWD/core/build/seed-vault-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_vault_base_10000 -- --ignored --nocapture

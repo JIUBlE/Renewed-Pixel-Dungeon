@@ -83,3 +83,13 @@ tasks.register('seedSideReference', JavaExec) {
             project.findProperty('sideCount') ?: '10000',
             project.findProperty('sidePhysicalCount') ?: '256'
 }
+
+tasks.register('seedVaultReference', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.SeedVaultReference')
+    workingDir = file('src/main/assets')
+    args file("${buildDir}/seed-vault-v5.tsv").absolutePath,
+            project.findProperty('vaultCount') ?: '10000',
+            project.findProperty('vaultPhysicalCount') ?: '32'
+}
