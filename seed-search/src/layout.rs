@@ -6,6 +6,11 @@ use super::*;
 pub(super) enum RoomKind{Empty,AmbitiousImpRoom,AquariumRoom,ArmoryRoom,BlacksmithRoom,BurnedRoom,CaveEntranceRoom,CaveExitRoom,CaveRoom,CavesFissureEntranceRoom,CavesFissureExitRoom,CavesFissureRoom,CellBlockEntranceRoom,CellBlockExitRoom,CellBlockRoom,ChasmBridgeEntranceRoom,ChasmBridgeExitRoom,ChasmBridgeRoom,ChasmEntranceRoom,ChasmExitRoom,ChasmRoom,CircleBasinEntranceRoom,CircleBasinExitRoom,CircleBasinRoom,CirclePitRoom,CircleWallEntranceRoom,CircleWallExitRoom,CircleWallRoom,CryptRoom,CrystalChoiceRoom,CrystalPathRoom,CrystalVaultRoom,DemonSpawnerRoom,FissureRoom,GardenRoom,GrassyGraveRoom,HallwayEntranceRoom,HallwayExitRoom,HallwayRoom,LaboratoryRoom,LibraryHallEntranceRoom,LibraryHallExitRoom,LibraryHallRoom,LibraryRingEntranceRoom,LibraryRingExitRoom,LibraryRingRoom,LibraryRoom,MagicWellRoom,MagicalFireRoom,MassGraveRoom,MinefieldRoom,PillarsEntranceRoom,PillarsExitRoom,PillarsRoom,PitRoom,PlantsRoom,PlatformRoom,PoolRoom,RegionDecoBridgeEntranceRoom,RegionDecoBridgeExitRoom,RegionDecoBridgeRoom,RegionDecoLineEntranceRoom,RegionDecoLineExitRoom,RegionDecoLineRoom,RegionDecoPatchEntranceRoom,RegionDecoPatchExitRoom,RegionDecoPatchRoom,RingEntranceRoom,RingExitRoom,RingRoom,RitualEntranceRoom,RitualExitRoom,RitualRoom,RitualSiteRoom,RotGardenRoom,RuinsEntranceRoom,RuinsExitRoom,RuinsRoom,RunestoneRoom,SacrificeRoom,SecretArtilleryRoom,SecretChestChasmRoom,SecretGardenRoom,SecretHoardRoom,SecretHoneypotRoom,SecretLaboratoryRoom,SecretLarderRoom,SecretLibraryRoom,SecretMazeRoom,SecretRunestoneRoom,SecretSummoningRoom,SecretWellRoom,SegmentedLibraryRoom,SegmentedRoom,SentryRoom,SewerPipeRoom,ShopRoom,SkullsRoom,StatueRoom,StatuesEntranceRoom,StatuesExitRoom,StatuesRoom,StorageRoom,StripedRoom,StudyRoom,SuspiciousChestRoom,ToxicGasRoom,TrapsRoom,TreasuryRoom,WaterBridgeEntranceRoom,WaterBridgeExitRoom,WaterBridgeRoom,WeakFloorRoom}
 use RoomKind::*;
 impl RoomKind{
+    // Only explicitly known no-op or non-drop sources. Keep auxiliary items
+    // separate, and let any new room pass through the full rule dispatcher.
+    pub(super) fn no_query_effects(self)->bool{
+        matches!(self,AmbitiousImpRoom|AquariumRoom|BurnedRoom|CaveEntranceRoom|CaveExitRoom|CaveRoom|CavesFissureEntranceRoom|CavesFissureExitRoom|CavesFissureRoom|CellBlockEntranceRoom|CellBlockExitRoom|CellBlockRoom|ChasmBridgeEntranceRoom|ChasmBridgeExitRoom|ChasmBridgeRoom|ChasmEntranceRoom|ChasmExitRoom|ChasmRoom|CircleBasinEntranceRoom|CircleBasinExitRoom|CircleBasinRoom|CirclePitRoom|CircleWallEntranceRoom|CircleWallExitRoom|CircleWallRoom|DemonSpawnerRoom|FissureRoom|GardenRoom|HallwayEntranceRoom|HallwayExitRoom|HallwayRoom|LibraryHallEntranceRoom|LibraryHallExitRoom|LibraryHallRoom|LibraryRingEntranceRoom|LibraryRingExitRoom|LibraryRingRoom|MagicWellRoom|MinefieldRoom|PillarsEntranceRoom|PillarsExitRoom|PillarsRoom|PlantsRoom|PlatformRoom|RegionDecoBridgeEntranceRoom|RegionDecoBridgeExitRoom|RegionDecoBridgeRoom|RegionDecoLineEntranceRoom|RegionDecoLineExitRoom|RegionDecoLineRoom|RegionDecoPatchEntranceRoom|RegionDecoPatchExitRoom|RegionDecoPatchRoom|RingEntranceRoom|RingExitRoom|RingRoom|RitualEntranceRoom|RitualExitRoom|RitualSiteRoom|RotGardenRoom|RuinsEntranceRoom|RuinsExitRoom|RuinsRoom|SecretGardenRoom|SecretWellRoom|SegmentedLibraryRoom|SegmentedRoom|SewerPipeRoom|SkullsRoom|StatuesEntranceRoom|StatuesExitRoom|StatuesRoom|StripedRoom|WaterBridgeEntranceRoom|WaterBridgeExitRoom|WaterBridgeRoom|WeakFloorRoom)
+    }
     pub(super) fn name(self)->&'static str{
         const NAMES:[&str;113]=["","AmbitiousImpRoom","AquariumRoom","ArmoryRoom","BlacksmithRoom","BurnedRoom","CaveEntranceRoom","CaveExitRoom","CaveRoom","CavesFissureEntranceRoom","CavesFissureExitRoom","CavesFissureRoom","CellBlockEntranceRoom","CellBlockExitRoom","CellBlockRoom","ChasmBridgeEntranceRoom","ChasmBridgeExitRoom","ChasmBridgeRoom","ChasmEntranceRoom","ChasmExitRoom","ChasmRoom","CircleBasinEntranceRoom","CircleBasinExitRoom","CircleBasinRoom","CirclePitRoom","CircleWallEntranceRoom","CircleWallExitRoom","CircleWallRoom","CryptRoom","CrystalChoiceRoom","CrystalPathRoom","CrystalVaultRoom","DemonSpawnerRoom","FissureRoom","GardenRoom","GrassyGraveRoom","HallwayEntranceRoom","HallwayExitRoom","HallwayRoom","LaboratoryRoom","LibraryHallEntranceRoom","LibraryHallExitRoom","LibraryHallRoom","LibraryRingEntranceRoom","LibraryRingExitRoom","LibraryRingRoom","LibraryRoom","MagicWellRoom","MagicalFireRoom","MassGraveRoom","MinefieldRoom","PillarsEntranceRoom","PillarsExitRoom","PillarsRoom","PitRoom","PlantsRoom","PlatformRoom","PoolRoom","RegionDecoBridgeEntranceRoom","RegionDecoBridgeExitRoom","RegionDecoBridgeRoom","RegionDecoLineEntranceRoom","RegionDecoLineExitRoom","RegionDecoLineRoom","RegionDecoPatchEntranceRoom","RegionDecoPatchExitRoom","RegionDecoPatchRoom","RingEntranceRoom","RingExitRoom","RingRoom","RitualEntranceRoom","RitualExitRoom","RitualRoom","RitualSiteRoom","RotGardenRoom","RuinsEntranceRoom","RuinsExitRoom","RuinsRoom","RunestoneRoom","SacrificeRoom","SecretArtilleryRoom","SecretChestChasmRoom","SecretGardenRoom","SecretHoardRoom","SecretHoneypotRoom","SecretLaboratoryRoom","SecretLarderRoom","SecretLibraryRoom","SecretMazeRoom","SecretRunestoneRoom","SecretSummoningRoom","SecretWellRoom","SegmentedLibraryRoom","SegmentedRoom","SentryRoom","SewerPipeRoom","ShopRoom","SkullsRoom","StatueRoom","StatuesEntranceRoom","StatuesExitRoom","StatuesRoom","StorageRoom","StripedRoom","StudyRoom","SuspiciousChestRoom","ToxicGasRoom","TrapsRoom","TreasuryRoom","WaterBridgeEntranceRoom","WaterBridgeExitRoom","WaterBridgeRoom","WeakFloorRoom"];
         NAMES[self as usize]
@@ -104,14 +109,18 @@ impl LayoutRun{
         self.supplies_at(floor_seed(self.seed,depth,0),state,depth)
     }
     pub(super) fn supplies_at(&mut self,floor:u64,state:&mut RunState,depth:u32)->(Feeling,Vec<Supply>){
-        self.supply_state::<true>(floor,Some(state),depth)
+        let mut items=Vec::with_capacity(10);
+        let feeling=self.supplies_into(floor,state,depth,&mut items);(feeling,items)
+    }
+    pub(super) fn supplies_into(&mut self,floor:u64,state:&mut RunState,depth:u32,items:&mut Vec<Supply>)->Feeling{
+        self.supply_state::<true>(floor,Some(state),depth,items)
     }
     pub(super) fn feeling_at(&mut self,floor:u64,depth:u32)->Feeling{
-        self.supply_state::<false>(floor,None,depth).0
+        self.supply_state::<false>(floor,None,depth,&mut Vec::new())
     }
-    fn supply_state<const COLLECT:bool>(&mut self,floor:u64,mut state:Option<&mut RunState>,depth:u32)->(Feeling,Vec<Supply>){
+    fn supply_state<const COLLECT:bool>(&mut self,floor:u64,mut state:Option<&mut RunState>,depth:u32,items:&mut Vec<Supply>)->Feeling{
         let region=depth/5;let f=depth%5;assert!(f!=0&&depth<=24&&depth==self.next_depth);
-        let mut rng=Rng::game(floor);let mut items=if COLLECT{Vec::with_capacity(10)}else{Vec::new()};
+        let mut rng=Rng::game(floor);items.clear();
         if region==4{if COLLECT{items.push(Supply::Torch);}if COLLECT{items.push(Supply::Torch);}}
         if COLLECT{items.push(Supply::Food(state.as_deref_mut().unwrap().category(FOOD,&mut rng,depth)));}
         let left=2+(region*2)-self.pos;
@@ -135,7 +144,7 @@ impl LayoutRun{
             4=>{if COLLECT{items.push(Supply::Food(state.as_deref_mut().unwrap().category(FOOD,&mut rng,depth)));}Feeling::Large},
             5=>Feeling::Traps,6=>Feeling::Secrets,_=>Feeling::None,
         }};
-        (feeling,items)
+        feeling
     }
     /// Full original room-type order, including entrance/exit and quest rooms.
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{

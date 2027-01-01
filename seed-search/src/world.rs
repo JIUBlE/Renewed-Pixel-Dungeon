@@ -2,57 +2,78 @@
 //! and no inventory changes. Covers regular floors 1..24 (not bosses/branches).
 //! The Java oracle is test data only, never a runtime input.
 use super::*;
-use super::layout::{LayoutRun,Feeling};
+use super::layout::{LayoutRun,Feeling,Supply};
 use std::borrow::Cow;
 #[derive(Debug)]
 pub struct SourceRecord{pub name:&'static str,pub ordinal:i32,pub items:Option<Vec<ItemRecord>>,pub extra:Cow<'static,str>}
 pub struct FloorPlan{pub depth:u32,pub sources:Vec<SourceRecord>}
-pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool,floor_rng:Rng}
+struct SourceView<'a>{name:&'static str,ordinal:i32,items:Option<&'a [ItemRecord]>,extra:Cow<'static,str>}
+pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool,floor_rng:Rng,room_items:Vec<ItemRecord>,carrier_items:Vec<ItemRecord>,supplies:Vec<Supply>}
 impl WorldPlan{
-    pub fn new(seed:u64)->Self{let mut floor_rng=Rng::game(seed);floor_rng.advance(2);Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false,floor_rng}}
+    pub fn new(seed:u64)->Self{let mut floor_rng=Rng::game(seed);floor_rng.advance(2);Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false,floor_rng,room_items:Vec::with_capacity(24),carrier_items:Vec::with_capacity(4),supplies:Vec::with_capacity(10)}}
     pub fn next_floor(&mut self)->Result<Option<FloorPlan>,String>{
         let depth=self.depth;
         let mut sources=Vec::with_capacity(32);
-        if self.visit_floor(true,|r|{sources.push(r);false})?.is_none(){return Ok(None)}
+        if self.visit_floor(true,|r|{sources.push(SourceRecord{name:r.name,ordinal:r.ordinal,
+            items:r.items.map(|i|i.to_vec()),extra:r.extra});false})?.is_none(){return Ok(None)}
         Ok(Some(FloorPlan{depth,sources}))
     }
-    // Return None at end of run, true when a visitor has found its target.
-    // The audit and query share precisely the same generation order and state.
-    fn visit_floor(&mut self,audit:bool,mut visit:impl FnMut(SourceRecord)->bool)->Result<Option<bool>,String>{
+    // Audit materializes owned rows; search receives borrowed stack/reused-buffer
+    // views instead of allocating a new item vector for every source.
+    fn visit_floor(&mut self,audit:bool,mut visit:impl for<'a> FnMut(SourceView<'a>)->bool)->Result<Option<bool>,String>{
         if self.depth>24{return Ok(None)}
         let depth=self.depth;self.depth+=if depth%5==4{2}else{1};
         macro_rules! emit{($name:expr,$ord:expr,$items:expr,$extra:expr)=>{
-            if visit(SourceRecord{name:$name,ordinal:$ord,items:$items,extra:$extra}){return Ok(Some(true))}
+            if visit(SourceView{name:$name,ordinal:$ord,items:$items,extra:$extra}){return Ok(Some(true))}
         }}
         let floor=self.floor_rng.long();if depth%5==4{self.floor_rng.advance(2);}
-        let (feeling,mut supplies)=self.layout.supplies_at(floor,&mut self.state,depth);
-        if audit{emit!("Supply",-1,Some(supplies.iter().map(|s|s.fields()).collect()),feeling.name().into());}
+        let feeling=self.layout.supplies_into(floor,&mut self.state,depth,&mut self.supplies);
+        let supplies=&mut self.supplies;
+        if audit{let row:Vec<_>=supplies.iter().map(|s|s.fields()).collect();emit!("Supply",-1,Some(&row),feeling.name().into());}
         let (natural,n)=self.state.natural_at(floor,depth,feeling==Feeling::Large);
-        if audit{emit!("Natural",-1,Some(natural.iter().flatten().copied().map(fields).collect()),"-".into());}
+        if audit{let row:Vec<_>=natural.iter().flatten().copied().map(fields).collect();emit!("Natural",-1,Some(&row),"-".into());}
         for (i,primary) in natural.into_iter().flatten().enumerate().take(n){
             let (kind,items)=self.state.container_at(floor,depth,i,primary);
-            emit!("NaturalContainer",i as i32,Some(items.into_iter().flatten().map(fields).collect()),kind.into());
+            let mut row=[fixed("",0);2];let mut len=0;
+            for item in items.into_iter().flatten(){row[len]=fields(item);len+=1;}
+            emit!("NaturalContainer",i as i32,Some(&row[..len]),kind.into());
         }
         let rooms=self.layout.rooms_at(floor,depth,feeling);
         if let Some((quest,rng))=self.layout.take_regional_quest(){
             let (items,extra)=self.state.regional_quest(quest,rng,depth);
-            emit!(quest,-1,Some(items),extra.into());
+            emit!(quest,-1,Some(&items),extra.into());
         }
         if depth<=4{
-            let (items,extra)=match self.state.ghost_at(floor,depth,&mut self.ghost){
-                Some((items,a,b))=>(items.into_iter().map(fields).collect(),if audit{Cow::Owned(format!("{a},{b}"))}else{Cow::Borrowed("-")}),
-                None=>(Vec::new(),Cow::Borrowed("-,-"))
-            };
-            emit!("Ghost",-1,Some(items),extra);
+            match self.state.ghost_at(floor,depth,&mut self.ghost){
+                Some((items,a,b))=>{
+                    let row=items.map(fields);
+                    let extra=if audit{Cow::Owned(format!("{a},{b}"))}else{Cow::Borrowed("-")};
+                    emit!("Ghost",-1,Some(&row),extra);
+                }
+                None=>{if audit{emit!("Ghost",-1,Some(&[]),"-,-".into());}}
+            }
         }
-        for (ordinal,room) in rooms.iter().enumerate(){
-            let loot=self.state.room_with_supply_at(floor,depth,ordinal,room,&mut supplies)?;
-            if audit||room!="PlantsRoom"{emit!(room,ordinal as i32,loot.items,"-".into());}
-            if !loot.carrier_extras.is_empty(){emit!("RoomCarrier",-1,Some(loot.carrier_extras),if audit{ordinal.to_string().into()}else{"-".into()});}
+        for (ordinal,&kind) in rooms.as_slice().iter().enumerate(){
+            let room=kind.name();
+            if audit||!kind.no_query_effects(){
+                let planned=self.state.room_with_supply_into(floor,depth,ordinal,room,supplies,&mut self.room_items,&mut self.carrier_items)?;
+                if audit||room!="PlantsRoom"{
+                    emit!(room,ordinal as i32,planned.then_some(self.room_items.as_slice()),"-".into());
+                }
+                if !self.carrier_items.is_empty(){
+                    emit!("RoomCarrier",-1,Some(&self.carrier_items),if audit{ordinal.to_string().into()}else{"-".into()});
+                }
+            }
             let aux=super::remaining::auxiliary(room);
-            if !aux.is_empty(){emit!("RoomAux",ordinal as i32,Some(aux.iter().map(|&name|fixed(name,1)).collect()),"-".into());}
+            if !aux.is_empty(){
+                let mut row=[fixed("",0);4];assert!(aux.len()<=row.len());
+                for (i,&name) in aux.iter().enumerate(){row[i]=fixed(name,1);}
+                emit!("RoomAux",ordinal as i32,Some(&row[..aux.len()]),"-".into());
+            }
         }
-        emit!("SupplyLeft",-1,Some(supplies.iter().map(|s|s.fields()).collect()),"-".into());
+        let mut row=[fixed("",0);16];assert!(supplies.len()<=row.len());
+        for (i,&s) in supplies.iter().enumerate(){row[i]=s.fields();}
+        emit!("SupplyLeft",-1,Some(&row[..supplies.len()]),"-".into());
         Ok(Some(false))
     }
     #[cfg(test)]
@@ -75,7 +96,7 @@ pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,S
     if target.category==ARTIFACT{return super::artifact::matches(seed,target,min_level,uncursed)}
     let mut plan=WorldPlan::new(seed);
     let target=target.name();
-    let predicate=|s:SourceRecord|s.items.is_some_and(|items|items.iter().any(|item|
+    let predicate=|s:SourceView<'_>|s.items.is_some_and(|items|items.iter().any(|item|
         item.name==target&&item.level>=min_level&&(!uncursed||!item.cursed)));
     while let Some(hit)=plan.visit_floor(false,predicate)?{if hit{return Ok(true)}}
     Ok(false)
@@ -121,6 +142,29 @@ mod tests{
             }
             assert_eq!(scan(target,0,true,128,1).unwrap(),scan(target,0,true,128,4).unwrap());
         }
+    }
+    #[test]
+    fn generic_query_parity_10000(){
+        let conditions=[("WandOfFireblast",3,false),("PotionOfLiquidFlame",0,false),
+            ("LeatherArmor",2,true),("RingOfHaste",1,false),("ChronoflowPocketWatch",0,true),
+            ("ScrollOfUpgrade",0,false),("PotionOfStrength",0,false)];
+        let ids=conditions.map(|(name,_,_)|ItemId::parse(name).unwrap());
+        for seed in 0..10000{
+            let mut plan=WorldPlan::new(seed);let mut expected=[false;7];
+            while let Some(floor)=plan.next_floor().unwrap(){
+                for r in floor.sources.iter().filter(|r|!matches!(r.name,"Supply"|"Natural"|"PlantsRoom")){
+                    for item in r.items.iter().flatten(){
+                        for (i,(name,min,uncursed)) in conditions.iter().enumerate(){
+                            expected[i]|=item.name==*name&&item.level>=*min&&(!*uncursed||!item.cursed);
+                        }
+                    }
+                }
+            }
+            for (i,(name,min,uncursed)) in conditions.iter().enumerate(){
+                assert_eq!(matches(seed,ids[i],*min,*uncursed).unwrap(),expected[i],"{name}/{seed}");
+            }
+        }
+        println!("GENERIC_QUERY_PARITY seeds=10000 conditions=7 mismatched=0");
     }
     #[test]
     #[ignore="requires a Java actual all-region source manifest"]

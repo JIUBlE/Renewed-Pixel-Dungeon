@@ -112,8 +112,11 @@ impl RunState {
         self.room_at(floor_seed(seed,depth,0),depth,ordinal,name)
     }
     fn room_at(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str)->Option<Vec<ItemRecord>> {
-        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();
+        if self.room_at_into(floor,depth,ordinal,name,&mut items){Some(items)}else{None}
+    }
+    pub(super) fn room_at_into(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str,items:&mut Vec<ItemRecord>)->bool {
+        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         match name {
             "GrassyGraveRoom"|"SecretSummoningRoom"=>items.push(fields(self.random_general(&mut rng,depth))),
             "SecretHoardRoom"=>{
@@ -220,9 +223,9 @@ impl RunState {
                 }
 
             }
-            _=>return None
+            _=>return false
         }
-        Some(items)
+        true
     }
     // This parser is only a bridge for the source-component fixture.
     fn from_fixture(seed:u64,s:&str)->Self {

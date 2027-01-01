@@ -56,9 +56,15 @@ impl RunState{
         self.room_with_supply_at(floor_seed(seed,depth,0),depth,ordinal,name,supplies)
     }
     pub(super) fn room_with_supply_at(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str,supplies:&mut Vec<Supply>)->Result<RoomLoot,String>{
-        if let Some(items)=self.room_at(floor,depth,ordinal,name){return Ok(RoomLoot{items:Some(items),carrier_extras:Vec::new()})}
-        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         let mut items=Vec::new();let mut carrier_extras=Vec::new();
+        let planned=self.room_with_supply_into(floor,depth,ordinal,name,supplies,&mut items,&mut carrier_extras)?;
+        Ok(RoomLoot{items:planned.then_some(items),carrier_extras})
+    }
+    /// Scan path reuses buffers; no heap allocation for the ordinary reward list.
+    pub(super) fn room_with_supply_into(&mut self,floor:u64,depth:u32,ordinal:usize,name:&str,supplies:&mut Vec<Supply>,items:&mut Vec<ItemRecord>,carrier_extras:&mut Vec<ItemRecord>)->Result<bool,String>{
+        items.clear();carrier_extras.clear();
+        if self.room_at_into(floor,depth,ordinal,name,items){return Ok(true)}
+        let mut rng=Rng::game(floor^ROOM^STEP.wrapping_mul(ordinal as u64+1));
         match name{
             "PlantsRoom"=>{
                 for _ in 0..4{
@@ -159,7 +165,7 @@ impl RunState{
                 if rng.float()<=0.3{items.push(fields(self.category(ARMOR,&mut rng,depth)));}
             }
             "ShopRoom"=>{
-                return Ok(RoomLoot{items:Some(self.shop(&mut rng,depth)),carrier_extras:Vec::new()});
+                self.shop_into(&mut rng,depth,items);return Ok(true);
             }
             "BlacksmithRoom"=>{
                 for _ in 0..2{let cat=[ARMOR,WEAPON,MISSILE][rng.bounded(3) as usize];items.push(fields(self.category(cat,&mut rng,depth)));}
@@ -168,12 +174,12 @@ impl RunState{
             // Garden/plant/key/guide/paint-time sources must be audited separately;
             // this result does not assert that the final room is empty.
             "AquariumRoom"|"BurnedRoom"|"CircleBasinRoom"|"FissureRoom"|"GardenRoom"|"MagicWellRoom"|"MinefieldRoom"|"PlatformRoom"|"RegionDecoPatchRoom"|"RingRoom"|"SecretGardenRoom"|"SecretWellRoom"|"SewerPipeRoom"|"StripedRoom"|"WaterBridgeRoom"|"WeakFloorRoom"|"RegionDecoLineRoom"|"SegmentedRoom"|"PillarsRoom"|"CellBlockRoom"|"ChasmBridgeRoom"|"CaveRoom"|"RegionDecoBridgeRoom"|"CavesFissureRoom"|"CirclePitRoom"|"CircleWallRoom"|"HallwayRoom"|"LibraryHallRoom"|"LibraryRingRoom"|"StatuesRoom"|"SegmentedLibraryRoom"|"RuinsRoom"|"ChasmRoom"|"SkullsRoom"|"RitualSiteRoom"|"RotGardenRoom"|"AmbitiousImpRoom"|"DemonSpawnerRoom"=>{
-                return Ok(RoomLoot::default());
+                return Ok(false);
             }
-            n if n.ends_with("EntranceRoom")||n.ends_with("ExitRoom")=>return Ok(RoomLoot::default()),
+            n if n.ends_with("EntranceRoom")||n.ends_with("ExitRoom")=>return Ok(false),
             _=>return Err(format!("unsupported room source {name}")),
         }
-        Ok(RoomLoot{items:Some(items),carrier_extras})
+        Ok(true)
     }
 }
 
@@ -188,14 +194,14 @@ fn good_except(rng:&mut Rng,armor:bool,old:&str)->&'static str{
     unreachable!()
 }
 impl RunState{
-    fn shop(&mut self,rng:&mut Rng,depth:u32)->Vec<ItemRecord>{
+    fn shop_into(&mut self,rng:&mut Rng,depth:u32,items:&mut Vec<ItemRecord>){
         assert!(matches!(depth,6|11|16));
         let tier=(depth/5) as usize;
         let mut weapon=self.category(WEP_T1+tier,rng,depth);
         let mut missile=self.category(MIS_T1+tier,rng,depth);
         weapon.level=0;weapon.cursed=false;weapon.effect="-";
         missile.level=0;missile.cursed=false;missile.effect="-";
-        let mut items=vec![fields(plain(ItemId{category:ARMOR,slot:tier})),fields(weapon),fields(missile)];
+        items.extend([fields(plain(ItemId{category:ARMOR,slot:tier})),fields(weapon),fields(missile)]);
         const DARTS:[&str;12]=["RotDart","HealingDart","DisplacingDart","ChillingDart","IncendiaryDart","PoisonDart","AdrenalineDart","BlindingDart","ShockingDart","ParalyticDart","CleansingDart","HolyDart"];
         let seed=self.defaults(SEED,rng,depth);items.push(fixed(DARTS[seed.id.slot],2));
         items.push(fixed("Alchemize",2+rng.bounded(2) as u16));
@@ -216,7 +222,6 @@ impl RunState{
         items.push(rare);
         let mut nested=Rng::game(rng.long());
         for i in (1..items.len()).rev(){items.swap(i,nested.bounded(i as u32+1) as usize);}
-        items
     }
     pub fn regional_quest(&mut self,name:&str,mut rng:Rng,depth:u32)->(Vec<ItemRecord>,String){
         match name{
