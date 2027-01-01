@@ -55,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ChronoflowRecordStatus;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoBuff;
 import com.watabou.noosa.BitmapText;
@@ -501,13 +502,17 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     }
 
     private void screenshot(String filename) {
+        screenshot(filename, window);
+    }
+
+    private void screenshot(String filename, Window inspectedWindow) {
         Pixmap pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
         try {
             PixmapIO.writePNG(Gdx.files.absolute(screenshots.resolve(filename).toString()), pixmap, 6, true);
-            if (window != null) {
-                // Verify a genuinely rendered item window instead of a
+            if (inspectedWindow != null) {
+                // Verify a genuinely rendered native window instead of a
                 // single-colour backing rectangle captured before its camera.
-                Camera c = window.camera();
+                Camera c = inspectedWindow.camera();
                 float sx = (float) pixmap.getWidth() / Game.width;
                 float sy = (float) pixmap.getHeight() / Game.height;
                 int left = Math.max(0, (int)((c.x + 4*c.zoom)*sx));
@@ -520,7 +525,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         colours.add(pixmap.getPixel(x, pixmap.getHeight() - 1 - y));
                     }
                 }
-                check(colours.size() >= 12, "item window visibly rendered in framebuffer: " + filename);
+                check(colours.size() >= 12, "native window visibly rendered in framebuffer: " + filename);
             }
         } finally {
             pixmap.dispose();
@@ -949,13 +954,15 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 1101:
                 pointerClick(nativeRecordButton(2, 0f));
+                windowReadyAfter = System.nanoTime() + 350_000_000L;
                 phase = 1102;
                 break;
             case 1102:
+                if (System.nanoTime() < windowReadyAfter) break;
                 WndInfoBuff openingInfo = recordInfoWindow();
                 check(GameScene.showingWindow() && sameTime(boundaryTime),
                         "tapping native buff opens status detail without taking game time");
-                screenshot("08a-native-record-info.png");
+                screenshot("08a-native-record-info.png", openingInfo);
                 openingInfo.hide();
                 phase = 11;
                 waitTurn();
@@ -966,6 +973,11 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 1,
                         "+0 shows one remaining turn in status bar without intermediate message");
                 nativeRecordButton(1, .5f);
+                windowReadyAfter = System.nanoTime() + 150_000_000L;
+                phase = 1104;
+                break;
+            case 1104:
+                if (System.nanoTime() < windowReadyAfter) break;
                 screenshot("08-record-countdown.png");
                 phase = 12;
                 waitTurn();
@@ -976,12 +988,14 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         && com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.displayedChronoflowTurns() == 0,
                         "+0 exactly two turns is still rewindable");
                 pointerClick(nativeRecordButton(0, 1f));
+                windowReadyAfter = System.nanoTime() + 350_000_000L;
                 phase = 1103;
                 break;
             case 1103:
+                if (System.nanoTime() < windowReadyAfter) break;
                 WndInfoBuff finalInfo = recordInfoWindow();
                 check(sameTime(boundaryTime+2), "final-instant native tooltip does not advance time");
-                screenshot("08b-native-record-last-instant.png");
+                screenshot("08b-native-record-last-instant.png", finalInfo);
                 finalInfo.hide();
                 boundaryHero = Dungeon.hero;
                 watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
