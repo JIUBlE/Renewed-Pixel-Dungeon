@@ -164,6 +164,10 @@ public final class ChronoflowManual {
         return session == null ? 0 : session.tape.size();
     }
 
+    public static synchronized long visualFrameBytes() {
+        return session == null ? 0 : session.tape.bytes();
+    }
+
     public static synchronized void cancel(Hero hero, ChronoflowPocketWatch watch) {
         if (!usable(hero, watch) || pending) { explainBlocked(hero, watch); return; }
         tick();

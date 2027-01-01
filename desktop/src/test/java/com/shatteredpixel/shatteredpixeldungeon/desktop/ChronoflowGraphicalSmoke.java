@@ -579,6 +579,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 61:
                 check(ChronoflowManual.visualFrameCount() >= 2, "movement produced additional actual historical images");
+                check(ChronoflowManual.visualFrameBytes() > 0 && ChronoflowManual.visualFrameBytes() <= ChronoflowReplay.MAX_BYTES, "visual tape stays within strict 32 MiB CPU frame budget");
                 movedPixels = framePixels();
                 screenshot("04-world-after-moving.png");
                 open();
@@ -695,6 +696,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 105:
                 combatPresentPixels = framePixels();
+                check(ChronoflowManual.visualFrameBytes() <= ChronoflowReplay.MAX_BYTES,
+                        "combat and pickup visual cache also respects 32 MiB budget");
                 screenshot("17-combat-gold-picked-up.png");
                 watch().execute(Dungeon.hero, ChronoflowPocketWatch.AC_REWIND);
                 check(ChronoflowManual.rewinding(), "combat rewind accepted after normal attack and pickup");

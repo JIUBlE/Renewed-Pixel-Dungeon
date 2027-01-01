@@ -21,7 +21,8 @@ import java.util.ArrayList;
  */
 public final class ChronoflowReplay {
     public static final int MAX_FRAMES = 72;
-    public static final int MAX_EDGE = 384;
+    public static final int MAX_EDGE = 640;
+    public static final long MAX_BYTES = 32L * 1024 * 1024;
     // The approved unmodified rewind WAV is 2.10 seconds.
     public static final long DURATION_NANOS = 2_100_000_000L;
     private static final long SAMPLE_NANOS = 66_000_000L;
@@ -33,6 +34,7 @@ public final class ChronoflowReplay {
         private boolean lastStable;
         private boolean anchorSeen;
         private long lastSample;
+        private long bytes;
         private boolean unavailable;
 
         public Tape(double anchorTime) { this.anchorTime = anchorTime; }
@@ -50,11 +52,14 @@ public final class ChronoflowReplay {
             try {
                 int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
                 if (w < 4 || h < 4) return;
-                float ratio = Math.min(1f, (float)MAX_EDGE / Math.max(w, h));
+                // An integer reduction preserves the game's pixel grid far
+                // better than arbitrary resampling of the original framebuffer.
+                int reduction = Math.max(1, (Math.max(w, h)+MAX_EDGE-1)/MAX_EDGE);
                 // RGB888 rows are aligned for GLES texture upload. Opaque RGB
                 // also avoids undefined framebuffer alpha on some platforms.
-                int sw = Math.max(4, Math.round(w * ratio / 4f) * 4);
-                int sh = Math.max(1, Math.round(h * ratio));
+                int sw = Math.max(4, (w/reduction/4)*4);
+                int sh = Math.max(1, h/reduction);
+                long nextBytes = 3L*sw*sh;
                 full = Pixmap.createFromFrameBuffer(0, 0, w, h);
                 small = new Pixmap(sw, sh, Pixmap.Format.RGB888);
                 small.setBlending(Pixmap.Blending.None);
@@ -62,10 +67,18 @@ public final class ChronoflowReplay {
                 small.drawPixmap(full, 0, 0, w, h, 0, 0, sw, sh);
                 // Preserve the first anchor and compress older footage if
                 // the finite visual budget fills during a long action.
-                if (frames.size() == MAX_FRAMES) {
-                    for (int i = frames.size()-2; i > 0; i -= 2) frames.remove(i).dispose();
+                while (frames.size() >= MAX_FRAMES || bytes+nextBytes > MAX_BYTES) {
+                    if (frames.size() <= 2) {
+                        // A single frame is far below the budget. Keep the
+                        // anchor even when the screen size changes mid-record.
+                        if (frames.size() <= 1) throw new IllegalStateException("Visual budget too small");
+                        discard(1);
+                    } else {
+                        for (int i = frames.size()-2; i > 0; i -= 2) discard(i);
+                    }
                 }
                 frames.add(small);
+                bytes += nextBytes;
                 small = null;
                 if (frames.size() == 1) anchorSeen = true;
                 lastSample = now;
@@ -82,12 +95,20 @@ public final class ChronoflowReplay {
             }
         }
 
+        private void discard(int index) {
+            Pixmap old = frames.remove(index);
+            bytes -= 3L*old.getWidth()*old.getHeight();
+            old.dispose();
+        }
+
         public int size() { return frames.size(); }
+        public long bytes() { return bytes; }
         public boolean playable() { return anchorSeen && !frames.isEmpty(); }
 
         public void clear() {
             for (Pixmap frame : frames) if (frame != null) frame.dispose();
             frames.clear();
+            bytes = 0;
             anchorSeen = false;
         }
     }
