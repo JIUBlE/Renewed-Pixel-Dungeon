@@ -236,3 +236,28 @@ determinism.
    compressed snapshots and scene reconstruction, then implement rolling
    history for death/curse and persistent irreversible-cost/curse ledger.
    Do not turn on normal drops or release a mod until those tests pass.
+
+
+## Phase 4 — full compiler and actual-game model validation (2027-01-01)
+
+- Added a read-only GitHub Actions workflow restricted to feature-branch pushes
+  and manual dispatch. The full Java build with the upstream JDK 21 passes
+  for SPD-classes, core and desktop. [Initial compile run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53096912817).
+- Added `core:chronoflowWorldSmoke` using the actual game classes and the
+  libGDX headless backend, with a disposable fixture and isolated preferences
+  and save directory. Run locally with
+  `sh ./gradlew :core:chronoflowWorldSmoke`.
+- [Verified CI run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53097391330)
+  on commit `968b86fd8a0d166055345bc3257eaf7de73ec8b6`: full Java compile
+  passed, 4,024 independent assertions passed, and 24 additional actual-world
+  checks passed. The latter cover the reconstructed hero, slain rat, ground
+  heap, gained inventory item, gold, terrain/exploration, buffs, item-owned
+  passive identity, actor graph/respawner cooldown, RNG, the reconstructed
+  watch's charge, and recovery of the present after an intentional cost
+  callback failure. The save directory was unchanged.
+- This is not the graphical playtest above: no scene reconstruction, actor
+  thread, real combat/input, audiovisual rewind, Android build, or complete
+  all-state/all-class deterministic audit has been verified. The test uses a
+  simple Warrior fixture and direct model mutations. Keep normal drops and
+  curse/death automation disabled until the next graphical playtest and
+  remaining snapshot audit. No change to approved mechanics or release status.
