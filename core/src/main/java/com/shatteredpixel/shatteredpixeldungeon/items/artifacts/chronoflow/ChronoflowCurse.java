@@ -30,8 +30,8 @@ public final class ChronoflowCurse {
         final ChronoflowPocketWatch watch;
         final Dungeon.ChronoflowWorld world = new Dungeon.ChronoflowWorld();
         final ChronoflowHistory frames = new ChronoflowHistory(32, 8*1024*1024,
-                ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES, ChronoflowRules.CURSE_MAX_REWIND);
-        final ChronoflowReplay.Tape tape = new ChronoflowReplay.Tape(ChronoflowRules.CURSE_MAX_REWIND);
+                ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES, ChronoflowRules.CURSE_REWIND_TURNS);
+        final ChronoflowReplay.Tape tape = new ChronoflowReplay.Tape(ChronoflowRules.CURSE_REWIND_TURNS);
         double last = Double.NEGATIVE_INFINITY;
         History(Hero hero, ChronoflowPocketWatch watch) {
             this.hero = hero; this.level = Dungeon.level; this.watch = watch;
@@ -158,14 +158,14 @@ public final class ChronoflowCurse {
             }
         }
 
-        ChronoflowHistory.Frame oldest = h.frames.back(now, ChronoflowRules.CURSE_MAX_REWIND);
+        ChronoflowHistory.Frame oldest = h.frames.back(now, ChronoflowRules.CURSE_REWIND_TURNS);
         boolean valid = oldest != null && now-oldest.time() >= 1d-1e-6;
         int length = ledger.poll(ChronoflowRules.curseEligible(true, watch.cursed,
                 false, false, valid, ledger.cooldown()));
         if (length == 0) return false;
         ChronoflowHistory.Frame target = h.frames.back(now, length);
-        if (target == null || now-target.time() < 1d-1e-6) return false; // no full-turn target within this roll
-        // Retain the independently rolled length and full cooldown even if a
+        if (target == null || now-target.time() < 1d-1e-6) return false; // no full-turn target within the curse window
+        // Retain the fixed rewind length and full cooldown even if a
         // requested restore fails. No retries on the same random event.
         ledger.triggered();
         request = new Request(h, target, length, now);

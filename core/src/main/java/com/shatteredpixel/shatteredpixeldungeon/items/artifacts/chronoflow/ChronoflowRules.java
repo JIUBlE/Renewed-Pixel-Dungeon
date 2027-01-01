@@ -15,9 +15,8 @@ public final class ChronoflowRules {
     public static final int NATURAL_FULL_CHARGE_TURNS = 600;
     public static final int BLESSED_REWIND_LIMIT = 15;
     public static final int FALL_GRACE_TURNS = 1;
-    public static final int CURSE_MIN_REWIND = 1;
-    public static final int CURSE_MAX_REWIND = 5;
-    public static final double CURSE_CHANCE = 0.015;
+    public static final int CURSE_REWIND_TURNS = 8;
+    public static final double CURSE_CHANCE = 0.03;
     public static final int CURSE_COOLDOWN = 30;
     public static final int MAX_FRAGMENTS = 10;
     public static final int REGIONS = 5;
@@ -129,13 +128,6 @@ public final class ChronoflowRules {
             throw new IllegalArgumentException("Curse roll must be in [0,1)");
         }
         return uniformRoll < CURSE_CHANCE;
-    }
-
-    public static int curseRewindLength(int uniformIndex) {
-        if (uniformIndex < 0 || uniformIndex >= CURSE_MAX_REWIND) {
-            throw new IllegalArgumentException("Curse length index must be in 0..4");
-        }
-        return CURSE_MIN_REWIND + uniformIndex;
     }
 
     public static double cooldownAfter(double cooldown, double elapsedStandardTurns) {

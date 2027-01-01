@@ -59,14 +59,7 @@ public final class ChronoflowCurseLedger {
         opportunity = 0;
         double roll = (nextLong() >>> 11) * 0x1.0p-53;
         if (!ChronoflowRules.curseTriggered(roll)) return 0;
-        int index;
-        // Rejection avoids modulo bias (2^31 isn't a multiple of five).
-        int bits;
-        do {
-            bits = (int)(nextLong() >>> 33);
-            index = bits % ChronoflowRules.CURSE_MAX_REWIND;
-        } while (bits - index + (ChronoflowRules.CURSE_MAX_REWIND - 1) < 0);
-        return ChronoflowRules.curseRewindLength(index);
+        return ChronoflowRules.CURSE_REWIND_TURNS;
     }
 
     /** Consume the event before any world substitution, not on the old item. */

@@ -1526,7 +1526,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(watch().chargePercent() == 0 && watch().defaultAction() == null
                         && !watch().actions(Dungeon.hero).contains(ChronoflowPocketWatch.AC_RECORD)
                         && watch().desc().contains("指针时不时地逆向转动"), "cursed zero-charge watch exposes no active action");
-                curseStream(5,5);
+                curseStream(8,8);
                 phase = 144;
                 break;
             case 144:
@@ -1545,12 +1545,12 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 145:
                 if (Dungeon.hero == curseHero) {
                     if (!ChronoflowCurse.hasVisualCheckpoint(gameTime())) break;
-                    check(sameTime(curseAnchor + waitCount) && waitCount < 5, "no premature cursed trigger");
+                    check(sameTime(curseAnchor + waitCount) && waitCount < 8, "no premature cursed trigger");
                     if (waitCount == 2) Dungeon.gold += 17;
                     waitTurn();
                     break;
                 }
-                check(waitCount == 5 && sameTime(curseAnchor), "actual seeded curse rolled five and restored exactly five turns");
+                check(waitCount == 8 && sameTime(curseAnchor), "actual seeded curse restored exactly eight turns");
                 check(Dungeon.gold == curseGold && watch().cursed && watch().chargePercent() == 0
                         && watch().isBlessed() && Dungeon.hero.isAlive(), "cursed rollback restored world, no charge/blessing spent");
                 check(java.util.Arrays.equals(curseAnchorRng, Random.captureState()),
@@ -1611,7 +1611,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 Dungeon.level.unseal();
                 check(ChronoflowCurse.checkpointCount() == 0, "Boss end clears history before first new anchor");
                 // Seed a new known single first eligible roll for the boundary fixture.
-                curseStream(1,5);
+                curseStream(1,8);
                 phase = 150;
                 break;
             case 150:
@@ -1625,7 +1625,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
             case 151:
                 check(Dungeon.hero != curseHero && sameTime(curseAnchor) && !Dungeon.level.locked
                         && ChronoflowCurse.randomState() == curseExpectedState && ChronoflowCurse.cooldownRemaining() == 30,
-                        "five-turn curse clamps to one available post-battle turn, never revives battle");
+                        "eight-turn curse clamps to one available post-battle turn, never revives battle");
                 screenshot("31-curse-boundary-restored.png");
                 System.out.println("PASS: " + (checks - preCurseChecks) + " additional cursed rewind and persistent ledger checks");
                 preFragmentChecks=checks;

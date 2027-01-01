@@ -27,8 +27,8 @@ public final class ChronoflowCurseLedgerTest {
         }
         ledger.triggered();
         double clock = 1;
-        ledger.rebase(-4); // simulate a five-turn world rollback
-        clock = -4;
+        ledger.rebase(-7); // simulate an eight-turn world rollback
+        clock = -7;
         check(ledger.cooldown() == 30 && ledger.state() == after, "rewind does not reset cooldown or PRNG");
         for (int i=1; i<30; i++) {
             ledger.advance(++clock);
@@ -57,32 +57,32 @@ public final class ChronoflowCurseLedgerTest {
         loaded.poll(true);
         check(loaded.state() != loadedState, "one subsequent opportunity");
         // Fixed-seed population, ignoring cooldown specifically to measure the
-        // independent eligible-turn Bernoulli and length distribution.
+        // independent eligible-turn Bernoulli and fixed rewind length.
         ChronoflowCurseLedger sample = new ChronoflowCurseLedger(20270101L);
         sample.rebase(0);
         int events = 0;
-        int[] lengths = new int[5];
+        int eightTurnEvents = 0;
         final int n = 200000;
         for (int t=1; t<=n; t++) {
             sample.advance(t);
             int length = sample.poll(true);
             if (length > 0) {
                 events++;
-                lengths[length-1]++;
+                if (length == 8) eightTurnEvents++;
             }
         }
-        check(events > 2800 && events < 3200, "fixed-seed population near 1.5 percent");
-        for (int count : lengths) check(count > events*.17 && count < events*.23, "approximately uniform length buckets");
+        check(events > 5700 && events < 6300, "fixed-seed population near 3 percent");
+        check(eightTurnEvents == events, "every curse requests exactly eight turns");
         check(java.util.Arrays.equals(rng, Random.captureState()), "curse sampling never mutates gameplay RNG");
-        ChronoflowHistory history = new ChronoflowHistory(32, 1024, 16, 5);
+        ChronoflowHistory history = new ChronoflowHistory(32, 1024, 16, ChronoflowRules.CURSE_REWIND_TURNS);
         for (int i=0; i<=10; i++) history.append(i, new byte[]{(byte)i});
-        check(history.size() == 6 && history.back(10,5).time() == 5, "curse rolling window only retains five turns");
+        check(history.size() == 9 && history.back(10,8).time() == 2, "curse rolling window retains eight turns");
         history.boundary();
         history.append(20, new byte[]{1});
         history.append(22, new byte[]{2});
-        check(history.back(22,5).time() == 20, "fresh boundary clamps to oldest available frame");
+        check(history.back(22,8).time() == 20, "fresh boundary clamps to oldest available frame");
         check(history.back(22,1) == null, "no target within requested time");
-        System.out.println("PASS: " + checks + " curse-ledger, independent RNG and five-turn history checks");
-        System.out.println("Curse deterministic sample: " + events + "/" + n + ", length counts " + java.util.Arrays.toString(lengths));
+        System.out.println("PASS: " + checks + " curse-ledger, independent RNG and eight-turn history checks");
+        System.out.println("Curse deterministic sample: " + events + "/" + n + ", eight-turn events " + eightTurnEvents);
     }
 }

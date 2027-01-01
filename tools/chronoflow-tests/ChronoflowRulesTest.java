@@ -75,9 +75,9 @@ public final class ChronoflowRulesTest {
         check(!ChronoflowRules.curseEligible(true,true,false,true,true,0),"time conflict curse blocked");
         check(!ChronoflowRules.curseEligible(true,true,false,false,true,1),"cooldown blocks");
         check(!ChronoflowRules.curseEligible(true,true,false,false,false,0),"no history");
-        check(ChronoflowRules.curseTriggered(0.014999),"low roll");
-        check(!ChronoflowRules.curseTriggered(0.015),"probability boundary");
-        for (int i=0;i<5;i++) check(ChronoflowRules.curseRewindLength(i)==i+1,"curse length");
+        check(ChronoflowRules.curseTriggered(0.029999),"low roll");
+        check(!ChronoflowRules.curseTriggered(0.03),"probability boundary");
+        check(ChronoflowRules.CURSE_REWIND_TURNS==8,"fixed eight-turn curse length");
         close(ChronoflowRules.cooldownAfter(30,5),25,"cooldown progress");
         close(ChronoflowRules.cooldownAfter(25,30),0,"cooldown cap");
 
