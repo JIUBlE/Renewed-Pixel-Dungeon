@@ -1,5 +1,5 @@
-//! Exact v5 source primitives for sewer floors 1..=4, base no-trinket profile.
-//! Room selection and intervening unmigrated room draws remain separate tasks.
+//! Independent v5 planned room source primitives for the base no-trinket profile.
+//! See world.rs for the seed-only room, supply and deck state machine.
 use super::*;
 use std::fmt::Write;
 const ROOM:u64=0x524f4f4d4c4f4f32;

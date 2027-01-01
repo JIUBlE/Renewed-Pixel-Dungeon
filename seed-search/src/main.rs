@@ -38,9 +38,10 @@ fn run() -> Result<(), String> {
         let workers=args[5].parse::<usize>().map_err(|_| "invalid threads")?;
         if count==0||count>5429503678976||workers==0||workers>256{return Err("invalid window".into())}
         let start=std::time::Instant::now();
-        let matches=renewed_seed_search::natural::source::world::scan(target,min,uncursed,count,workers)?;
+        let (matches,examples)=renewed_seed_search::natural::source::world::scan(target,min,uncursed,count,workers)?;
         let secs=start.elapsed().as_secs_f64();
         println!("BENCH_WORLD count={count} threads={workers} item={} min_level={min} uncursed={uncursed} matches={matches} seconds={secs:.6} seeds_per_second={:.0} scope=v5-regular-floor-prepaint-base-profile",target.name(),count as f64/secs);
+        println!("first_matches={examples:?}");
         return Ok(());
     }
     if args.len()==6 && args[0]=="search-first" {
@@ -57,7 +58,7 @@ fn run() -> Result<(), String> {
         println!("first_matches={examples:?}");
         return Ok(());
     }
-    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads> | search-first <class> <min-level> <any|uncursed> <count> <threads>\nFull item search is not enabled.".into())
+    Err("Usage: renewed-seed-search --version | inspect-stream <hex-floor-seed> <room-ordinal> | bench-prefix <count> <threads> | search-world <class> <min-level> <any|uncursed> <count> <threads> | search-first <class> <min-level> <any|uncursed> <count> <threads>\nWorld search covers v5 regular-floor planned sources in the base profile only.".into())
 }
 fn main() {
     if let Err(message) = run() {

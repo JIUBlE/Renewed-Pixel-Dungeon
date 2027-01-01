@@ -58,3 +58,20 @@ cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-fi
 查询只针对第一层自然主物品，不是特殊房间、商店、任务、拟态怪额外掉落、后续楼层或完整游戏的查种入口。目前核对类别、真实类、等级、诅咒、附魔/刻印、金币数量和所有自然主物品堆叠数量。CI 使用 10,000 个真实 Java 前置物品清单及 同样 10,000 个独立实际建层检查（包括精确堆叠数量）验证上述范围，通过后才运行实际物品性能测试。UI 与正式版仍保持禁用完整查种入口。
 
 审计区分物品一致性与地图落点一致性：普通房间内相同的物品落在不同普通房间时，记录 `PLACEMENT_ONLY_DIFF`，不把地图随机布局当作物品不匹配。命名的特殊房间、商店、任务来源及物品字段仍须一致。原始实际物品 TSV 和严格外部对照工具仍保留实际房间名；目前不承诺准确预测物品所在格子或具体普通房间。
+
+## v5：普通层跨区域独立查种（实验）
+
+`WorldPlan` 从单一数值种子开始，纯 Rust 重建五个区域的 20 个普通楼层：保底物品、自然主物品及容器、特殊房间和隐藏房间、商店、任务奖励，以及楼层之间的牌组状态。房间选择和牌组状态均无需 Java 输入；Java 只在 CI 中作为独立对照基准。查询无需 Java、JNI、游戏地图、预存种子表或网络。匹配目标来自生成计划，不代表能同时取得互斥奖励。
+
+```sh
+cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 10000 4
+cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 3 any 10000 4
+# Impossible target level: force all 20 floors per candidate.
+cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 10000 4
+```
+
+默认从数值种子 0 开始；输出匹配总数、最早 32 个匹配数值种子及实际扫描速度。匹配时流式处理已生成的来源，提前结束；审计模式走同一算法但输出所有来源。初始物品视图及容器内最终物品不重复计数，植物室的候选种子不视作保证掉落。
+
+CI 对 10,000 个种子 × 20 个普通楼层逐一核对物品类、等级、诅咒、附魔/刻印、金币和堆叠数量、来源顺序、容器类型、保底物品和每层牌组状态。测试将未识别的房间类型视为错误；已识别但不提供前置清单的房间用 `?` 标识，不声称没有后续物品。
+
+**适用范围**：仅 v5 实验内容算法，战士，无挑战、无饰物，无玩家拾取／库存变化的固定基准。Boss 层、矿洞等支线、依赖实际地形或角色状态的绘制期物品、玩家行为引起的出现条件与掉落（含隐含奖励可获得性）、真实物品坐标及手机 JNI/UI 集成未纳入此验收。正式版及旧档保持不变。不能把前置来源一致性当作逐格实际建图一致性。
