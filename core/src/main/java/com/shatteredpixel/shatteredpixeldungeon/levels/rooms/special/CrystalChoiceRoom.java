@@ -150,11 +150,16 @@ public class CrystalChoiceRoom extends SpecialRoom {
 		//opening the chest is optional, so it doesn't count for exploration bonus
 		chest.autoExplored = true;
 
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 
 		entrance().set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
 
+
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new CrystalKey( Dungeon.depth ), new IronKey( Dungeon.depth ));
 	}
 }
 

@@ -52,6 +52,7 @@ public final class SeedPhysicalPlacementReference {
         FileUtils.setDefaultFileProperties(com.badlogic.gdx.Files.FileType.Absolute,scratch.resolve("saves").toString()+"/");
         SPDSettings.challenges(0);
         long floors=0,planned=0,matched=0,missing=0,extra=0,deckDiff=0,failedSeeds=0;
+        Map<String,Long> extraClasses=new TreeMap<>();
         for(long seed=start;seed<start+count;seed++){
             fresh(seed);
             Map<Integer,RunDeck> decks=new LinkedHashMap<>();
@@ -90,12 +91,17 @@ public final class SeedPhysicalPlacementReference {
                     }
                     if(got>n)actual.put(e.getKey(),got-n);else actual.remove(e.getKey());
                 }
-                for(int n:actual.values())extra+=n;
+                for(Map.Entry<String,Integer> residual:actual.entrySet()){
+                    int n=residual.getValue();extra+=n;
+                    String name=residual.getKey().split("\\|",2)[0];
+                    extraClasses.merge(name,(long)n,Long::sum);
+                }
             }
             if(failed)failedSeeds++;
         }
         System.out.printf(Locale.ROOT,"PHYSICAL_PLACEMENT seeds=%d actual_floors=%d planned_units=%d matched_units=%d missing_units=%d additional_units=%d deck_diff_floors=%d failed_seeds=%d%n",
                 count,floors,planned,matched,missing,extra,deckDiff,failedSeeds);
+        for(Map.Entry<String,Long> entry:extraClasses.entrySet())System.out.println("PHYSICAL_EXTRA_CLASS type="+entry.getKey()+" units="+entry.getValue());
         if(missing!=0||deckDiff!=0||failedSeeds!=0)throw new AssertionError("physical presence/deck mismatch");
     }
     public static void main(String[] args) throws Exception {

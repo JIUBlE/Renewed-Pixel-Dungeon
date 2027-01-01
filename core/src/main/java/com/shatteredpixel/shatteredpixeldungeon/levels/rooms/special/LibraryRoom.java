@@ -74,7 +74,7 @@ public class LibraryRoom extends SpecialRoom {
 		
 		entrance.set( Door.Type.LOCKED );
 		
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 	}
 	
 	private static Item prize( Level level ) {
@@ -88,6 +88,11 @@ public class LibraryRoom extends SpecialRoom {
 		}
 		
 		return prize;
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey( Dungeon.depth ));
 	}
 }
 

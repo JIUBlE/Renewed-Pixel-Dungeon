@@ -3,6 +3,22 @@
 use super::*;
 use super::layout::Supply;
 
+/// Fixed support items are distinct from room prizes and do not consume a deck.
+pub(super) fn auxiliary(room:&str)->&'static [&'static str]{
+    match room{
+        "SecretRunestoneRoom"|"MassGraveRoom"|"StorageRoom"=>&["PotionOfLiquidFlame"],
+        "SecretChestChasmRoom"|"TrapsRoom"=>&["PotionOfLevitation"],
+        "ToxicGasRoom"=>&["PotionOfPurity"],
+        "SentryRoom"=>&["PotionOfHaste"],
+        "MagicalFireRoom"=>&["PotionOfFrost"],
+        "PoolRoom"=>&["PotionOfInvisibility"],
+        "RotGardenRoom"|"GardenRoom"|"LaboratoryRoom"|"ArmoryRoom"|"LibraryRoom"|"MagicWellRoom"|"CryptRoom"|"StatueRoom"|"TreasuryRoom"|"RunestoneRoom"=>&["IronKey"],
+        "CrystalVaultRoom"|"CrystalChoiceRoom"=>&["CrystalKey","IronKey"],
+        "CrystalPathRoom"=>&["CrystalKey","CrystalKey","CrystalKey"],
+        "RitualSiteRoom"=>&["CeremonialCandle","CeremonialCandle","CeremonialCandle","CeremonialCandle"],
+        _=>&[]
+    }
+}
 fn take(supplies:&mut Vec<Supply>,rng:&mut Rng,kind:&str)->Option<ItemRecord>{
     let matches=|s:&Supply| match kind{
         "any"|"catalyst"=>matches!(s,Supply::Catalyst),

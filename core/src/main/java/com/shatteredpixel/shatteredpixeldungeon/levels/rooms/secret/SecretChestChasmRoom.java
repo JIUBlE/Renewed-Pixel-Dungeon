@@ -119,9 +119,14 @@ public class SecretChestChasmRoom extends SecretRoom {
 			chests--;
 		}
 		
-		level.addItemToSpawn(new PotionOfLevitation());
+		spawnAuxiliaryContent(level);
 		
 		entrance().set(Door.Type.HIDDEN);
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfLevitation());
 	}
 }
 

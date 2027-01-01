@@ -50,7 +50,7 @@ public class StatueRoom extends SpecialRoom {
 		Door door = entrance();
 		
 		door.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 		
 		if (door.x == left) {
 			
@@ -77,6 +77,11 @@ public class StatueRoom extends SpecialRoom {
 		Statue statue = plannedContent() == null ? Statue.random() : Statue.fromPlannedEquipment(plannedContent());
 		statue.pos = cx + cy * level.width();
 		level.mobs.add( statue );
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey( Dungeon.depth ));
 	}
 }
 

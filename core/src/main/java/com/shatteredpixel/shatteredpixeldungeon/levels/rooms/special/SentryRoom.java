@@ -164,7 +164,7 @@ public class SentryRoom extends SpecialRoom {
 		Painter.set(level, treasurePos, Terrain.PEDESTAL);
 		level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), level.pointToCell(treasurePos) ).type = Heap.Type.CHEST;
 
-		level.addItemToSpawn(new PotionOfHaste());
+		spawnAuxiliaryContent(level);
 
 		entrance.set( Door.Type.REGULAR );
 	}
@@ -366,5 +366,10 @@ public class SentryRoom extends SpecialRoom {
 		}
 	}
 
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfHaste());
+	}
 }
 

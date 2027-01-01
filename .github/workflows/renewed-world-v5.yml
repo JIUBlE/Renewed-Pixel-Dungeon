@@ -24,8 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Compile seed-only world engine
-        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml
+      - name: Compile engine and compare all artifact projections on 10000 seeds
+        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml -- --nocapture
       - name: Generate 10000 Java whole-run prepaint manifests
         run: sh ./gradlew --no-daemon --stacktrace :core:seedWorldSourceReference
       - name: Compare all source records and end-floor card states from only the seed
@@ -36,10 +36,10 @@ jobs:
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 10000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 3 any 10000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 10000 "$(nproc)"
-      - name: Check out verified pre-streaming Rust baseline
+      - name: Check out last verified v5 baseline
         uses: actions/checkout@v4
         with:
-          ref: 2f8f937655b24dbe07a521f57ff828b2a96ce00a
+          ref: 05d70676128ede780124651d40f23cee75a972e5
           path: .seed-benchmark-baseline
           persist-credentials: false
       - name: Same-runner throughput comparison over 100000 candidates
@@ -50,6 +50,10 @@ jobs:
           echo "OPTIMIZED"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 100000 "$(nproc)"
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world WandOfFireblast 99 any 100000 "$(nproc)"
+      - name: Million-candidate exact artifact search benchmark
+        run: |
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world ChronoflowPocketWatch 0 uncursed 1000000 "$(nproc)"
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-world TimekeepersHourglass 3 any 1000000 "$(nproc)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

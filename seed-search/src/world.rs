@@ -49,6 +49,8 @@ impl WorldPlan{
             let loot=self.state.room_with_supply_at(floor,depth,ordinal,room,&mut supplies)?;
             if audit||room!="PlantsRoom"{emit!(room,ordinal as i32,loot.items,"-".into());}
             if !loot.carrier_extras.is_empty(){emit!("RoomCarrier",-1,Some(loot.carrier_extras),if audit{ordinal.to_string().into()}else{"-".into()});}
+            let aux=super::remaining::auxiliary(room);
+            if !aux.is_empty(){emit!("RoomAux",ordinal as i32,Some(aux.iter().map(|&name|fixed(name,1)).collect()),"-".into());}
         }
         emit!("SupplyLeft",-1,Some(supplies.iter().map(|s|s.fields()).collect()),"-".into());
         Ok(Some(false))
@@ -70,6 +72,7 @@ impl WorldPlan{
 /// Typed item records avoid per-item serialization; do not confuse with the
 /// specialized first-floor filter's performance.
 pub fn matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool)->Result<bool,String>{
+    if target.category==ARTIFACT{return super::artifact::matches(seed,target,min_level,uncursed)}
     let mut plan=WorldPlan::new(seed);
     let target=target.name();
     let predicate=|s:SourceRecord|s.items.is_some_and(|items|items.iter().any(|item|

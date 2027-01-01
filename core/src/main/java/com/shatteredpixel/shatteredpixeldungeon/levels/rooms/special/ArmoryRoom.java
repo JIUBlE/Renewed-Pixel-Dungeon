@@ -87,7 +87,7 @@ public class ArmoryRoom extends SpecialRoom {
 		}
 		
 		entrance.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 	}
 
 	//only a max of 1 prize from each category can be dropped at a time
@@ -104,6 +104,11 @@ public class ArmoryRoom extends SpecialRoom {
 			case 3: default:
 				return Generator.randomMissile();
 		}
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey( Dungeon.depth ));
 	}
 }
 

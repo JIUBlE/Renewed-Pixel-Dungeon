@@ -117,7 +117,7 @@ public class ToxicGasRoom extends SpecialRoom {
 			level.drop(item, goldPositions.remove(0)).type = Heap.Type.CHEST;
 		}
 
-		level.addItemToSpawn(new PotionOfPurity());
+		spawnAuxiliaryContent(level);
 
 		entrance().set( Door.Type.REGULAR );
 
@@ -187,6 +187,11 @@ public class ToxicGasRoom extends SpecialRoom {
 			//does nothing, this trap is just decoration and is always deactivated
 		}
 
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfPurity());
 	}
 }
 

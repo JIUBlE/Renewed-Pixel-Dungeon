@@ -123,10 +123,10 @@ public class RitualSiteRoom extends StandardRoom {
 		
 		Painter.fill(level, c.x-1, c.y-1, 3, 3, Terrain.CUSTOM_DECO_EMPTY);
 
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
+		spawnAuxiliaryContent(level);
+
+
+
 
 		CeremonialCandle.ritualPos = c.x + (level.width() * c.y);
 	}
@@ -227,4 +227,10 @@ public class RitualSiteRoom extends StandardRoom {
 
 	}
 
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new CeremonialCandle(), new CeremonialCandle(), new CeremonialCandle(), new CeremonialCandle());
+	}
 }
+

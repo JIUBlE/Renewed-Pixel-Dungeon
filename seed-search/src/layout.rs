@@ -49,8 +49,22 @@ impl Supply{
     pub fn fields(self)->ItemRecord{match self{Self::Food(item)=>super::fields(item),Self::Strength=>fixed("PotionOfStrength",1),Self::Upgrade=>fixed("ScrollOfUpgrade",1),Self::Stylus=>fixed("Stylus",1),Self::Enchantment=>fixed("StoneOfEnchantment",1),Self::Intuition=>fixed("StoneOfIntuition",1),Self::Catalyst=>fixed("TrinketCatalyst",1),Self::Torch=>fixed("Torch",1)}}
     pub fn name(self)->&'static str{match self{Self::Food(item)=>item.name(),Self::Strength=>"PotionOfStrength",Self::Upgrade=>"ScrollOfUpgrade",Self::Stylus=>"Stylus",Self::Enchantment=>"StoneOfEnchantment",Self::Intuition=>"StoneOfIntuition",Self::Catalyst=>"TrinketCatalyst",Self::Torch=>"Torch"}}
 }
+/// Bounded inline room order: 2 transition + up to 14 standard + 1 shop
+/// + up to 5 special + 5 secret + 1 quest/region room < 32.
+pub(super) struct RoomList{entries:[&'static str;32],len:usize}
+impl RoomList{
+    fn new()->Self{Self{entries:["";32],len:0}}
+    fn push(&mut self,item:&'static str){assert!(self.len<self.entries.len());self.entries[self.len]=item;self.len+=1;}
+    fn extend(&mut self,items:&[&'static str]){for &i in items{self.push(i);}}
+    fn prepend(&mut self,item:&'static str){assert!(self.len<self.entries.len());self.entries.copy_within(0..self.len,1);self.entries[0]=item;self.len+=1;}
+    fn retain(&mut self,mut keep:impl FnMut(&'static str)->bool){
+        let mut n=0;for i in 0..self.len{let room=self.entries[i];if keep(room){self.entries[n]=room;n+=1;}}self.len=n;
+    }
+    pub(super) fn as_slice(&self)->&[&'static str]{&self.entries[..self.len]}
+    pub(super) fn iter(&self)->std::slice::Iter<'_,&'static str>{self.as_slice().iter()}
+}
 pub struct LayoutRun{
-    seed:u64,special:Vec<&'static str>,secret:Vec<&'static str>,secret_counts:[u32;5],
+    seed:u64,special:[&'static str;19],secret:[&'static str;12],secret_counts:[u32;5],
     pit:u32,lab:u32,pos:u32,sou:u32,stylus:u32,ench:bool,intuition:bool,catalyst:bool,
     wandmaker:bool,smith:bool,imp:bool,next_depth:u32,
     pending_quest:Option<(&'static str,Rng)>,
@@ -61,11 +75,11 @@ impl LayoutRun{
         let mut rng=Rng::game(seed.wrapping_add(1));
         for _ in 0..3{for n in (1..=12).rev(){rng.bounded(n);}}
         let mut equip=EQUIP;let mut consum=CONSUMABLE;shuffle(&mut equip,&mut rng);shuffle(&mut consum,&mut rng);
-        let mut special=Vec::with_capacity(19);special.push(consum[0]);
-        for i in 0..equip.len(){special.push(equip[i]);special.push(consum[i+1]);}
+        let mut special=["";19];special[0]=consum[0];
+        for i in 0..equip.len(){special[2*i+1]=equip[i];special[2*i+2]=consum[i+1];}
         let mut secret_counts=[0;5];
         for (i,&v) in [2.0_f32,2.25,2.5,2.75,3.0].iter().enumerate(){secret_counts[i]=v as u32+u32::from(rng.float()<v.fract());}
-        let mut secret=SECRET.to_vec();shuffle(&mut secret,&mut rng);
+        let mut secret=SECRET;shuffle(&mut secret,&mut rng);
         Self{seed,special,secret,secret_counts,pit:0,lab:0,pos:0,sou:0,stylus:0,ench:false,intuition:false,catalyst:false,wandmaker:false,smith:false,imp:false,next_depth:1,pending_quest:None}
     }
     /// Assign guaranteed loot and floor feeling using the original floor stream.
@@ -103,13 +117,13 @@ impl LayoutRun{
     }
     /// Full original room-type order, including entrance/exit and quest rooms.
     pub fn rooms(&mut self,depth:u32,feeling:Feeling)->Vec<&'static str>{
-        self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling)
+        self.rooms_at(floor_seed(self.seed,depth,0),depth,feeling).as_slice().to_vec()
     }
-    pub(super) fn rooms_at(&mut self,floor_seed_value:u64,depth:u32,feeling:Feeling)->Vec<&'static str>{
+    pub(super) fn rooms_at(&mut self,floor_seed_value:u64,depth:u32,feeling:Feeling)->RoomList{
         self.pending_quest=None;
         assert_eq!(depth,self.next_depth);self.next_depth=if depth%5==4{depth+2}else{depth+1};
         let region=(depth/5) as usize;let f=depth%5;let mut rng=Rng::game(floor_seed_value^ROOM_SELECTION);
-        let mut out=Vec::with_capacity(20);
+        let mut out=RoomList::new();
         let e=weighted(if depth<=2{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(ENTRY[region*4+e]);rng.float();
         let e=weighted(if depth==1{&[4.,3.,0.,0.]}else{&[4.,3.,2.,1.]},&mut rng);out.push(EXIT[region*4+e]);rng.float();
         let large=feeling==Feeling::Large;
@@ -129,18 +143,19 @@ impl LayoutRun{
         if matches!(depth,6|11|16){out.push("ShopRoom");}
         let mut specials=if large{if region==0{2}else{3}}else{match region{0=>1+weighted(&[1.,4.],&mut rng),1=>1+weighted(&[1.,3.,1.],&mut rng),2=>2+weighted(&[4.,1.],&mut rng),3=>2+weighted(&[2.,1.],&mut rng),_=>2+weighted(&[1.,1.],&mut rng)}};
         if large{specials+=1;}
-        let mut floor=self.special.clone();
-        if (region as u32+1)>self.lab&&(f==4||(f==3&&rng.bounded(2)==0)){self.lab+=1;floor.insert(0,"LaboratoryRoom");}
+        let mut floor=RoomList::new();floor.extend(&self.special);
+        if (region as u32+1)>self.lab&&(f==4||(f==3&&rng.bounded(2)==0)){self.lab+=1;floor.prepend("LaboratoryRoom");}
         let mut i=0;
         while i<specials{
             let room=if depth==self.pit{self.pit=0;specials+=1;"PitRoom"}
-                else if floor.contains(&"LaboratoryRoom"){"LaboratoryRoom"}
+                else if floor.as_slice().first()==Some(&"LaboratoryRoom"){"LaboratoryRoom"}
                 else{
-                    if f==4{floor.retain(|&r|r!="WeakFloorRoom");}
-                    let n=idx(&mut rng).min(floor.len()-1);let x=floor[n];if x=="WeakFloorRoom"{self.pit=depth+1;}x
+                    if f==4{floor.retain(|r|r!="WeakFloorRoom");}
+                    let n=idx(&mut rng).min(floor.len-1);let x=floor.entries[n];if x=="WeakFloorRoom"{self.pit=depth+1;}x
                 };
-            floor.retain(|&r|r!=room&&!(CRYSTAL.contains(&room)&&CRYSTAL.contains(&r))&&!(POTION_ROOMS.contains(&room)&&POTION_ROOMS.contains(&r)));
-            if let Some(pos)=self.special.iter().position(|&s|s==room){let r=self.special.remove(pos);self.special.push(r);}
+            let crystal=CRYSTAL.contains(&room);let potion=POTION_ROOMS.contains(&room);
+            floor.retain(|r|r!=room&&!(crystal&&CRYSTAL.contains(&r))&&!(potion&&POTION_ROOMS.contains(&r)));
+            if let Some(pos)=self.special.iter().position(|&s|s==room){self.special[pos..].rotate_left(1);}
             out.push(room);i+=1;
         }
         let mut secrets=0;
@@ -150,7 +165,7 @@ impl LayoutRun{
             self.secret_counts[region]-=secrets;
         }
         if feeling==Feeling::Secrets{secrets+=1;}
-        for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret.remove(i);self.secret.push(r);out.push(r);}
+        for _ in 0..secrets{let i=idx(&mut rng).min(self.secret.len()-1);let r=self.secret[i];self.secret[i..].rotate_left(1);out.push(r);}
         if region==1&&!self.wandmaker&&depth>6&&rng.bounded(10-depth)==0{
             self.wandmaker=true;out.push(["MassGraveRoom","RitualSiteRoom","RotGardenRoom"][rng.bounded(3) as usize]);
             self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed_value^QUEST)));

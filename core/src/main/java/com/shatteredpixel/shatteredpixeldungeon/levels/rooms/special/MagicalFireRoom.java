@@ -124,7 +124,7 @@ public class MagicalFireRoom extends SpecialRoom {
 				level.drop( prize( level ), pos );
 		}
 
-		level.addItemToSpawn(new PotionOfFrost());
+		spawnAuxiliaryContent(level);
 
 	}
 
@@ -301,5 +301,10 @@ public class MagicalFireRoom extends SpecialRoom {
 		}
 	}
 
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfFrost());
+	}
 }
 

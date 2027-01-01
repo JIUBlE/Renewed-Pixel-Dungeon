@@ -176,6 +176,10 @@ public abstract class RegularLevel extends Level {
                 auditSource(room.getClass().getSimpleName(), ordinal, before, room.auditPreparedContent(), "-");
                 List<Item> extras = room.auditCarrierExtras();
                 if (!extras.isEmpty()) auditSource("RoomCarrier", -1, auditDeck(), extras, Integer.toString(ordinal));
+                if (Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION) {
+                    List<Item> auxiliary = room.auditAuxiliaryContent();
+                    if (!auxiliary.isEmpty()) auditSource("RoomAux", ordinal, auditDeck(), auxiliary, "-");
+                }
             }
 		}
         if (sourceAudit != null) auditSource("SupplyLeft", -1, auditDeck(), new ArrayList<>(itemsToSpawn), "-");

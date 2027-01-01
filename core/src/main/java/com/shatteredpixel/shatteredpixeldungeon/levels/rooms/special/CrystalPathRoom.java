@@ -254,9 +254,9 @@ public class CrystalPathRoom extends SpecialRoom {
 		level.drop(potions.remove(0), shuffle == 1 ? prize1 : prize2).autoExplored = true;
 		level.drop(scrolls.remove(0), shuffle == 1 ? prize2 : prize1).autoExplored = true;
 
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
+
+
 
 		entrance().set( Door.Type.REGULAR );
 
@@ -325,6 +325,11 @@ public class CrystalPathRoom extends SpecialRoom {
 	@Override
 	public boolean canPlaceTrap(Point p) {
 		return false;
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new CrystalKey( Dungeon.depth ), new CrystalKey( Dungeon.depth ), new CrystalKey( Dungeon.depth ));
 	}
 }
 

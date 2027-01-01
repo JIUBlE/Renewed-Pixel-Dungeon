@@ -325,6 +325,23 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
         return java.util.Collections.emptyList();
     }
 
+    /** Guaranteed room-support items (puzzle potions, keys, quest supplies).
+     * The same rule is called during real painting and a seed-only audit.
+     * Never consumes a content deck or the floor RNG. */
+    protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+        return java.util.Collections.emptyList();
+    }
+
+    public final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auditAuxiliaryContent() {
+        return auxiliaryContent();
+    }
+
+    protected final void spawnAuxiliaryContent(Level level) {
+        for (com.shatteredpixel.shatteredpixeldungeon.items.Item item : auxiliaryContent()) {
+            level.addItemToSpawn(item);
+        }
+    }
+
     /** Read-only list for a disposable content audit; null marks an unmigrated source. */
     public final java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auditPreparedContent() {
         return plannedContent;

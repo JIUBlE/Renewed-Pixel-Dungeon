@@ -404,6 +404,7 @@ mod independent_tests {
                     None=>(String::new(),"-,-".to_string())
                 },
                 "RoomCarrier"=>(join_records(std::mem::take(&mut extras)),(next_room-1).to_string()),
+                "RoomAux"=>(join_records(super::remaining::auxiliary(rooms[ordinal as usize]).iter().map(|&name|fixed(name,1))),"-".into()),
                 "SupplyLeft"=>(join_records(supply.iter().map(|&s|s.fields())),"-".into()),
                 _=>{
                     if rooms.get(next_room).copied()!=Some(source){
@@ -429,3 +430,5 @@ mod independent_tests {
 
 #[path="world.rs"]
 pub mod world;
+#[path="artifact.rs"]
+mod artifact;

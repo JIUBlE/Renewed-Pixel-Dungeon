@@ -78,7 +78,7 @@ public class MassGraveRoom extends SpecialRoom {
 
 		Door entrance = entrance();
 		entrance.set(Door.Type.BARRICADE);
-		level.addItemToSpawn(new PotionOfLiquidFlame());
+		spawnAuxiliaryContent(level);
 
 		Painter.fill(level, this, Terrain.WALL);
 		Painter.fill(level, this, 1, Terrain.CUSTOM_DECO_EMPTY);
@@ -278,6 +278,11 @@ public class MassGraveRoom extends SpecialRoom {
 			v.map(data, tileW);
 			return v;
 		}
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfLiquidFlame());
 	}
 }
 

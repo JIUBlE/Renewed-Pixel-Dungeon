@@ -69,7 +69,7 @@ public class StorageRoom extends SpecialRoom {
 		}
 		
 		entrance().set( Door.Type.BARRICADE );
-		level.addItemToSpawn( new PotionOfLiquidFlame() );
+		spawnAuxiliaryContent(level);
 	}
 	
 	private static Item prize( Level level ) {
@@ -86,6 +86,11 @@ public class StorageRoom extends SpecialRoom {
 			Generator.Category.FOOD,
 			Generator.Category.GOLD
 		) );
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfLiquidFlame());
 	}
 }
 

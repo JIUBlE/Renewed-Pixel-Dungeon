@@ -68,7 +68,7 @@ public class SecretRunestoneRoom extends SecretRoom {
 			}
 		}
 		
-		level.addItemToSpawn(new PotionOfLiquidFlame());
+		spawnAuxiliaryContent(level);
 		
 		int dropPos;
 		
@@ -103,6 +103,11 @@ public class SecretRunestoneRoom extends SecretRoom {
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
 		return super.canPlaceCharacter(p, l) && l.map[l.pointToCell(p)] != Terrain.EMPTY_SP;
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfLiquidFlame());
 	}
 }
 

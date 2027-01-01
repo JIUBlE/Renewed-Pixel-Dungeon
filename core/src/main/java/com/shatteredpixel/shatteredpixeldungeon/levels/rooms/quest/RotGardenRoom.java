@@ -49,7 +49,7 @@ public class RotGardenRoom extends SpecialRoom {
 
 		Door entrance = entrance();
 		entrance.set(Door.Type.LOCKED);
-		level.addItemToSpawn(new IronKey(Dungeon.depth));
+		spawnAuxiliaryContent(level);
 
 		//define basic terrain, mostly high grass with some chaotically placed wall tiles
 		Painter.fill(level, this, Terrain.WALL);
@@ -179,4 +179,10 @@ public class RotGardenRoom extends SpecialRoom {
 
 		Painter.set(level, pos, Terrain.GRASS);
 	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey(Dungeon.depth));
+	}
 }
+

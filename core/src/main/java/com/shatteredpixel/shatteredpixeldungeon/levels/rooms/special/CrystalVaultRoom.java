@@ -97,10 +97,10 @@ public class CrystalVaultRoom extends SpecialRoom {
 		Painter.set(level, i1Pos, Terrain.PEDESTAL);
 		Painter.set(level, i2Pos, Terrain.PEDESTAL);
 
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 		
 		entrance().set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+
 	}
 	
 	private Item prize() {
@@ -117,5 +117,10 @@ public class CrystalVaultRoom extends SpecialRoom {
 			Arrays.asList(Generator.Category.WAND,
 					Generator.Category.RING,
 					Generator.Category.ARTIFACT));
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new CrystalKey( Dungeon.depth ), new IronKey( Dungeon.depth ));
+	}
 }
 

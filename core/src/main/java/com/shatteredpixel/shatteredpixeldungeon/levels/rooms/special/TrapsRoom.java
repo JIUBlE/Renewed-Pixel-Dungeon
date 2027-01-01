@@ -125,7 +125,7 @@ public class TrapsRoom extends SpecialRoom {
 			level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), pos ).type = Heap.Type.CHEST;
 		}
 		
-		level.addItemToSpawn( new PotionOfLevitation() );
+		spawnAuxiliaryContent(level);
 	}
 	
 	private static Item prize( Level level ) {
@@ -175,5 +175,10 @@ public class TrapsRoom extends SpecialRoom {
 			//halls, muahahahaha
 			{GrimTrap.class}
 	};
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfLevitation());
+	}
 }
 

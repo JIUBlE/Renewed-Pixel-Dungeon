@@ -94,7 +94,7 @@ public class PoolRoom extends SpecialRoom {
 		level.drop( (plannedContent() == null ? prize( level ) : plannedContent().get(0)), pos ).type = Heap.Type.CHEST;
 		Painter.set( level, pos, Terrain.PEDESTAL );
 		
-		level.addItemToSpawn( new PotionOfInvisibility() );
+		spawnAuxiliaryContent(level);
 		
 		for (int i=0; i < NPIRANHAS; i++) {
 			Piranha piranha = Piranha.random();
@@ -146,6 +146,11 @@ public class PoolRoom extends SpecialRoom {
 		}
 
 		return prize;
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new PotionOfInvisibility());
 	}
 }
 

@@ -54,7 +54,7 @@ public class CryptRoom extends SpecialRoom {
 		Door entrance = entrance();
 		
 		entrance.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 		
 		if (entrance.x == left) {
 			Painter.set( level, new Point( right-1, top+1 ), Terrain.STATUE );
@@ -100,6 +100,11 @@ public class CryptRoom extends SpecialRoom {
 		prize.cursed = prize.cursedKnown = true;
 		
 		return prize;
+	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey( Dungeon.depth ));
 	}
 }
 

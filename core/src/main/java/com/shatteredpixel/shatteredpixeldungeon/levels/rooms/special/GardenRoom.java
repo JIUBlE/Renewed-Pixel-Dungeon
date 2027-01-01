@@ -40,7 +40,7 @@ public class GardenRoom extends SpecialRoom {
 		Painter.fill( level, this, 2, Terrain.GRASS );
 		
 		entrance().set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+		spawnAuxiliaryContent(level);
 
 		int bushes = Random.Int(3);
 		if (bushes == 0) {
@@ -71,4 +71,10 @@ public class GardenRoom extends SpecialRoom {
 		} while (level.plants.get(pos) != null);
 		return pos;
 	}
+
+	@Override
+	protected java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> auxiliaryContent() {
+		return java.util.Arrays.asList(new IronKey( Dungeon.depth ));
+	}
 }
+
