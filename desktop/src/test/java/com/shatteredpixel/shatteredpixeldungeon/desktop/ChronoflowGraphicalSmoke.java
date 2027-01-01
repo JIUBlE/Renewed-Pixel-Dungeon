@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.watabou.noosa.Game;
@@ -50,6 +51,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
 
     private final Path screenshots;
     private final long deadline = System.nanoTime() + 75_000_000_000L;
+    private long startupUntil;
+    private boolean startedRun;
     private int phase;
     private WndUseItem window;
     private double unchangedTime, anchorTime;
@@ -84,6 +87,14 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         SPDSettings.intro(false);
         SPDSettings.challenges(0);
         super.create();
+        // Let the actual initial window resize/update callbacks settle on a
+        // non-loading scene. Resizing an in-flight InterlevelScene can leave
+        // its static loader attached to an already-destroyed scene.
+        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+        startupUntil = System.nanoTime() + 1_000_000_000L;
+    }
+
+    private void startRun() {
         GamesInProgress.curSlot = 1;
         GamesInProgress.selectedClass = HeroClass.WARRIOR;
         Dungeon.hero = null;
@@ -164,6 +175,14 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         super.render();
         if (backgroundFailure != null) throw new AssertionError("Game/actor reported an exception", backgroundFailure);
         if (System.nanoTime() > deadline) throw new AssertionError("Timed out in graphical stage " + phase);
+        if (!startedRun) {
+            if (Game.scene() instanceof TitleScene && !Game.switchingScene()
+                    && System.nanoTime() >= startupUntil) {
+                startedRun = true;
+                startRun();
+            }
+            return;
+        }
         if (!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
         try {
             advance();
