@@ -419,3 +419,61 @@ GL readback performance, physical audio latency, and orientation changes
 remain to be reviewed. The experimental watch remains debug opt-in, normal
 drops unchanged. Next: rolling history and blessed automatic death rewind,
 then cursed rewind and fragment discovery. Do not merge or release yet.
+
+## Phase 8 — blessed lethal-hit rewind, not resurrection (2027-01-01)
+
+Implementation commit: `b785bb6a371b36967dcb13c308e8e73904061b24`.
+[Passing CI run](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53103433636):
+4,024 independent assertions, 24 actual Dungeon snapshot round-trip checks,
+and **327 real desktop graphical and boundary checks** (including 85 new
+blessing/lethal-hit checks), all passed; core and desktop compiled.
+
+- Full Waterskin blessing uses the original blessed Ankh's one-turn
+  interaction model. It empties the Waterskin, adds a golden glow and
+  the independent English/Chinese blessed description. A cursed watch
+  cannot be blessed. A partially charged watch can receive a blessing,
+  but cannot trigger it until fully charged.
+- The watch intercepts truly lethal HP loss at entry to `Hero.die`,
+  before native Ankh selection or the death UI/ranking path. A pending
+  request freezes the actor and input gates and transfers the atomic
+  restore to the render thread. This is prevention of death by reversing
+  the world, not resurrection; a successful rewind leaves an existing
+  blessed Ankh intact. It uses the real rewind film and approved rewind
+  and completion sounds. The reconstructed watch loses its single-use
+  blessing and all energy. No extra active-recording interruption cost.
+- Maintain a rolling, bounded history of the equipped, blessed, noncursed
+  watch's safe gameplay states even before its charge is full. Target a
+  state 15 standard turns in the past regardless of watch level, or the
+  earliest available safe state within the current floor and Boss
+  boundary. Boss seal and unseal discard prior history. The history is
+  in memory, starts after blessing/equipping, and rebuilds after scene
+  or save reload; therefore it cannot restore the water already spent to
+  obtain the current blessing. Stable player input and eligible
+  automatic hero-turn checkpoints supply mechanical targets. Keep a
+  separate rolling visual tape, with the phase 7 timed fallback when the
+  exact clean anchor frame is not captured. History cannot cross a
+  floor, invalid boundary, or current time-power conflict.
+- If no strictly earlier valid snapshot exists, charge is insufficient,
+  or the watch is otherwise ineligible, use the vanilla death/Ankh path
+  without spending the blessing. A fatal recovery snapshot allows the
+  transaction to roll back and then invoke native death on restore failure
+  when recovery succeeds.
+
+Real desktop fixture results: +0 watch rewound exactly 15 turns on lethal
+damage without consuming the separate blessed Ankh; restored HP, gold,
+time, position and world context; charged to 0% and became unblessed.
+Actual scheduled poison damage in a sealed Boss fight after five turns
+rewound only to the sealed fight's start despite more than fifteen
+preceding turns outside combat. After unsealing, another lethal hit
+could not return to the finished fight. Undercharged and fully charged
+but history-less blessed watches both fell back to a real vanilla blessed
+Ankh while preserving the watch's blessing and charge.
+
+[26 real test screenshots (14-day CI artifact)](https://github.com/JIUBlE/Shattered-PD-Workshop/actions/runs/53103433636/artifacts/18387546801).
+
+These are controlled desktop fixtures; long mobile auto-rest/pathing,
+Android performance, abrupt process termination during a lethal
+transaction, and forced failure of the fatal recovery path have not been
+independently validated. The watch remains debug opt-in; no normal drop
+pool changes or release/merge. Next: cursed rolling rewind and
+nonrewindable trigger/cooldown ledger, then temporal fragment generation.
