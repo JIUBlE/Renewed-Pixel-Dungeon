@@ -17,7 +17,7 @@ public final class ChronoflowBlessing {
     private ChronoflowBlessing() {}
 
     // Mechanical and visual history are opt-in, in-memory and bounded.
-    private static History history;
+    private static volatile History history;
     private static volatile Request request;
 
     private static final class History {
@@ -29,7 +29,11 @@ public final class ChronoflowBlessing {
         final ChronoflowHistory frames = new ChronoflowHistory(64, 16*1024*1024,
                 ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES);
         final ChronoflowReplay.Tape tape = new ChronoflowReplay.Tape();
-        double last = Double.NEGATIVE_INFINITY;
+        double last = Double.NEGATIVE_INFINITY; // last SUCCESSFUL checkpoint
+        double attempted = Double.NEGATIVE_INFINITY;
+        boolean triedHero, triedInput;
+        int failures;
+        String failure = "";
         History(Hero hero, ChronoflowPocketWatch watch) {
             this.hero = hero; this.level = Dungeon.level; this.locked = level.locked; this.watch = watch;
         }
@@ -89,36 +93,71 @@ public final class ChronoflowBlessing {
     public static synchronized double pendingFatalTime() { return request == null ? Double.NaN : request.fatalTime; }
 
     /** A regular player-input gate, or a safe pre-action hero turn for auto-rest/pathing. */
-    public static synchronized void checkpoint(boolean automaticTurn) {
+    public static void checkpoint(boolean automaticTurn) {
+        // Don't block the render thread on an actor-thread serialization when
+        // the actor is moving/resting. The input gate is a fallback only.
         if (!ChronoflowManual.enabled() || request != null || !GameScene.chronoflowDeathContext()) return;
+        if (!automaticTurn && !GameScene.chronoflowCanInteract()) return;
+        if (automaticTurn && !Actor.chronoflowHeroTurn()) return;
+        captureCheckpoint(automaticTurn);
+    }
+
+    private static synchronized void captureCheckpoint(boolean automaticTurn) {
+        if (request != null || !GameScene.chronoflowDeathContext()) return;
         Hero hero = Dungeon.hero;
         ChronoflowPocketWatch watch = equipped(hero);
         if (!eligible(hero, watch) || !hero.isAlive()) { clearHistory(); return; }
         if (!automaticTurn && !GameScene.chronoflowCanInteract()) return;
-        if (automaticTurn && (!Actor.chronoflowHeroTurn() || hero.paralysed > 0
-                || hero.sprite == null || hero.sprite.isMoving || hero.attackTarget() != null)) return;
+        if (automaticTurn && (!Actor.chronoflowHeroTurn()
+                || hero.sprite == null || hero.sprite.isMoving)) return;
         if (history == null || !history.matches(hero, watch)) {
             clearHistory();
             history = new History(hero, watch);
         }
         double now = Dungeon.ChronoflowWorld.time();
-        if (now < history.last) { clearHistory(); return; }
-        if (now == history.last) return;
-        // Don't serialize dozens of fractional actions within one standard turn.
-        if (automaticTurn && now-history.last < 1d) return;
         History h = history;
-        h.last = now;
+        if (now < h.last - 1e-5) { clearHistory(); return; }
+        // One mechanical snapshot per standard turn, at the actor boundary
+        // whenever possible. Fractional actions don't fill the history budget.
+        if (now - h.last < 1d - 1e-5) return;
+        if (Math.abs(now-h.attempted) > 1e-5) {
+            h.attempted = now;
+            h.triedHero = h.triedInput = false;
+        }
+        // A failed actor checkpoint must not suppress a later stable gate at
+        // the SAME time; don't retry on every render frame, either.
+        if (automaticTurn ? h.triedHero : h.triedInput) return;
+        if (automaticTurn) h.triedHero = true;
+        else h.triedInput = true;
         try {
             byte[] data = automaticTurn ? h.world.captureHeroTurn() : h.world.capture();
             h.frames.append(now, data);
-        } catch (Exception ignored) {
-            // A transient or unsupported game state is not a valid target.
+            h.last = now;
+            h.failure = "";
+        } catch (Exception e) {
+            h.failures++;
+            h.failure = e.getClass().getSimpleName() + ": " + e.getMessage();
+            // A transient or unsupported state isn't a valid target; retry
+            // on the next actor turn (or this turn's other safe input gate).
         }
     }
 
-    public static synchronized void visualFrame(boolean stable) {
-        if (history == null || request != null || !history.matches(Dungeon.hero, equipped(Dungeon.hero))) return;
-        history.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
+    public static void visualFrame(boolean stable) {
+        History h = history;
+        if (h == null || request != null || !h.matches(Dungeon.hero, equipped(Dungeon.hero))) return;
+        h.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
+    }
+
+    /** Local playtest diagnostics, with no gameplay/state mutation. */
+    public static synchronized String debugHistory() {
+        History h = history;
+        if (h == null) return "0 checkpoints";
+        double now = Dungeon.ChronoflowWorld.time();
+        ChronoflowHistory.Frame target = h.frames.back(Math.max(now, h.last), ChronoflowRules.BLESSED_REWIND_LIMIT);
+        return h.frames.size() + " checkpoints, "
+                + (target == null ? "0" : String.format(java.util.Locale.ROOT, "%.1f", now-target.time()))
+                + " turns available, failed captures: " + h.failures
+                + (h.failure.isEmpty() ? "" : " (" + h.failure + ")");
     }
 
     /** Called at entry to Hero.die, before any Ankh, ranking, bones, or death UI. */
@@ -133,7 +172,12 @@ public final class ChronoflowBlessing {
         try { target = history.frames.back(time, ChronoflowRules.BLESSED_REWIND_LIMIT); }
         catch (IllegalArgumentException e) { return false; }
         if (!ChronoflowRules.canTriggerBlessing(true, watch.cursed, watch.isBlessed(),
-                ChronoflowManual.timeConflict(hero), watch.chargePercent(), target != null)) return false;
+                ChronoflowManual.timeConflict(hero), watch.chargePercent(), target != null)) {
+            if (target == null && watch.chargePercent() == ChronoflowRules.FULL_CHARGE
+                    && Boolean.getBoolean("chronoflow.testtools"))
+                GLog.w(Messages.get(ChronoflowPocketWatch.class, "test_history", debugHistory()));
+            return false;
+        }
         request = new Request(history, target, hero, cause, time);
         hero.busy();
         return true;
@@ -205,6 +249,8 @@ public final class ChronoflowBlessing {
         Hero h = Dungeon.hero;
         if (h == null) return;
         h.HP = 0;
+        if (Boolean.getBoolean("chronoflow.testtools"))
+            GLog.w(Messages.get(ChronoflowPocketWatch.class, "snapshot_failed"));
         Object cause = r.cause;
         if (reconstructed && r.causeId >= 0) {
             Actor restored = Actor.findById(r.causeId);

@@ -2,6 +2,12 @@ package com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.GL30;
+import com.badlogic.gdx.graphics.glutils.FrameBuffer;
+import com.badlogic.gdx.utils.BufferUtils;
+import com.watabou.utils.DeviceCompat;
+import java.nio.IntBuffer;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.watabou.gltextures.SmartTexture;
 import com.watabou.input.KeyEvent;
@@ -28,6 +34,114 @@ public final class ChronoflowReplay {
     public static final long DURATION_NANOS = 2_100_000_000L;
     public static final long CURSE_DURATION_NANOS = 1_200_000_000L;
     private static final long SAMPLE_NANOS = 66_000_000L;
+    private static final long MOBILE_SAMPLE_NANOS = 200_000_000L;
+    private static final int MOBILE_MAX_EDGE = 384;
+
+    // Render-thread only: manual and rolling histories may need the same
+    // displayed image. Read it once and copy only the small RGB thumbnail.
+    private static Pixmap sharedThumbnail;
+    private static boolean drawingSample;
+    private static FrameBuffer mobileBuffer;
+    private static boolean blitUnavailable;
+    private static long gpuReadbacks;
+    public static long gpuReadbacks() { return gpuReadbacks; }
+    private static final IntBuffer glValue = BufferUtils.newIntBuffer(1);
+
+    private static boolean mobile() {
+        return DeviceCompat.isAndroid() || Boolean.getBoolean("chronoflow.mobileReplay");
+    }
+
+    public static void beginVisualFrame() { drawingSample = true; }
+    public static void endVisualFrame() {
+        if (sharedThumbnail != null) sharedThumbnail.dispose();
+        sharedThumbnail = null;
+        drawingSample = false;
+    }
+
+    private static int glState(int name) {
+        glValue.clear();
+        Gdx.gl.glGetIntegerv(name, glValue);
+        return glValue.get(0);
+    }
+
+    /** GLES3: downsample on the GPU before an expensive GPU -> CPU readback.
+     * Never change the game's framebuffer/texture/scissor state. Devices
+     * limited to GLES2 retain the already-throttled CPU path. */
+    private static Pixmap readSmallGpu(int w, int h, int sw, int sh) {
+        GL30 gl = Gdx.gl30;
+        if (gl == null || blitUnavailable) return null;
+        int read = glState(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int draw = glState(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int texture = glState(GL20.GL_TEXTURE_BINDING_2D);
+        int renderbuffer = glState(GL20.GL_RENDERBUFFER_BINDING);
+        boolean scissor = gl.glIsEnabled(GL20.GL_SCISSOR_TEST);
+        try {
+            if (mobileBuffer == null || mobileBuffer.getWidth() != sw || mobileBuffer.getHeight() != sh) {
+                if (mobileBuffer != null) mobileBuffer.dispose();
+                mobileBuffer = new FrameBuffer(Pixmap.Format.RGBA8888, sw, sh, false);
+            }
+            gl.glDisable(GL20.GL_SCISSOR_TEST);
+            gl.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+            gl.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, mobileBuffer.getFramebufferHandle());
+            gl.glBlitFramebuffer(0, 0, w, h, 0, 0, sw, sh,
+                    GL20.GL_COLOR_BUFFER_BIT, GL20.GL_NEAREST);
+            if (gl.glGetError() != GL20.GL_NO_ERROR) {
+                blitUnavailable = true;
+                return null;
+            }
+            gl.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mobileBuffer.getFramebufferHandle());
+            Pixmap result = Pixmap.createFromFrameBuffer(0, 0, sw, sh);
+            gpuReadbacks++;
+            return result;
+        } catch (RuntimeException e) {
+            blitUnavailable = true;
+            return null;
+        } finally {
+            gl.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+            gl.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+            gl.glBindTexture(GL20.GL_TEXTURE_2D, texture);
+            gl.glBindRenderbuffer(GL20.GL_RENDERBUFFER, renderbuffer);
+            if (scissor) gl.glEnable(GL20.GL_SCISSOR_TEST);
+            else gl.glDisable(GL20.GL_SCISSOR_TEST);
+        }
+    }
+
+    private static Pixmap readThumbnail() {
+        if (drawingSample && sharedThumbnail != null) return copyThumbnail(sharedThumbnail);
+        int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
+        if (w < 4 || h < 4) return null;
+        int max = mobile() ? MOBILE_MAX_EDGE : MAX_EDGE;
+        int reduction = Math.max(1, (Math.max(w, h)+max-1)/max);
+        int sw = Math.max(4, (w/reduction/4)*4);
+        int sh = Math.max(1, h/reduction);
+        Pixmap input = null, small = null;
+        try {
+            if (mobile()) input = readSmallGpu(w, h, sw, sh);
+            if (input == null) input = Pixmap.createFromFrameBuffer(0, 0, w, h);
+            small = new Pixmap(sw, sh, Pixmap.Format.RGB888);
+            small.setBlending(Pixmap.Blending.None);
+            small.setFilter(Pixmap.Filter.NearestNeighbour);
+            small.drawPixmap(input, 0, 0, input.getWidth(), input.getHeight(), 0, 0, sw, sh);
+            if (drawingSample) {
+                sharedThumbnail = small;
+                small = null;
+                return copyThumbnail(sharedThumbnail);
+            }
+            Pixmap result = small;
+            small = null;
+            return result;
+        } finally {
+            if (input != null) input.dispose();
+            if (small != null) small.dispose();
+        }
+    }
+
+    private static Pixmap copyThumbnail(Pixmap src) {
+        Pixmap copy = new Pixmap(src.getWidth(), src.getHeight(), Pixmap.Format.RGB888);
+        copy.setBlending(Pixmap.Blending.None);
+        copy.drawPixmap(src, 0, 0);
+        return copy;
+    }
 
     public static final class Tape {
         private final ArrayList<Pixmap> frames = new ArrayList<>();
@@ -42,6 +156,8 @@ public final class ChronoflowReplay {
         private long lastSample;
         private long bytes;
         private boolean unavailable;
+        private double lastMotionTime = Double.NaN;
+        private int motionAtTime;
 
         public Tape(double anchorTime) { this.anchorTime = anchorTime; rolling = false; rollingTurns = 0; }
         /** Rolling tape used by blessed lethal-hit protection. */
@@ -50,7 +166,7 @@ public final class ChronoflowReplay {
             this.anchorTime = Double.NaN; rolling = true; this.rollingTurns = rollingTurns;
         }
 
-        public void selectAnchor(double target) {
+        public synchronized void selectAnchor(double target) {
             if (!rolling) return;
             int index = -1;
             for (int i = 0; i < times.size(); i++) {
@@ -70,41 +186,37 @@ public final class ChronoflowReplay {
             anchorSeen = true;
         }
 
-        public boolean hasStableFrame(double time) {
+        public synchronized boolean hasStableFrame(double time) {
             for (int i = 0; i < times.size(); i++)
                 if (stableFrames.get(i) && Math.abs(times.get(i)-time) < 1e-6) return true;
             return false;
         }
 
         /** Called only after drawing a clean GameScene, never with a modal open. */
-        public void capture(double gameTime, boolean stable) {
+        public synchronized void capture(double gameTime, boolean stable) {
             if (unavailable) return;
             long now = System.nanoTime();
             if (stable && lastStable && gameTime == lastStableTime) return;
-            if (!stable && now - lastSample < SAMPLE_NANOS) return;
-            // The anchor must be the first stable image. If an action happened
-            // before the first draw, there is no honest anchor image to replay.
-            if (rolling) {
-                while (!times.isEmpty() && times.get(0) < gameTime-rollingTurns) discard(0);
+            boolean lowPower = mobile();
+            // A mobile frame read synchronizes the GPU even on fast GLES3.
+            // Bound total reads (stable AND motion) and stop re-reading a
+            // stationary/unchanged game time during a long animation.
+            if (lowPower && !frames.isEmpty() && now-lastSample < MOBILE_SAMPLE_NANOS) return;
+            if (!lowPower && !stable && now-lastSample < SAMPLE_NANOS) return;
+            if (lowPower && !stable) {
+                if (gameTime != lastMotionTime) { lastMotionTime = gameTime; motionAtTime = 0; }
+                if (motionAtTime >= 2) return;
             }
-            if (frames.isEmpty() && (!stable || (!rolling && gameTime != anchorTime))) return;
-            Pixmap full = null, small = null;
+            if (rolling) while (!times.isEmpty() && times.get(0) < gameTime-rollingTurns) discard(0);
+            // Rolling history may start during long rest/pathing without a
+            // rendered stable gate. Keep real motion images; the mechanical
+            // anchor is authoritative and will appear after playback.
+            if (frames.isEmpty() && !rolling && (!stable || gameTime != anchorTime)) return;
+            Pixmap small = null;
             try {
-                int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
-                if (w < 4 || h < 4) return;
-                // An integer reduction preserves the game's pixel grid far
-                // better than arbitrary resampling of the original framebuffer.
-                int reduction = Math.max(1, (Math.max(w, h)+MAX_EDGE-1)/MAX_EDGE);
-                // RGB888 rows are aligned for GLES texture upload. Opaque RGB
-                // also avoids undefined framebuffer alpha on some platforms.
-                int sw = Math.max(4, (w/reduction/4)*4);
-                int sh = Math.max(1, h/reduction);
-                long nextBytes = 3L*sw*sh;
-                full = Pixmap.createFromFrameBuffer(0, 0, w, h);
-                small = new Pixmap(sw, sh, Pixmap.Format.RGB888);
-                small.setBlending(Pixmap.Blending.None);
-                small.setFilter(Pixmap.Filter.NearestNeighbour);
-                small.drawPixmap(full, 0, 0, w, h, 0, 0, sw, sh);
+                small = readThumbnail();
+                if (small == null) return;
+                long nextBytes = 3L*small.getWidth()*small.getHeight();
                 // Preserve the first anchor and compress older footage if
                 // the finite visual budget fills during a long action.
                 while (frames.size() >= MAX_FRAMES || bytes+nextBytes > MAX_BYTES) {
@@ -135,6 +247,7 @@ public final class ChronoflowReplay {
                 lastSample = now;
                 lastStable = stable;
                 if (stable) lastStableTime = gameTime;
+                else if (lowPower) motionAtTime++;
             } catch (RuntimeException e) {
                 // Graphics are optional; never invalidate or spend charge on
                 // an otherwise valid mechanical recording.
@@ -142,7 +255,6 @@ public final class ChronoflowReplay {
                 unavailable = true;
             } finally {
                 if (small != null) small.dispose();
-                if (full != null) full.dispose();
             }
         }
 
@@ -154,11 +266,13 @@ public final class ChronoflowReplay {
             old.dispose();
         }
 
-        public int size() { return frames.size(); }
-        public long bytes() { return bytes; }
-        public boolean playable() { return anchorSeen && !frames.isEmpty(); }
+        public synchronized int size() { return frames.size(); }
+        public synchronized long bytes() { return bytes; }
+        public synchronized boolean playable() { return anchorSeen && !frames.isEmpty(); }
 
-        public void clear() {
+        public synchronized void clear() {
+            // A detached old tape must never be filled by a stale render call.
+            unavailable = true;
             for (Pixmap frame : frames) if (frame != null) frame.dispose();
             frames.clear();
             times.clear();

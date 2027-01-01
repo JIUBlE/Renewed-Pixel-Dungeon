@@ -175,6 +175,8 @@ public class AndroidLauncher extends AndroidApplication {
 
 		AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
 		config.depth = 0;
+        // The playtest replay can downsample on GLES3; libGDX falls back to GLES2.
+        if (BuildConfig.DEBUG && BuildConfig.CHRONOFLOW_PLAYTEST) config.useGL30 = true;
 
 		//we manage this ourselves
 		config.useImmersiveMode = false;

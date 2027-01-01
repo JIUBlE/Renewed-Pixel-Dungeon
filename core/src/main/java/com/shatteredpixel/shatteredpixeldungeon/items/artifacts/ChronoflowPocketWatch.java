@@ -98,7 +98,11 @@ public class ChronoflowPocketWatch extends Artifact {
     @Override
     public String info() {
         String info = super.info();
-        if (blessed) info += "\n\n" + Messages.get(this, "blessing_mechanics");
+        if (blessed) {
+            info += "\n\n" + Messages.get(this, "blessing_mechanics");
+            if (ChronoflowManual.enabled() && Boolean.getBoolean("chronoflow.testtools"))
+                info += "\n\n" + Messages.get(this, "test_history", ChronoflowBlessing.debugHistory());
+        }
         return info;
     }
 

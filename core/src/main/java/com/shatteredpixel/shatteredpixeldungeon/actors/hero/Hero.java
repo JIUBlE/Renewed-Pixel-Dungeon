@@ -872,8 +872,11 @@ public class Hero extends Char {
 		BuffIndicator.refreshHero();
 		BuffIndicator.refreshBoss();
         if (ChronoflowBlessing.protects(this)) return false;
+        // A blessed watch maintains a rolling timeline at every hero turn,
+        // not just turns with a queued input action. In particular long rest,
+        // interrupted pathing and paralysis do not depend on a rendered gate.
+        ChronoflowBlessing.checkpoint(true);
 		if (resting || curAction != null) {
-            ChronoflowBlessing.checkpoint(true);
             if (ChronoflowCurse.checkpoint(true)) return false;
         }
 		
@@ -957,7 +960,7 @@ public class Hero extends Char {
 
     /** Normalize automatic commands to a fresh input gate in a turn/fatal backup. */
     public Bundle captureChronoflowInput(boolean normalizeInput) {
-        if ((!normalizeInput && (!ready || resting || curAction != null || attackTarget != null))
+        if ((!normalizeInput && (!ready || resting || curAction != null))
                 || belongings.thrownWeapon != null || belongings.abilityWeapon != null)
 			throw new IllegalStateException("Player input checkpoint is not stable");
 		Bundle result = new Bundle();

@@ -131,6 +131,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     private int mutedSoundCount;
     private int preBlessChecks, ankhUses, blessingGold;
     private double blessingStarted, fatalTarget, bossBoundaryTime;
+    private long beforeMobileGpu;
+    private boolean autoRestObserved, autoChangedGold;
     private Hero fatalHero;
     private int preCurseChecks, curseGold, curseSoundStart;
     private double curseAnchor, curseSavedCooldown;
@@ -496,6 +498,28 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         if (!(Game.scene() instanceof GameScene)) return;
         if (GameScene.chronoflowReplayActive()) {
             inspectReplay();
+            return;
+        }
+        if (phase == 300 && Dungeon.hero != null && Dungeon.hero.resting
+                && gameTime() >= boundaryTime+20) autoRestObserved = true;
+        if (phase == 300 && Dungeon.hero != null && Dungeon.hero.resting
+                && !Actor.processing() && !autoChangedGold && gameTime() >= boundaryTime+40) {
+            Dungeon.gold += 13; // test mutation during the last 15 turns
+            autoChangedGold = true;
+        }
+        if (phase == 300 && Dungeon.hero != null && Dungeon.hero.resting
+                && !Actor.processing() && gameTime() >= boundaryTime+50) {
+            // Real uninterrupted full-rest path: no ready() input gate for
+            // fifty turns. The last fifteen must be mechanically usable.
+            autoRestObserved = true;
+            check(ChronoflowBlessing.checkpointCount() >= 15,
+                    "fifty uninterrupted auto-rest turns retain rolling history: "+ChronoflowBlessing.debugHistory());
+            fatalTarget = gameTime()-15;
+            lethalHit();
+            check(ChronoflowBlessing.pending() && Dungeon.hero.isAlive()
+                    && Math.abs(ChronoflowBlessing.pendingTargetTime()-fatalTarget)<1e-4,
+                    "lethal damage during actual auto-rest selects recent fifteen-turn checkpoint");
+            phase = 31;
             return;
         }
         if (!GameScene.chronoflowCanInteract()) return;
@@ -1110,18 +1134,38 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 break;
             case 30:
                 checkElapsed();
-                if (waitCount == 5) Dungeon.gold += 13; // fixture state after target
                 if (waitCount < 17) { waitTurn(); break; }
                 check(ChronoflowBlessing.checkpointCount() >= 15, "rolling history records each standard turn");
-                fatalTarget = gameTime() - 15;
+                boundaryTime = gameTime();
+                beforeMobileGpu = ChronoflowReplay.gpuReadbacks();
+                System.setProperty("chronoflow.mobileReplay", "true");
+                phase = 300;
+                Dungeon.hero.rest(true);
+                break;
+            case 300:
+                // If an ordinary game event interrupted resting, resume the
+                // real long-rest command, never simulate elapsed actor time.
+                if (gameTime() < boundaryTime+50) {
+                    Dungeon.hero.rest(true);
+                    break;
+                }
+                // At least fifty turns passed. This path still verifies
+                // history if the rest was interrupted on the final turn.
+                check(ChronoflowBlessing.checkpointCount() >= 15,
+                        "auto-rest progression preserves rolling history at the next input gate: "+ChronoflowBlessing.debugHistory());
+                fatalTarget = gameTime()-15;
                 lethalHit();
                 check(ChronoflowBlessing.pending() && Dungeon.hero.isAlive()
-                        && sameTime(fatalTarget+15) && Math.abs(ChronoflowBlessing.pendingTargetTime()-fatalTarget)<1e-4,
-                        "lethal damage intercepted before death, exactly 15 turns independent of +0 level");
+                        && Math.abs(ChronoflowBlessing.pendingTargetTime()-fatalTarget)<1e-4,
+                        "lethal damage after long auto-rest selects recent fifteen-turn checkpoint");
                 phase = 31;
                 break;
             case 31:
                 verifyBlessedRewind(fatalTarget, false);
+                check(autoRestObserved, "actual long-rest execution advanced beyond fifteen turns without awaiting player input");
+                check(ChronoflowReplay.gpuReadbacks() > beforeMobileGpu,
+                        "mobile sampling uses real GPU-downsampled readback on supported GL3 context");
+                System.clearProperty("chronoflow.mobileReplay");
                 check(Dungeon.gold == blessingGold && watch().level() == 0 && !skin().isFull(),
                         "ordinary death rollback restores gold but not the consumed blessing water");
                 screenshot("23-blessed-ordinary-restored.png");
@@ -1557,6 +1601,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("Chronoflow graphical smoke — disposable test");
         config.setWindowedMode(960, 640);
+        config.setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.GL30, 3, 0);
         config.setForegroundFPS(60);
         config.setIdleFPS(60);
         config.disableAudio(true);

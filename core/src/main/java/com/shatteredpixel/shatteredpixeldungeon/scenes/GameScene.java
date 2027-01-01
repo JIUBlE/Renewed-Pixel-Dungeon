@@ -894,9 +894,12 @@ public class GameScene extends PixelScene {
                 && !Game.switchingScene() && !chronoflowRebuilding)
             {
                 boolean stable = chronoflowCanInteract();
-                ChronoflowManual.visualFrame(stable);
-                ChronoflowBlessing.visualFrame(stable);
-                ChronoflowCurse.visualFrame(stable);
+                ChronoflowReplay.beginVisualFrame();
+                try {
+                    ChronoflowManual.visualFrame(stable);
+                    ChronoflowBlessing.visualFrame(stable);
+                    ChronoflowCurse.visualFrame(stable);
+                } finally { ChronoflowReplay.endVisualFrame(); }
             }
     }
 

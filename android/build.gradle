@@ -32,11 +32,11 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix(chronoflowTest ? ".chronoflowtest" : ".indev")
-            versionNameSuffix(chronoflowTest ? '-INDEV-CHRONOFLOW-TEST' : '-INDEV')
+            applicationIdSuffix(chronoflowTest ? ".chronoflowtest2" : ".indev")
+            versionNameSuffix(chronoflowTest ? '-INDEV-CHRONOFLOW-TEST2' : '-INDEV')
             buildConfigField "boolean", "CHRONOFLOW_PLAYTEST", chronoflowTest.toString()
             if (chronoflowTest) {
-                manifestPlaceholders = [appName: 'Chronoflow Workshop (Test)']
+                manifestPlaceholders = [appName: 'Chronoflow Workshop (Test 2)']
             }
             dependencies {
                 debugImplementation project(':services:updates:debugUpdates')

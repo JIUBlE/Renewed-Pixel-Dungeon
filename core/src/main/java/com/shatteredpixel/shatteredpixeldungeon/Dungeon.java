@@ -99,6 +99,8 @@ import com.watabou.utils.SparseArray;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.zip.GZIPOutputStream;
+import java.util.zip.Deflater;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -948,8 +950,14 @@ public class Dungeon {
 				envelope.put("hero_fov", level.heroFOV);
 				envelope.put("hero_view_distance", hero.viewDistance);
 				envelope.put("hero_input", hero.captureChronoflowInput(normalizeInput));
-				ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-				if (!Bundle.write(envelope, bytes)
+                // In-memory checkpoints prefer compression speed over
+                // maximum disk compression. Preserve the same readable GZIP
+                // format and the same snapshot/transaction semantics.
+				ByteArrayOutputStream bytes = new ByteArrayOutputStream(65536);
+                GZIPOutputStream fast = new GZIPOutputStream(bytes, 16*1024) {
+                    { def.setLevel(Deflater.BEST_SPEED); }
+                };
+				if (!Bundle.write(envelope, fast, false)
 						|| bytes.size() > ChronoflowHistory.DEFAULT_MAX_FRAME_BYTES) {
 					throw new IOException("Chronoflow checkpoint too large or invalid");
 				}

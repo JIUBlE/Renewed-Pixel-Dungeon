@@ -21,7 +21,7 @@ public final class ChronoflowCurse {
     private ChronoflowCurse() {}
     private static final String KEY = "chronoflow_curse_ledger";
     private static ChronoflowCurseLedger ledger = new ChronoflowCurseLedger(0);
-    private static History history;
+    private static volatile History history;
     private static volatile Request request;
 
     private static final class History {
@@ -173,9 +173,10 @@ public final class ChronoflowCurse {
         return true;
     }
 
-    public static synchronized void visualFrame(boolean stable) {
-        if (history != null && !pending() && history.matches(Dungeon.hero, equipped(Dungeon.hero)))
-            history.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
+    public static void visualFrame(boolean stable) {
+        History h = history;
+        if (h != null && !pending() && h.matches(Dungeon.hero, equipped(Dungeon.hero)))
+            h.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
     }
 
     /** Render thread only, after the originating actor has stopped and parked. */

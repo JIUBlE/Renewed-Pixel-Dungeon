@@ -27,8 +27,8 @@ import com.watabou.utils.Random;
 public final class ChronoflowManual {
     private ChronoflowManual() {}
 
-    private static Session session;
-    private static boolean pending;
+    private static volatile Session session;
+    private static volatile boolean pending;
 
     private static final class Session {
         Hero hero;
@@ -37,7 +37,6 @@ public final class ChronoflowManual {
         final Dungeon.ChronoflowWorld world;
         final ChronoflowManualRecord record = new ChronoflowManualRecord();
         final boolean sealed;
-        double lastCheckpoint;
         ChronoflowReplay.Tape tape;
         Session(Hero hero, ChronoflowPocketWatch watch) {
             this.hero = hero;
@@ -101,7 +100,6 @@ public final class ChronoflowManual {
                 log("snapshot_failed");
                 return;
             }
-            s.lastCheckpoint = time;
             s.tape = new ChronoflowReplay.Tape(time);
             session = s;
             log("record_started");
@@ -137,27 +135,18 @@ public final class ChronoflowManual {
         }
     }
 
-    /** Called only when the actor thread is parked and the hero awaits input. */
+    /** Manual rewind always returns to the pinned anchor. Re-serializing
+     * every intermediate world was redundant, expensive and never used by
+     * the transaction. Only the optional lightweight visual tape advances. */
     public static synchronized void stableFrame() {
-        if (pending || session == null || !GameScene.chronoflowCanInteract()) return;
-        tick();
-        Session s = session;
-        if (s == null) return;
-        double now = Dungeon.ChronoflowWorld.time();
-        if (now <= s.lastCheckpoint) return;
-        try {
-            s.record.checkpoint(now, s.world.capture());
-            s.lastCheckpoint = now;
-        } catch (Exception e) {
-            // Keep the already-valid pin. Do not retry expensive capture each render frame.
-            s.lastCheckpoint = now;
-        }
+        if (!pending && session != null && GameScene.chronoflowCanInteract()) tick();
     }
 
-    /** Render-only history, outside the serialized world and gameplay RNG. */
-    public static synchronized void visualFrame(boolean stable) {
-        if (!pending && session != null && session.record.active())
-            session.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
+    /** Render-only history; never wait on the actor's record bookkeeping. */
+    public static void visualFrame(boolean stable) {
+        Session s = session;
+        if (!pending && s != null && s.record.active())
+            s.tape.capture(Dungeon.ChronoflowWorld.time(), stable);
     }
 
     public static synchronized int visualFrameCount() {
