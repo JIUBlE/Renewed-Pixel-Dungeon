@@ -11,13 +11,13 @@ buildscript {
 allprojects {
 
     ext {
-        appName = 'Shattered PD Workshop'
+        appName = 'Renewed Pixel Dungeon'
         appPackageName = 'io.github.jiuble.shatteredpdworkshop'
         appDevEmail = 'Evan@ShatteredPixel.com'
 
         //Full releases gets +2 on version code, needed for an F-Droid quirk
         appVersionCode = 937
-        appVersionName = '4.0.4-Workshop.1'
+        appVersionName = '4.0.4-Renewed.1'
 
         appJavaCompatibility = JavaVersion.VERSION_11
 

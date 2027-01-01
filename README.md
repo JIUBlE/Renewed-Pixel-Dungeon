@@ -1,48 +1,33 @@
-# Shattered Pixel Dungeon
+<p align="center"><img src="artwork/branding/renewed-icon.png" width="128" alt="Renewed Pixel Dungeon"></p>
 
-[Shattered Pixel Dungeon](https://shatteredpixel.com/shatteredpd/) is an open-source traditional roguelike dungeon crawler with randomized levels and enemies, and hundreds of items to collect and use. It's based on the [source code of Pixel Dungeon](https://github.com/00-Evan/pixel-dungeon-gradle), by [Watabou](https://watabou.itch.io/).
+# 革新的像素地牢 · Renewed Pixel Dungeon
 
-Shattered Pixel Dungeon currently compiles for Android, iOS, and Desktop platforms. You can find official releases of the game on:
+一款基于 [破碎的像素地牢（Shattered Pixel Dungeon）](https://github.com/00-Evan/shattered-pixel-dungeon) 开发的独立开源 Roguelike 改版。我们希望保留像素探索的核心体验，并逐步革新神器、武器、英雄、玩法和地牢层级。
 
-[![Get it on Google Play](https://shatteredpixel.com/assets/images/badges/gplay.png)](https://play.google.com/store/apps/details?id=com.shatteredpixel.shatteredpixeldungeon)
-[![Download on the App Store](https://shatteredpixel.com/assets/images/badges/appstore.png)](https://apps.apple.com/app/shattered-pixel-dungeon/id1563121109)
-[![Steam](https://shatteredpixel.com/assets/images/badges/steam.png)](https://store.steampowered.com/app/1769170/Shattered_Pixel_Dungeon/)<br>
-[![GOG.com](https://shatteredpixel.com/assets/images/badges/gog.png)](https://www.gog.com/game/shattered_pixel_dungeon)
-[![Itch.io](https://shatteredpixel.com/assets/images/badges/itch.png)](https://shattered-pixel.itch.io/shattered-pixel-dungeon)
-[![Github Releases](https://shatteredpixel.com/assets/images/badges/github.png)](https://github.com/00-Evan/shattered-pixel-dungeon/releases)
+## 已实现
 
-- If you like this game, please consider [supporting me on Patreon](https://www.patreon.com/ShatteredPixel)!
-- There is an official blog for this project at [ShatteredPixel.com](https://www.shatteredpixel.com/blog/).
-- The game also has a translation project hosted on [Transifex](https://explore.transifex.com/shattered-pixel/shattered-pixel-dungeon/).
+- 新神器 **时光洪流怀表**：主动记录与回溯、时光残片升级、祝福替命、诅咒时的非自愿回溯，以及回溯动画和音效。
+- 正式游戏的正常神器生成和图鉴集成；不默认赠予怀表，不启用测试入口。
+- 独立项目名称及新的石门图标。
 
-## Notes for Developers:
+## 开发方向
 
-(Last Updated December 2026)
+接下来将逐步重构物品生成、武器与装备、职业和地牢机制。每项改动独立讨论、验证，再合入开发主线。物品生成将优先研究与地图布局解耦，以支持高速、可复现的查种。
 
-### Contributing
+## 开发
 
-Thank you for the interest, but **this repository does not accept pull requests!** The code here is provided in hopes that others may find it useful for their own projects, not to allow community contribution. 
+默认分支为 `develop`；原始上游历史及旧项目分支均保留。旧仓库 [Shattered-PD-Workshop](https://github.com/JIUBlE/Shattered-PD-Workshop) 继续作为历史备份。
 
-Issue reports of all kinds (bug reports, feature requests, etc.) are welcome.
+- 桌面调试：`./gradlew :desktop:debug`
+- Android 构建：`./gradlew :android:assembleRelease`
+- [构建工作流](.github/workflows/chronoflow-apk.yml)
 
-### Use of Generative AI
+## 来源、署名及许可
 
-Shattered Pixel Dungeon is made by humans (me, I'm the human), for humans. Generative AI in its current form is privately owned technology built on mass-theft, which is actively attempting to replace the very people it has stolen from. **This project does not use genAI/LLMs in ANY way.**
+本项目源于 Evan Debenham 的 Shattered Pixel Dungeon，后者源于 Oleg Dolya 的 Pixel Dungeon。上游代码及资源保留其原有署名与许可；我们新增的代码按仓库 GPL-3.0-or-later 许可发布。[原上游 README](docs/UPSTREAM-README.md)。
 
-If you are considering using genAI when making your own Pixel Dungeon version, **DON'T**. If you do use AI, do not message me asking for help, advice, permission, etc. I don't want anything to do with you.
+本项目并非官方破碎地牢版本，未代表原作者发布。有关原作者的官方应用、联系方式与捐助方式，请访问其项目主页。
 
-### Documentation
+---
 
-If you'd like to work with the code, you can find the following guides in `/docs`:
-- [Quick Setup (desktop only)](docs/quick-setup.md)
-- [Getting Started](docs/getting-started.md)
-  - [Compiling for Desktop Platforms](docs/compiling-for-desktop.md)
-  - [Compiling for Android](docs/compiling-for-android.md)
-  - [Compiling for iOS](docs/compiling-for-ios.md)
-- [Recommended changes for making your own version](docs/recommended-changes.md)
-  - **This section has important details If you plan to distribute your PD version on storefronts like Google Play!**
-- There are also some doc pages to help make working with the code easier:
-  - [Working with Messages](docs/working-with-messages.md)
-  - [Working with Sprites](docs/working-with-sprites.md)
-
-Please also feel free to message me if you'd like any help/advice working with the code, or have suggestions for other things you'd like to see explained here! I am actively trying to make Shattered's codebase easier for humans (not AI) to work with, and so I hope to continue expanding these docs where it makes sense to do so.
+**Renewed Pixel Dungeon** is an independent, community-developed modification of Shattered Pixel Dungeon. Its first addition is the Chronoflow Pocket Watch, an artifact that rewinds time. We plan incremental changes to loot generation, weapons, artifacts, heroes, gameplay and dungeon progression. The original authors and licenses remain credited.
