@@ -1,0 +1,56 @@
+name: Vault single-seed diagnostic
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths: ['.github/workflows/renewed-vault-debug.yml']
+  workflow_dispatch:
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Diagnose seed zero
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/vault-debug.log"
+          sh ./gradlew --no-daemon :core:seedVaultReference -PvaultStart=0 -PvaultCount=1 -PvaultPhysicalCount=1 > "$log" 2>&1 &
+          gpid=$!
+          for i in $(seq 1 180); do
+            if ! kill -0 "$gpid" 2>/dev/null; then
+              cat "$log"
+              wait "$gpid"
+              exit $?
+            fi
+            if grep -q VAULT_PROGRESS "$log"; then
+              sleep 15
+              cat "$log"
+              if ! kill -0 "$gpid" 2>/dev/null; then wait "$gpid"; exit $?; fi
+              jcmd -l
+              for p in $(jcmd -l | awk '/SeedVaultReference/ {print $1}'); do
+                 jcmd "$p" Thread.print || true
+                 kill "$p" || true
+              done
+              kill "$gpid" || true
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$log"
+          exit 1
+  plan-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sh ./gradlew --no-daemon :core:seedVaultReference -PvaultStart=0 -PvaultCount=10000 -PvaultPhysicalCount=0
