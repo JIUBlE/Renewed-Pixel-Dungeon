@@ -13,6 +13,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
+
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -1303,6 +1309,275 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+
+    /** Real-engine visual rehearsal of the three distinct releases.
+     * Native detached fire/electricity render emitters, real water terrain.
+     * No enemy actor, combat damage, skill duration or cooldown changes. */
+    private final LeapSprite[] releaseIdleSprites=new LeapSprite[3], releaseSlamSprites=new LeapSprite[3];
+    private Group releaseEffects;
+    private final List<Integer> conductWater=new ArrayList<>(), fireFan=new ArrayList<>(), waterPool=new ArrayList<>();
+    private final Set<Integer> releaseChanged=new HashSet<>();
+    private Electricity visualElectric;
+    private Fire visualFire;
+    private BlobEmitter electricEmitter,fireEmitter;
+    private int releaseKind, releaseFrame, releaseImpact, releaseCursor, releasePoses;
+    private int releaseBoss,releaseTarget,releaseHero,releaseHP,releaseMobs,isolatedWater;
+    private int[] releaseBaseline;
+    private int quenchedFire;
+    private long releaseStart,releaseCapture,releaseArcAt;
+
+    private boolean region(int x,int y,int x1,int y1,int x2,int y2){
+        return x>=x1&&x<=x2&&y>=y1&&y<=y2;
+    }
+    // The approved idle colors are conserved on all of the authored heavy-slam
+    // poses. Inlays follow the moving armor and hammer rather than the screen.
+    private SmartTexture chargedSlam(Pixmap src,int element){
+        Pixmap out=new Pixmap(190,39,Pixmap.Format.RGBA8888);
+        out.setBlending(Pixmap.Blending.None);
+        out.setColor(0,0,0,0);out.fill();
+        int[] hue=INFUSION_COLORS[element];
+        for(int f=0;f<5;f++){
+            int opaque=0,changed=0,coal=0,armorN=0,hammerN=0;
+            for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+                int old=src.getPixel(f*38+x,y),col=old;
+                if((old&255)>0){
+                    opaque++;int r=(old>>>24)&255,g=(old>>>16)&255,b=(old>>>8)&255;
+                    boolean gold=r>105&&r>g&&g>b+12;
+                    boolean coil=y<20&&g>r+15&&b>r+10;
+                    boolean armor=false,hammer=false;
+                    if(f==0||f==4){
+                        armor=inCluster(INFUSION_ARMOR,x,y);
+                        hammer=inCluster(INFUSION_HAMMER,x,y);
+                    } else if(f==1) {
+                        armor=gold&&(region(x,y,11,14,15,19)||region(x,y,20,15,24,19)
+                                    ||region(x,y,17,24,21,26))&&(x+y)%3!=1;
+                        hammer=gold&&region(x,y,24,2,31,10)&&(x+y)%3!=1;
+                    } else if(f==2) {
+                        armor=gold&&(region(x,y,9,13,14,17)||region(x,y,16,19,22,22)
+                                    ||region(x,y,25,18,27,21)||region(x,y,5,25,9,26))&&(x+y)%3!=1;
+                        hammer=gold&&region(x,y,29,25,36,34)&&(x+y)%3!=1;
+                    } else {
+                        armor=gold&&(region(x,y,8,15,13,19)||region(x,y,16,19,21,22)
+                                    ||region(x,y,24,16,26,20)||region(x,y,7,25,10,29))&&(x+y)%3!=1;
+                        hammer=gold&&region(x,y,29,26,36,34)&&(x+y)%3!=1;
+                    }
+                    if(coil){col=(x+y)%3==0?hue[2]:hue[1];coal++;}
+                    else if(hammer){col=(x+y)%4==0?hue[2]:hue[1];hammerN++;}
+                    else if(armor){col=(x+y)%4==0?hue[2]:hue[1];armorN++;}
+                    if(col!=old)changed++;
+                }
+                out.drawPixel(f*38+x,y,col);
+            }
+            require(changed<opaque*.18f&&coal>=2&&armorN>=8&&hammerN>=6,
+                    "Color inlays follow every moving swing pose, preserve black-gold");
+        }
+        return new SmartTexture(out);
+    }
+
+    private int releaseCell(int dx,int dy){return releaseTarget+dx+dy*Dungeon.level.width();}
+    private boolean safeReleaseCell(int c){
+        return Dungeon.level.insideMap(c)&&Dungeon.level.passable[c]&&!Dungeon.level.pit[c]
+                &&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null
+                &&Dungeon.level.plants.get(c)==null&&Dungeon.level.traps.get(c)==null
+                &&c!=forgeLadder&&c!=releaseBoss;
+    }
+    private void waterAtRelease(int c){
+        require(safeReleaseCell(c),"Preview water on safe unoccupied floor");
+        if(!Dungeon.level.water[c]){
+            require(Dungeon.level.setCellToWater(false,c),"Native setCellToWater succeeded");
+            releaseChanged.add(c);
+        }
+        GameScene.ripple(c);
+    }
+    private void layOutReleases() throws Exception {
+        layOutForgeSummon();
+        forgeSlam();
+        for(int c:forgeBreaks){Level.set(c,Terrain.EMPTY_DECO);forgeChanged.add(c);}
+        chargeAnvil.frame(0,0,56,36);chargeAnvil.place(forgeLadder);chargeAnvil.visible=true;
+        leaper.visible=false;forgeWave.visible=false;
+        int w=Dungeon.level.width();
+        releaseBoss=11+28*w;releaseTarget=12+28*w;
+        releaseHero=10+32*w;
+        // Safe dry rehearsal region around the future electric water channel.
+        // Map edits are kept in the disposable scene, never shipped to CavesBossLevel.
+        for(int y=24;y<=33;y++)for(int x=9;x<=21;x++){
+            int c=x+y*w,a=Dungeon.level.map[c];
+            if(c!=forgeLadder&&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null
+                &&Dungeon.level.plants.get(c)==null&&(a==Terrain.WATER||a==Terrain.WALL
+                    ||a==Terrain.WALL_DECO||a==Terrain.INACTIVE_TRAP||a==Terrain.EMPTY_DECO))
+                Level.set(c,Terrain.EMPTY);
+        }
+        require(previewDry(releaseBoss)&&previewDry(releaseHero),"Safe visual boss and hero staging");
+        Dungeon.hero.interrupt();Dungeon.hero.pos=releaseHero;
+        Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(releaseHero);
+        Dungeon.hero.viewDistance=18;refreshForgeTerrain();
+        releaseHP=Dungeon.hero.HP;releaseMobs=Dungeon.level.mobs.size();
+        // One orthogonal, branching connected wet path, plus a separate dry-gap pool.
+        for(int[] p:new int[][]{{1,0},{2,0},{3,0},{4,0},{4,-1},{4,1},{5,1}})
+            conductWater.add(releaseCell(p[0],p[1]));
+        isolatedWater=releaseCell(7,0);
+        // Directional fire fan: short central apex with wider distal rows.
+        for(int dx=0;dx<=5;dx++){
+            int half=dx==0?0:Math.min(3,(dx+1)/2);
+            for(int dy=-half;dy<=half;dy++)fireFan.add(releaseCell(dx,dy));
+        }
+        // Distinct rounded pool, expanding outward from impact into pre-existing fire.
+        for(int dx=0;dx<=5;dx++)for(int dy=-3;dy<=3;dy++){
+            if(Math.hypot(dx-2.0,dy)<=2.45)waterPool.add(releaseCell(dx,dy));
+        }
+        waterPool.sort((a,b)->Double.compare(Math.hypot(a%w-releaseTarget%w,a/w-releaseTarget/w),
+                               Math.hypot(b%w-releaseTarget%w,b/w-releaseTarget/w)));
+        for(int c:conductWater)require(safeReleaseCell(c),"Connected fixture has no actor/heap/plant");
+        require(safeReleaseCell(isolatedWater)&&safeReleaseCell(releaseTarget),"Dry-gap and impact safe");
+        for(int c:fireFan)require(safeReleaseCell(c),"Fan clear of actor, heap and stairs");
+        for(int c:waterPool)require(safeReleaseCell(c),"Pool clear of actor, heap and stairs");
+        Pixmap idle=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
+        Pixmap slam=new Pixmap(Gdx.files.absolute(art.resolve("phase1-heavy-slam-strip-190x39.png").toString()));
+        require(idle.getWidth()==152&&slam.getWidth()==190&&slam.getHeight()==39,"Approved idle and heavy slam");
+        for(int i=0;i<3;i++){
+            releaseIdleSprites[i]=new LeapSprite(makeInfusion(idle,i));
+            releaseSlamSprites[i]=new LeapSprite(chargedSlam(slam,i));
+            for(LeapSprite sprite:new LeapSprite[]{releaseIdleSprites[i],releaseSlamSprites[i]}){
+                mobLayer.add(sprite);sprite.place(releaseBoss);sprite.visible=false;
+                require(Math.abs(sprite.width()-25f)<.001f&&Math.abs(sprite.height()-26f)<.001f,
+                        "Every element keeps native logical size");
+            }
+        }
+        idle.dispose();slam.dispose();
+        releaseEffects=(Group)field(Game.scene(),"effects");
+        centerX=15f*16f;centerY=28.7f*16f;aim(3f);
+        GameScene.sortMobSprites();
+        releaseKind=0;releaseStart=0;releaseImpact=0;
+    }
+
+    private void releasePose(boolean slam,int frame,float lunge){
+        for(int i=0;i<3;i++){
+            releaseIdleSprites[i].visible=false;releaseSlamSprites[i].visible=false;
+        }
+        LeapSprite sprite=slam?releaseSlamSprites[releaseKind]:releaseIdleSprites[releaseKind];
+        sprite.pose(frame);
+        sprite.flight(releaseBoss,releaseTarget,lunge,0f);
+        sprite.visible=true;
+        if(slam)releasePoses|=1<<frame;
+    }
+
+    private void beginElement(long now) {
+        if(releaseKind==0){
+            for(int c:conductWater)waterAtRelease(c);
+            waterAtRelease(isolatedWater);
+            refreshForgeTerrain();
+        }else if(releaseKind==1){
+            if(visualElectric!=null)visualElectric.fullyClear();
+            if(electricEmitter!=null)electricEmitter.killAndErase();
+            for(int c:conductWater)Level.set(c,Terrain.EMPTY);
+            Level.set(isolatedWater,Terrain.EMPTY);
+            refreshForgeTerrain();
+        } // Third stage keeps the detached fire fan for an actual extinguishing demo.
+        releaseChanged.clear();releaseBaseline=Dungeon.level.map.clone();
+        releaseFrame=0;releaseCursor=0;releasePoses=0;releaseImpact=0;
+        releaseStart=now;releaseCapture=now;releaseArcAt=now;
+        quenchedFire=0;
+        releasePose(false,12,0);
+    }
+    private void addVioletArc(List<Lightning.Arc> arcs,int a,int b) throws Exception{
+        Lightning.Arc arc=new Lightning.Arc(a,b);
+        ((Image)field(arc,"arc1")).hardlight(0xC887FF);
+        ((Image)field(arc,"arc2")).hardlight(0xC887FF);
+        arcs.add(arc);
+    }
+    private void conductArcs() throws Exception{
+        List<Lightning.Arc> arcs=new ArrayList<>();
+        int w=Dungeon.level.width();
+        addVioletArc(arcs,releaseTarget,conductWater.get(0));
+        for(int a:conductWater)for(int b:conductWater)
+            if(a<b&&(Math.abs(a-b)==w||(a/w==b/w&&Math.abs(a-b)==1)))addVioletArc(arcs,a,b);
+        releaseEffects.add(new Lightning(arcs,null));
+    }
+    private void releaseContact(long now) throws Exception {
+        require(releaseImpact==0,"One impact per release");
+        releaseImpact=1;
+        Camera.main.shake(2.4f,.22f);
+        CellEmitter.center(releaseTarget).burst(Speck.factory(Speck.ROCK),5);
+        int tint=releaseKind==0?0xC887FF:releaseKind==1?0xFF6140:0x56C3FF;
+        Splash.at(releaseTarget,tint,15);
+        if(releaseKind==0){
+            // Detached real Electricity blob, one native evolve, on empty cells only.
+            // Its original flood logic determines connected water, not a scripted damage effect.
+            visualElectric=new Electricity();
+            visualElectric.seed(Dungeon.level,releaseTarget,3);
+            visualElectric.act();
+            for(int c:conductWater)require(visualElectric.cur[c]>0,"Native electricity reached connected water");
+            require(visualElectric.cur[isolatedWater]==0,"Native electricity stopped at dry gap");
+            electricEmitter=new BlobEmitter(visualElectric);releaseEffects.add(electricEmitter);
+            conductArcs();
+            releaseArcAt=now+290_000_000L;
+            System.out.println("PASS native electricity spread through "+conductWater.size()+" connected tiles; separated water unaffected");
+        } else if(releaseKind==1){
+            visualFire=new Fire();
+            visualFire.seed(Dungeon.level,releaseTarget,4);
+            fireEmitter=new BlobEmitter(visualFire);releaseEffects.add(fireEmitter);
+        }
+    }
+    private void animateReleases(long now) throws Exception{
+        if(releaseStart==0)beginElement(now);
+        float t=(now-releaseStart)/1_000_000_000f;
+        int idle=(int)(t/.24f)%4;
+        if(t<.55f)releasePose(false,12+idle,0);
+        else if(t<.76f)releasePose(true,0,0);
+        else if(t<1.08f)releasePose(true,1,-.035f);
+        else if(t<1.30f){releasePose(true,2,.14f);if(releaseImpact==0)releaseContact(now);}
+        else if(t<1.60f)releasePose(true,3,.08f);
+        else if(t<1.86f)releasePose(true,4,0);
+        else releasePose(false,12+idle,0);
+        if(t>=1.08f&&releaseImpact==0)releaseContact(now);
+        if(releaseImpact==1){
+            if(releaseKind==0&&now>=releaseArcAt&&t<2.28f){
+                conductArcs();releaseArcAt=now+320_000_000L;
+            } else if(releaseKind==1){
+                int total=(int)Math.floor(Math.min(1f,Math.max(0f,(t-1.08f)/.72f))*fireFan.size());
+                while(releaseCursor<total){
+                    int c=fireFan.get(releaseCursor++);
+                    if(c!=releaseTarget)visualFire.seed(Dungeon.level,c,4);
+                    Splash.at(c,0xF96837,2);
+                }
+            } else if(releaseKind==2){
+                int total=(int)Math.floor(Math.min(1f,Math.max(0f,(t-1.08f)/.85f))*waterPool.size());
+                while(releaseCursor<total){
+                    int c=waterPool.get(releaseCursor++);
+                    waterAtRelease(c);Splash.at(c,0x6FD2FF,4);
+                    if(visualFire!=null&&visualFire.cur[c]>0){visualFire.clear(c);quenchedFire++;}
+                }
+                Dungeon.observe();GameScene.updateFog();
+            }
+        }
+        if(now>=releaseCapture){
+            String name=releaseKind==0?"lightning":releaseKind==1?"fire":"water";
+            screenshot(String.format("%s-release-%02d.png",name,releaseFrame++));
+            releaseCapture=now+75_000_000L;
+        }
+        if(t>3.0f){
+            require(releaseImpact==1&&releasePoses==31,"All five charged heavy-slam poses, one impact");
+            require(Dungeon.hero.HP==releaseHP&&Dungeon.hero.pos==releaseHero
+                    &&Dungeon.level.mobs.size()==releaseMobs&&Dungeon.depth==15,"No actual actor hit or extra actor");
+            if(releaseKind==0){
+                require(visualElectric.cur[isolatedWater]==0,"Isolated water unaffected");
+                System.out.println("PASS violet attack, native electric connected-water visual, no hero damage");
+            } else if(releaseKind==1){
+                for(int c:fireFan)require(visualFire.cur[c]>0,"All directional cone fire cells seeded");
+                System.out.println("PASS red attack, original FlameParticle fire fan "+fireFan.size()+" cells (fixture only)");
+            } else {
+                require(quenchedFire>0,"Water quenched existing real flame cells");
+                for(int c:waterPool)require(Dungeon.level.water[c]&&visualFire.cur[c]==0,"Water pool formed; fire cleared inside");
+                require(visualFire.volume>0,"Fire outside water pool still exists");
+                System.out.println("PASS blue attack, native water pool "+waterPool.size()+" cells, extinguished "+quenchedFire+" fire cells, outside fire survives");
+            }
+            for(int c=0;c<releaseBaseline.length;c++)
+                if(!releaseChanged.contains(c))require(Dungeon.level.map[c]==releaseBaseline[c],"No unintended terrain mutation");
+            if(releaseKind==2){passed=true;Gdx.app.exit();}
+            else {releaseKind++;releaseStart=0;}
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -1340,11 +1615,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutInfusions();
+                    layOutReleases();
                     stage=3;nextAt=System.nanoTime()+800_000_000L;
                     break;
                 case 3:
-                    animateInfusions(System.nanoTime());
+                    animateReleases(System.nanoTime());
                     break;
                 case 4:
                     animateRoutes(System.nanoTime());
