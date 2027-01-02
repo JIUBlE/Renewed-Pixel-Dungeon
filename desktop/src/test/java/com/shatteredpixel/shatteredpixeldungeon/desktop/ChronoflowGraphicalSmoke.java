@@ -707,8 +707,8 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
     }
 
     private void refill() {
-        watch().charge(Dungeon.hero, 25f);
-        check(watch().chargePercent() == 100, "test fixture refills watch via artifact recharge");
+        watch().charge(Dungeon.hero, 75f);
+        check(watch().chargePercent() == 100, "test fixture refills watch via slowed artifact recharge");
     }
 
     private void beginBoundaryRecord() {
@@ -825,7 +825,9 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                 check(watchSounds.size() == 1 && ChronoflowManual.visualFrameCount() == 0, "cancel releases visual tape without rewind or completion sound");
                 // Refill via existing artifact recharge API for next independent case.
                 watch().charge(Dungeon.hero, 25f);
-                check(watch().chargePercent() == 100, "artifact recharge refills the test watch");
+                check(watch().chargePercent() == 83, "old 25-unit artifact recharge adds only one third of the former gain");
+                watch().charge(Dungeon.hero, 12.5f);
+                check(watch().chargePercent() == 100, "slower artifact recharge refills the test watch");
                 open();
                 phase++;
                 break;
@@ -1777,7 +1779,7 @@ public final class ChronoflowGraphicalSmoke extends ShatteredPixelDungeon {
                         "obsolete test action cannot open a menu or alter the watch");
                 // Continue late regression fixtures using test-only direct setup.
                 watch().level(10);
-                watch().charge(Dungeon.hero,25f);
+                watch().charge(Dungeon.hero,75f);
                 // Return to floor one, then execute the actual chasm transition
                 // with a +10 blessed watch at 16% charge and two HP.
                 Level.beforeTransition();
