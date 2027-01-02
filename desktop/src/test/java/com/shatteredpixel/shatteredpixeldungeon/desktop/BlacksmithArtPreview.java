@@ -193,24 +193,25 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         GameScene.updateFog();
         Group layer = (Group)field(Game.scene(), "mobs");
         SmartTexture squat = readTexture("armor-damage-crimson-purple-152x39.png");
-        SmartTexture upright = readTexture("armor-damage-upright-152x39.png");
-        SmartTexture previousGold = readTexture("armor-damage-blackgold-heavy-152x39.png");
-        SmartTexture latest = readTexture("armor-damage-squatgold-152x39.png");
+        SmartTexture upright = readTexture("armor-damage-blackgold-heavy-152x39.png");
+        SmartTexture previous = readTexture("armor-damage-squatgold-152x39.png");
+        SmartTexture latest = readTexture("armor-damage-leaning-152x39.png");
         require(squat.width==152 && squat.height==39 && upright.width==152 && upright.height==39
-                && previousGold.width==152 && previousGold.height==39 && latest.width==152 && latest.height==39,
+                && previous.width==152 && previous.height==39 && latest.width==152 && latest.height==39,
                 "All four comparison atlases have exactly 38x39 frames");
-        // Top: native references, selected short body, old taller versions, revised short body.
+        // Top: native references, original selected squat stance, older upright gold,
+        // straight squat gold, and latest forward-leaning squat gold.
         show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-8,y-4,"original blacksmith");
         show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x-5,y-4,"DM-300");
         show(layer, armor(squat,38,39,0), x-2,y-4,"selected squat red armor");
-        show(layer, armor(upright,38,39,0), x+2,y-4,"slender red armor");
-        show(layer, armor(previousGold,38,39,0), x+5,y-4,"previous upright black-gold");
-        show(layer, armor(latest,38,39,0), x+8,y-4,"latest squat black-gold and oversized hammer");
-        // Middle: selected old squat silhouette. Bottom: revised black-gold squat silhouette.
+        show(layer, armor(upright,38,39,0), x+2,y-4,"upright black-gold");
+        show(layer, armor(previous,38,39,0), x+5,y-4,"straight squat gold");
+        show(layer, armor(latest,38,39,0), x+8,y-4,"latest forward leaning gold");
+        // Middle: previous straight squat. Bottom: revised leaning squat.
         String[] labels={"intact","plate broken","coil broken","circulation broken"};
         for(int i=0;i<4;i++) {
-            show(layer,armor(squat,38,39,i),x-6+i*4,y,"old squat "+labels[i]);
-            show(layer,armor(latest,38,39,i),x-6+i*4,y+4,"new squat black-gold "+labels[i]);
+            show(layer,armor(previous,38,39,i),x-6+i*4,y,"straight squat "+labels[i]);
+            show(layer,armor(latest,38,39,i),x-6+i*4,y+4,"forward leaning "+labels[i]);
         }
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
@@ -260,17 +261,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("01-squatgold38-floor15-zoom2.png");
+                    screenshot("01-leaning38-floor15-zoom2.png");
                     aim(3f);
                     advance(4);
                     break;
                 case 4:
-                    screenshot("02-squatgold38-floor15-zoom3.png");
+                    screenshot("02-leaning38-floor15-zoom3.png");
                     aim(4f);
                     advance(5);
                     break;
                 case 5:
-                    screenshot("03-squatgold38-floor15-zoom4.png");
+                    screenshot("03-leaning38-floor15-zoom4.png");
                     passed=true;
                     Gdx.app.exit();
                     break;
