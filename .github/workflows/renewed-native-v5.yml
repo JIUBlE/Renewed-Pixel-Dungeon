@@ -150,14 +150,11 @@ jobs:
           BADGING="$RUNNER_TEMP/apk-badging.txt"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" > "$BADGING"
           grep -E "^package: name='io\\.github\\.jiuble\\.shatteredpdworkshop\\.indev' .*versionName='[^']+-INDEV'" "$BADGING"
-          SIGN_INFO="$RUNNER_TEMP/apk-signatures.txt"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" > "$SIGN_INFO"
-          ACTUAL="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$SIGN_INFO" | tr '[:upper:]' '[:lower:]')"
-          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$SIGN_INFO")" = 1
-          if [[ ! "$ACTUAL" =~ ^[0-9a-f]{64}$ || "$ACTUAL" != "$RENEWED_INDEV_CERT_SHA256" ]]; then
-            echo '::error::APK certificate does not match the pinned INDEV certificate. Refusing to publish.'
-            exit 1
-          fi
+          # Verify the complete APK and read the actual signer certificate through
+          # Android's apksig API rather than parsing human-readable CLI labels.
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
+          ACTUAL="$(java -cp "$ANDROID_HOME/build-tools/37.0.0/lib/apksigner.jar" tools/indev-signing/VerifyApk.java "$APK" "$RENEWED_INDEV_CERT_SHA256")"
+          echo "Verified single INDEV certificate SHA-256: $ACTUAL"
           VERSION_CODE="$(sed -n "s/^package: .*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" "$BADGING")"
           test -n "$VERSION_CODE"
           test "$VERSION_CODE" -ge 938
