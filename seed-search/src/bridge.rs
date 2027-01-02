@@ -4,6 +4,10 @@ use crate::{natural::{ItemId,source::world},catalog::TABLES};
 use std::panic::{catch_unwind,AssertUnwindSafe};
 #[no_mangle]
 pub extern "C" fn renewed_generation_version()->i32 {crate::NATURAL_EXPERIMENT_VERSION as i32}
+/// Must agree with the Java rule-revision check. Independent of app version:
+/// an old R5 native binary must never answer for the new branch schedule.
+#[no_mangle]
+pub extern "C" fn renewed_search_revision()->i32 {3}
 /// # Safety
 /// Caller provides a writable array of 33 aligned i64 values.
 #[no_mangle]

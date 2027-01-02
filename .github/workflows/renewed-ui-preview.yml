@@ -81,3 +81,29 @@ jobs:
           path: dist-ui/
           if-no-files-found: error
           retention-days: 14
+  frontend-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Package the real offline frontend and its sprite resources
+        run: |
+          set -euo pipefail
+          node --check seed-search/ui/search.js
+          mkdir -p dist-frontend/sprites dist-frontend/custom
+          cp -r seed-search/ui/. dist-frontend/
+          cp core/src/main/assets/sprites/items.png dist-frontend/sprites/
+          cp core/src/main/assets/custom/items_custom.png dist-frontend/custom/
+          printf '%s\n' 'Renewed Seed Search / 革新寻种' 'Offline Android WebView frontend. Open index.html to view the layout. Real search uses the native Rust engine integrated into the game; a standalone browser cannot execute searches.' 'Source: https://github.com/JIUBlE/Renewed-Pixel-Dungeon/tree/feature/content-plan-v2/seed-search/ui' > dist-frontend/README.txt
+          for f in index.html theme.css search.js assets/gate.png assets/watch.png sprites/items.png custom/items_custom.png; do
+            test -s "dist-frontend/$f"
+          done
+          test ! -e dist-frontend/fixture.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Renewed-Seed-Search-Frontend
+          path: dist-frontend/
+          retention-days: 90
+          if-no-files-found: error

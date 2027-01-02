@@ -34,7 +34,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jni-classes"
           javac -d "$RUNNER_TEMP/jni-classes" seed-search/native/tests/RenewedSeedSearch.java
           WATCH_SLOT="$(python3 -c 'import re; s=open("seed-search/src/catalog.rs").read(); l=next(x for x in s.splitlines() if "ChronoflowPocketWatch" in x); print(re.findall(r"\x22([^\x22]+)\x22",l.split("primary:")[0]).index("ChronoflowPocketWatch"))')"
-          java -Djava.library.path="$PWD/seed-search/target/native-linux" -cp "$RUNNER_TEMP/jni-classes" com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch "$WATCH_SLOT"
+          cargo build --release --locked --manifest-path seed-search/Cargo.toml --bin renewed-seed-search
+          cli_reference() {
+            seed-search/target/release/renewed-seed-search search-scoped "$1" 0 uncursed "$2" "$3" 0 10000 4 "$4" | python3 -c 'import sys,re,json; s=sys.stdin.read(); print(",".join(map(str,[int(re.search(r"matches=(\d+)",s).group(1))]+json.loads(re.search(r"first_matches=(\[.*\])",s).group(1)))))'
+          }
+          REGULAR="$(cli_reference ChronoflowPocketWatch 1 24 0)"
+          ALL="$(cli_reference ChronoflowPocketWatch 1 24 3)"
+          MINE="$(cli_reference Food 12 14 1)"
+          java -Djava.library.path="$PWD/seed-search/target/native-linux" -cp "$RUNNER_TEMP/jni-classes" com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch "$WATCH_SLOT" "$REGULAR" "$ALL" "$MINE"
       - name: Check offline frontend JavaScript
         run: node --check seed-search/ui/search.js
       - name: Compile actual game UI

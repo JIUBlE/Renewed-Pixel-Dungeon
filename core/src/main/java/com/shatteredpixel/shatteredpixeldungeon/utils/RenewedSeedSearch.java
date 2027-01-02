@@ -10,7 +10,7 @@ public final class RenewedSeedSearch {
         boolean ready = false;
         try {
             System.loadLibrary("renewed_seed_search");
-            ready = nativeVersion() == SeedContentStreams.VERSION && nativeInterfaceVersion() == 2;
+            ready = nativeVersion() == SeedContentStreams.VERSION && nativeInterfaceVersion() == 3;
         } catch (LinkageError | SecurityException unavailable) {
             // Other platforms and regular builds retain the normal game.
         }

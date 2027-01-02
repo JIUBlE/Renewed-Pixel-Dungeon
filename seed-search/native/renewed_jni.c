@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <stdint.h>
 extern int32_t renewed_generation_version(void);
+extern int32_t renewed_search_revision(void);
 extern int32_t renewed_scan_window(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int32_t,int32_t,int64_t*);
 JNIEXPORT jint JNICALL Java_com_shatteredpixel_shatteredpixeldungeon_utils_RenewedSeedSearch_nativeVersion(JNIEnv *env,jclass cls){
     (void)env;(void)cls;return renewed_generation_version();
@@ -20,7 +21,7 @@ JNIEXPORT jlongArray JNICALL Java_com_shatteredpixel_shatteredpixeldungeon_utils
 
 extern int32_t renewed_scan_scoped(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int32_t,int32_t,int32_t,int64_t*);
 JNIEXPORT jint JNICALL Java_com_shatteredpixel_shatteredpixeldungeon_utils_RenewedSeedSearch_nativeInterfaceVersion(JNIEnv *env,jclass cls){
-    (void)env;(void)cls;return 2;
+    (void)env;(void)cls;return renewed_search_revision();
 }
 JNIEXPORT jlongArray JNICALL Java_com_shatteredpixel_shatteredpixeldungeon_utils_RenewedSeedSearch_nativeScanScoped
 (JNIEnv *env,jclass cls,jint category,jint slot,jint level,jboolean uncursed,jint first,jint last,jlong start,jint count,jint workers,jint scope){
