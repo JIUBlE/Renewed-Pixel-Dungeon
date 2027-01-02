@@ -114,13 +114,23 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
      * Deliberately no actor linkage, state, AI, or production asset changes. */
     private static final class StillSprite extends MobSprite {
         StillSprite(Object tex, int frameW, int frameH, int frameIndex, float drawScale) {
+            this(tex, frameW, frameH, frameIndex, drawScale, drawScale);
+        }
+        StillSprite(Object tex, int frameW, int frameH, int frameIndex, float scaleX, float scaleY) {
             texture(tex);
             TextureFilm film = new TextureFilm(texture, frameW, frameH);
             frame(film.get(frameIndex));
-            scale.set(drawScale, drawScale);
+            scale.set(scaleX, scaleY);
             renderShadow = true;
             paused = true;
         }
+    }
+
+    private StillSprite armor(Object tex, int w, int h, int frame) {
+        StillSprite sprite = new StillSprite(tex,w,h,frame,25f/w,26f/h);
+        require(Math.abs(sprite.width()-25f)<.001f && Math.abs(sprite.height()-26f)<.001f,
+                "Precisely equal 25x26 logical bounds for "+w+"x"+h);
+        return sprite;
     }
 
     private SmartTexture readTexture(String filename) {
@@ -184,29 +194,29 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Group layer = (Group)field(Game.scene(), "mobs");
         SmartTexture high = readTexture("armor-damage-strip-200x52.png");
         SmartTexture low = readTexture("armored-blacksmith-25x26.png");
-        require(high.width==200 && high.height==52 && low.width==25 && low.height==26,
-                "Actual PNG atlas dimensions validated");
-        StillSprite original = new StillSprite(Assets.Sprites.TROLL,13,16,0,1f);
-        StillSprite dm = new StillSprite(Assets.Sprites.DM300,25,22,0,1f);
-        StillSprite old = new StillSprite(low,25,26,0,1f);
-        StillSprite upgraded = new StillSprite(high,50,52,0,.5f);
-        require(upgraded.width()==old.width() && upgraded.height()==old.height(),
-                "High resolution texture uses precisely the same logical sprite bounds");
-        show(layer, original, x-6,y-3,"original blacksmith");
-        show(layer, dm, x-2,y-3,"DM-300");
-        show(layer, old, x+2,y-3,"25x26 old");
-        show(layer, upgraded, x+6,y-3,"50x52 new at 0.5");
+        SmartTexture mid32 = readTexture("armor-damage-strip-128x33.png");
+        SmartTexture mid38 = readTexture("armor-damage-strip-152x39.png");
+        require(high.width==200 && high.height==52 && low.width==25 && low.height==26
+                && mid32.width==128 && mid32.height==33 && mid38.width==152 && mid38.height==39,
+                "All PNG atlas dimensions validated");
+        // Top row: existing native references, previous draft and three alternatives.
+        show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-8,y-4,"original blacksmith");
+        show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x-5,y-4,"DM-300");
+        show(layer, armor(low,25,26,0), x-2,y-4,"25x26 old");
+        show(layer, armor(mid32,32,33,0), x+2,y-4,"32x33");
+        show(layer, armor(mid38,38,39,0), x+5,y-4,"38x39");
+        show(layer, armor(high,50,52,0), x+8,y-4,"50x52");
+        // Middle and bottom row: four independently damaged versions at each resolution.
         String[] labels={"intact","plate broken","coil broken","circulation broken"};
         for(int i=0;i<4;i++) {
-            StillSprite sprite = new StillSprite(high,50,52,i,.5f);
-            require(sprite.width()==25f && sprite.height()==26f,"same 25x26 logical bounds for "+labels[i]);
-            show(layer,sprite,x-6+i*4,y+3,labels[i]);
+            show(layer,armor(mid32,32,33,i),x-6+i*4,y,"32x33 "+labels[i]);
+            show(layer,armor(mid38,38,39,i),x-6+i*4,y+4,"38x39 "+labels[i]);
         }
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
         centerY=(y+.5f)*16f;
         aim(2f);
-        System.out.println("PASS: floor 15 actual GameScene, all eight real-renderer sprite stand-ins.");
+        System.out.println("PASS: floor 15 actual GameScene, all fourteen real-renderer sprite stand-ins.");
     }
 
     private void aim(float zoom) {
@@ -250,17 +260,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("01-real-floor15-zoom2.png");
+                    screenshot("01-midres-floor15-zoom2.png");
                     aim(3f);
                     advance(4);
                     break;
                 case 4:
-                    screenshot("02-real-floor15-zoom3.png");
+                    screenshot("02-midres-floor15-zoom3.png");
                     aim(4f);
                     advance(5);
                     break;
                 case 5:
-                    screenshot("03-real-floor15-zoom4.png");
+                    screenshot("03-midres-floor15-zoom4.png");
                     passed=true;
                     Gdx.app.exit();
                     break;
