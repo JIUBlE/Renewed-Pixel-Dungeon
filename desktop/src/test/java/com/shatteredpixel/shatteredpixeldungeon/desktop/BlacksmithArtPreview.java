@@ -2735,6 +2735,58 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         System.out.println("Screenshot: " + name + " / zoom "+Camera.main.zoom);
     }
 
+
+    // Standable one-tile platform candidates: art only, no collision or skill logic.
+    private Image platformUnderHero,platformEmpty;
+    private TextureFilm rockFilm;
+    private int platformCandidate,platformEmptyCell;
+    private long platformPhotoAt;
+    private void prepareRockPlatform() throws Exception {
+        prepareForge2();
+        forge2ClearWarning();
+        forge2Pose(0,forge2Stand,-1,0);
+        Group ground=(Group)field(Game.scene(),"floorEmitters");
+        Pixmap rock=new Pixmap(Gdx.files.absolute(art.resolve("phase2-platform-candidates-64x16.png").toString()));
+        require(rock.getWidth()==64&&rock.getHeight()==16,"Four true 16x16 platform art candidates");
+        for(int k=0;k<4;k++){
+            int visible=0;for(int y=0;y<16;y++)for(int x=0;x<16;x++)if((rock.getPixel(k*16+x,y)&255)>0)visible++;
+            require(visible>55&&visible<256,"Transparent one tile platform silhouette");
+        }
+        SmartTexture texture=new SmartTexture(rock);rockFilm=new TextureFilm(texture,16,16);
+        platformUnderHero=new Image(texture);platformEmpty=new Image(texture);
+        ground.add(platformUnderHero);ground.add(platformEmpty);
+        int w=Dungeon.level.width();
+        platformEmptyCell=19+25*w;
+        if(!previewDry(platformEmptyCell))platformEmptyCell=18+26*w;
+        require(previewDry(platformEmptyCell)&&platformEmptyCell!=forge2HeroEscape,"Two separate passable platform positions");
+        Dungeon.hero.interrupt();Dungeon.hero.pos=forge2HeroEscape;
+        Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(forge2HeroEscape);
+        refreshForgeTerrain();
+        platformCandidate=0;showRockCandidate(0);platformPhotoAt=System.nanoTime()+350_000_000L;
+        // A tighter view around the knight, anvil and smith without changing logical tile size.
+        centerX=16.8f*16f;centerY=25.3f*16f;aim(3f);
+        stage=16;nextAt=System.nanoTime();
+    }
+    private void showRockCandidate(int k){
+        platformUnderHero.frame(rockFilm.get(k));platformEmpty.frame(rockFilm.get(k));
+        platformUnderHero.center(cellCenter(forge2HeroEscape));platformEmpty.center(cellCenter(platformEmptyCell));
+        // On a raised top surface, sprite feet are visually four logical pixels above baseline.
+        Dungeon.hero.sprite.place(forge2HeroEscape);Dungeon.hero.sprite.y-=4;
+        GameScene.sortMobSprites();
+    }
+    private void photographRockPlatforms(long now){
+        if(now<platformPhotoAt)return;
+        screenshot(String.format("phase2-rock-%c-real.png",'A'+platformCandidate));
+        platformCandidate++;
+        if(platformCandidate<4){showRockCandidate(platformCandidate);platformPhotoAt=now+350_000_000L;return;}
+        require(Dungeon.hero.HP==forge2HP&&Dungeon.level.mobs.size()==forge2Mobs&&Dungeon.level.heaps.valueList().size()==forge2Heaps,
+                "Platform art has no effect on HP, actor count or heap count");
+        for(int k=0;k<forge2Map.length;k++)require(forge2Map[k]==Dungeon.level.map[k],"Platform art does not modify actual terrain");
+        require(Dungeon.hero.pos==forge2HeroEscape,"Hero remains on the one-tile visual platform");
+        System.out.println("PASS four original rock platforms, native 16x16 logical pixels with actual standing hero and neighboring empty platform");
+        passed=true;Gdx.app.exit();
+    }
+
     @Override public void render() {
         super.render();
         if(failure!=null) throw new AssertionError("Real game exception",failure);
@@ -2759,7 +2811,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    prepareForge2();
+                    prepareRockPlatform();
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -2799,6 +2851,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 15:
                     animateForge2(System.nanoTime());
+                    break;
+                case 16:
+                    photographRockPlatforms(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
