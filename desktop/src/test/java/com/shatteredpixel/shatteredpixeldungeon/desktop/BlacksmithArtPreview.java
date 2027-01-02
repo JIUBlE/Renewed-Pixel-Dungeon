@@ -528,9 +528,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             Camera.main.shake(2.3f,.22f);
         } else {
             Splash.at(targetCell,0xE6C77D,5);
-            Camera.main.shake(.8f,.12f);
+            Camera.main.shake(1.7f,.18f);
         }
-        System.out.println("CONTACT "+(heavy?"slam: grounded dust & stronger shake":"uppercut: brief contact & light shake"));
+        System.out.println("CONTACT "+(heavy?"slam: grounded dust & stronger shake":"uppercut: brisk contact & visible short camera shake"));
     }
 
     private void animateSwings(long now) {
@@ -543,17 +543,18 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             else if(t<1.10f)swingPose(3,.08f);
             else swingPose(4,0f);
         } else {
-            if(t<.28f)swingPose(0,0f);
-            else if(t<.42f)swingPose(1,-.035f);
-            else if(t<.53f){swingPose(2,.12f);if(impactCount==0)swingImpact();}
-            else if(t<.76f)swingPose(3,.045f);
-            else swingPose(4,0f);
+            // Faster, punchy uppercut. Advance one pose per actual rendered update
+            // so a slower desktop capture cannot skip a key pose.
+            if(animationFrame==0&&t>=.26f)swingPose(1,-.035f);
+            else if(animationFrame==1&&t>=.37f){swingPose(2,.12f);if(impactCount==0)swingImpact();}
+            else if(animationFrame==2&&t>=.46f)swingPose(3,.045f);
+            else if(animationFrame==3&&t>=.58f)swingPose(4,0f);
         }
         if(now>=swingCaptureAt) {
             screenshot(String.format("%s-%02d.png",heavy?"slam":"uppercut",captureFrame++));
             swingCaptureAt=now+50_000_000L;
         }
-        if(t>(heavy?1.64f:1.28f)) {
+        if(t>(heavy?1.64f:1.08f)&&animationFrame==4) {
             require(seenPoses==31&&impactCount==1,"All 5 authored poses, one visual impact, return to idle");
             require(Dungeon.hero.pos==targetCell&&Dungeon.hero.HP==heroHP,
                     "Preview only: unchanged hero position and HP");
