@@ -23,6 +23,7 @@ on:
       - 'build.gradle'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/sprites/ItemSpriteSheet.java'
       - 'tools/legacy-art/**'
+      - 'tools/indev-signing/**'
       - 'SPD-classes/src/main/java/com/watabou/utils/PlatformSupport.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/RenewedSeedSearch.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/DungeonSeed.java'
@@ -72,6 +73,8 @@ jobs:
           path: seed-search/target/native-linux/librenewed_seed_search.so
           if-no-files-found: error
   android:
+    # Never deploy the shared INDEV key for another branch.
+    if: github.ref == 'refs/heads/feature/content-plan-v2'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -82,6 +85,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Require fixed INDEV signing configuration
+        env:
+          RENEWED_INDEV_KEYSTORE_B64: ${{ secrets.RENEWED_INDEV_KEYSTORE_B64 }}
+          RENEWED_INDEV_STORE_PASSWORD: ${{ secrets.RENEWED_INDEV_STORE_PASSWORD }}
+          RENEWED_INDEV_CERT_SHA256: ${{ vars.RENEWED_INDEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$RENEWED_INDEV_KEYSTORE_B64" || -z "$RENEWED_INDEV_STORE_PASSWORD" || ! "$RENEWED_INDEV_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::Fixed INDEV signing is not provisioned. The owner must follow docs/indev-signing.md. No temporary APK will be published.'
+            exit 1
+          fi
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -93,10 +107,31 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash seed-search/native/build-android.sh
-      - name: Assemble independent development APK
-        run: sh ./gradlew --no-daemon --stacktrace :android:assembleDebug
-      - name: Verify INDEV identity, four native libraries, and approved resources
+      - name: Assemble APK using the fixed INDEV signing key
+        env:
+          RENEWED_INDEV_KEYSTORE_B64: ${{ secrets.RENEWED_INDEV_KEYSTORE_B64 }}
+          RENEWED_INDEV_STORE_PASSWORD: ${{ secrets.RENEWED_INDEV_STORE_PASSWORD }}
+          RENEWED_INDEV_CERT_SHA256: ${{ vars.RENEWED_INDEV_CERT_SHA256 }}
         run: |
+          set -euo pipefail
+          umask 077
+          export RENEWED_INDEV_KEYSTORE_FILE="$(mktemp "$RUNNER_TEMP/renewed-indev.XXXXXX.p12")"
+          CERT_FILE="$(mktemp "$RUNNER_TEMP/renewed-indev-cert.XXXXXX.der")"
+          trap 'rm -f "$RENEWED_INDEV_KEYSTORE_FILE" "$CERT_FILE"' EXIT
+          printf '%s' "$RENEWED_INDEV_KEYSTORE_B64" | base64 --decode > "$RENEWED_INDEV_KEYSTORE_FILE"
+          unset RENEWED_INDEV_KEYSTORE_B64
+          keytool -exportcert -alias renewed-indev -storetype PKCS12 -keystore "$RENEWED_INDEV_KEYSTORE_FILE" -storepass:env RENEWED_INDEV_STORE_PASSWORD -file "$CERT_FILE"
+          ACTUAL="$(sha256sum "$CERT_FILE" | cut -d' ' -f1)"
+          if [[ "$ACTUAL" != "$RENEWED_INDEV_CERT_SHA256" ]]; then
+            echo '::error::Signing key certificate no longer matches the pinned INDEV certificate. Refusing to package.'
+            exit 1
+          fi
+          sh ./gradlew --no-daemon --stacktrace :android:assembleDebug
+      - name: Verify INDEV identity, fixed certificate, four native libraries, and approved resources
+        env:
+          RENEWED_INDEV_CERT_SHA256: ${{ vars.RENEWED_INDEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
           APK="$(find android/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
           test -n "$APK"
           unzip -tq "$APK"
@@ -115,13 +150,24 @@ jobs:
           BADGING="$RUNNER_TEMP/apk-badging.txt"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" > "$BADGING"
           grep -E "^package: name='io\\.github\\.jiuble\\.shatteredpdworkshop\\.indev' .*versionName='[^']+-INDEV'" "$BADGING"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$APK"
+          SIGN_INFO="$RUNNER_TEMP/apk-signatures.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" > "$SIGN_INFO"
+          ACTUAL="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$SIGN_INFO" | tr '[:upper:]' '[:lower:]')"
+          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$SIGN_INFO")" = 1
+          if [[ ! "$ACTUAL" =~ ^[0-9a-f]{64}$ || "$ACTUAL" != "$RENEWED_INDEV_CERT_SHA256" ]]; then
+            echo '::error::APK certificate does not match the pinned INDEV certificate. Refusing to publish.'
+            exit 1
+          fi
+          VERSION_CODE="$(sed -n "s/^package: .*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" "$BADGING")"
+          test -n "$VERSION_CODE"
+          test "$VERSION_CODE" -ge 938
           mkdir -p dist
           {
             printf 'commit: '; git rev-parse HEAD
-            printf 'branch: %s\\n' "$GITHUB_REF_NAME"
+            printf 'branch: %s\n' "$GITHUB_REF_NAME"
             grep '^package:' "$BADGING"
-            printf '\\npackaged asset source SHA-256:\\n'
+            printf 'INDEV certificate SHA-256: %s\n' "$ACTUAL"
+            printf '\npackaged asset source SHA-256:\n'
             sha256sum core/src/main/assets/interfaces/renewed-title-{landscape,portrait}.png core/src/main/assets/effects/fireball-{short,tall}.png core/src/main/assets/sprites/items.png
           } > dist/BUILD_INFO.txt
           cp "$APK" dist/Renewed-Pixel-Dungeon-R5-SeedSearch-INDEV.apk

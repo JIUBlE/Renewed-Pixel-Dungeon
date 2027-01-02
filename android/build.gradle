@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// A distributable INDEV APK must use the owner's fixed, independent key.
+// These variables are provided by the owner locally or by Actions secrets;
+// never copy a keystore or password into the repository or Gradle properties.
+def indevKeyFile = System.getenv('RENEWED_INDEV_KEYSTORE_FILE')
+def indevKeyPassword = System.getenv('RENEWED_INDEV_STORE_PASSWORD')
+def indevCertSha256 = System.getenv('RENEWED_INDEV_CERT_SHA256')
+def indevSigningReady = indevKeyFile != null && !indevKeyFile.isEmpty() &&
+        indevKeyPassword != null && !indevKeyPassword.isEmpty() && file(indevKeyFile).isFile() &&
+        indevCertSha256 != null && (indevCertSha256 ==~ /[0-9a-f]{64}/)
+
 android {
     namespace 'com.shatteredpixel.shatteredpixeldungeon.android'
     compileSdk appAndroidCompileSDK
@@ -26,8 +36,23 @@ android {
         buildConfigField "String", "EMAIL", '"' + appDevEmail + '"'
     }
 
+    signingConfigs {
+        if (indevSigningReady) {
+            renewedIndev {
+                storeFile file(indevKeyFile)
+                storeType 'PKCS12'
+                storePassword indevKeyPassword
+                keyAlias 'renewed-indev'
+                keyPassword indevKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
+            if (indevSigningReady) {
+                signingConfig signingConfigs.renewedIndev
+            }
             applicationIdSuffix ".indev"
             versionNameSuffix "-INDEV"
             dependencies {
@@ -106,4 +131,34 @@ task copyAndroidNatives() {
 
 tasks.matching { it.name.contains("merge") && it.name.contains("JniLibFolders") }.configureEach { packageTask ->
     packageTask.dependsOn 'copyAndroidNatives'
+}
+
+// Fail closed instead of silently using ~/.android/debug.keystore for a
+// distributable APK. Compilation-only tasks and release signing are unaffected.
+def requireRenewedIndevSigning = tasks.register('requireRenewedIndevSigning') {
+    doLast {
+        if (!indevSigningReady) {
+            throw new GradleException('Fixed Renewed INDEV signing is not configured. See docs/indev-signing.md; no ephemeral APK will be packaged.')
+        }
+        def keyStore = java.security.KeyStore.getInstance('PKCS12')
+        char[] password = indevKeyPassword.toCharArray()
+        try {
+            file(indevKeyFile).withInputStream { keyStore.load(it, password) }
+            if (!keyStore.isKeyEntry('renewed-indev')) {
+                throw new GradleException('Required renewed-indev signing key is missing.')
+            }
+            def certificate = keyStore.getCertificate('renewed-indev')
+            def actual = java.security.MessageDigest.getInstance('SHA-256')
+                    .digest(certificate.encoded).encodeHex().toString()
+            if (actual != indevCertSha256) {
+                throw new GradleException('INDEV certificate does not match the pinned SHA-256.')
+            }
+        } finally {
+            java.util.Arrays.fill(password, (char) 0)
+        }
+    }
+}
+tasks.matching { it.name in ['validateSigningDebug', 'packageDebug', 'assembleDebug',
+        'signDebugBundle', 'bundleDebug'] }.configureEach {
+    dependsOn requireRenewedIndevSigning
 }
