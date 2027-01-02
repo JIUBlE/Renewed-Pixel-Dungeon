@@ -133,8 +133,8 @@ public class WndBag extends WndTabbed {
 
 		int i = 1;
 		ArrayList<Bag> bags = Dungeon.hero.belongings.getBags();
-		if (selector == null && RenewedTestMode.active() && Dungeon.hero.isAlive())
-			bags.add(bag instanceof RenewedTestBackpack ? bag : new RenewedTestBackpack());
+		if (selector != null || !RenewedTestMode.active())
+			bags.removeIf(b -> b instanceof RenewedTestBackpack);
 		for (Bag b : bags) {
 			if (b != null) {
 				BagTab tab = new BagTab( b, i++ );
@@ -249,8 +249,9 @@ public class WndBag extends WndTabbed {
 	
 	protected void placeItems( Bag container ) {
 		if (container instanceof RenewedTestBackpack) {
+			placeItem(container);
 			for (Item item : container.items) placeItem(item);
-			while (count < container.capacity()) placeItem(null);
+			while (count < 25) placeItem(null);
 			return;
 		}
 		
@@ -299,13 +300,6 @@ public class WndBag extends WndTabbed {
 		InventorySlot slot = new InventorySlot( item ){
 			@Override
 			protected void onClick() {
-				if (lastBag instanceof RenewedTestBackpack) {
-					if (item instanceof RenewedTestBackpack.Tool && RenewedTestMode.active()) {
-						hide();
-						((RenewedTestBackpack.Tool)item).activate();
-					}
-					return;
-				}
 				if (lastBag != item && !lastBag.contains(item) && !item.isEquipped(Dungeon.hero)){
 
 					hide();
@@ -326,7 +320,6 @@ public class WndBag extends WndTabbed {
 
 			@Override
 			protected void onRightClick() {
-				if (lastBag instanceof RenewedTestBackpack) { onClick(); return; }
 				if (lastBag != item && !lastBag.contains(item) && !item.isEquipped(Dungeon.hero)){
 
 					hide();
@@ -357,13 +350,6 @@ public class WndBag extends WndTabbed {
 
 			@Override
 			protected boolean onLongClick() {
-				if (lastBag instanceof RenewedTestBackpack) {
-					if (item instanceof RenewedTestBackpack.Tool && RenewedTestMode.active()) {
-						Game.scene().addToFront(new WndInfoItem(item));
-						return true;
-					}
-					return false;
-				}
 				if (selector == null && item.defaultAction() != null) {
 					hide();
 					QuickSlotButton.set( item );
@@ -434,7 +420,7 @@ public class WndBag extends WndTabbed {
 	
 	private Image icon( Bag bag ) {
 		if (bag instanceof RenewedTestBackpack) {
-			return Icons.get(Icons.CHALLENGE_COLOR);
+			return new ItemSprite(bag.image(),null);
 		} else if (bag instanceof VelvetPouch) {
 			return Icons.get( Icons.SEED_POUCH );
 		} else if (bag instanceof ScrollHolder) {

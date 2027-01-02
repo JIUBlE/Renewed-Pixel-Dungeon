@@ -241,7 +241,7 @@ public class Dungeon {
 			DateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
 			format.setTimeZone(TimeZone.getTimeZone("UTC"));
 			customSeedText = format.format(new Date(SPDSettings.lastDaily()));
-		} else if (!RenewedTestMode.launching() && !SPDSettings.customSeed().isEmpty()){
+		} else if (!RenewedTestMode.launching() && !(DeviceCompat.isDebug() && (SPDSettings.challenges() & Challenges.TEST_MODE)!=0) && !SPDSettings.customSeed().isEmpty()){
 			customSeedText = SPDSettings.customSeed();
 			seed = DungeonSeed.convertFromText(customSeedText);
 		} else {
@@ -316,6 +316,7 @@ public class Dungeon {
 		Badges.reset();
 		
 		GamesInProgress.selectedClass.initHero( hero );
+        RenewedTestMode.ensureTestBags(true);
         if (generationVersion >= com.shatteredpixel.shatteredpixeldungeon.items.RunDeck.VERSION)
             Generator.initializeContentDeck();
 	}

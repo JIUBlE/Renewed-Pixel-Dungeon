@@ -230,6 +230,7 @@ public class GameScene extends PixelScene {
 			return;
 		}
 
+		if (!chronoflowRebuilding) RenewedTestMode.ensureTestBags(false);
 		Dungeon.level.playLevelMusic();
 
 		SPDSettings.lastClass(Dungeon.hero.heroClass.ordinal());

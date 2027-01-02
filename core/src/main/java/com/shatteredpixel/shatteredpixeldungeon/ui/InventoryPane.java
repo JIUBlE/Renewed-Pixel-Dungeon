@@ -29,6 +29,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
@@ -183,7 +186,7 @@ public class InventoryPane extends Component {
 		}
 
 		bags = new ArrayList<>();
-		for (int i = 0; i < 5; i++){
+		for (int i = 0; i < (RenewedTestMode.active() ? 7 : 5); i++){
 			BagButton btn = new BagButton(null, i+1);
 			bags.add(btn);
 			add(btn);
@@ -241,7 +244,7 @@ public class InventoryPane extends Component {
 		energy.y = energyTxt.y;
 
 		for (BagButton b : bags){
-			b.setRect(left, y + 14, SLOT_WIDTH, 14);
+			b.setRect(left, y + 14, bags.size()>5 ? 12 : SLOT_WIDTH, 14);
 			left = b.right()+1;
 		}
 
@@ -294,7 +297,7 @@ public class InventoryPane extends Component {
 
 		Belongings stuff = Dungeon.hero.belongings;
 
-		if (lastBag == null || !stuff.getBags().contains(lastBag)){
+		if (lastBag == null || lastBag instanceof RenewedTestBackpack || !stuff.getBags().contains(lastBag)){
 			lastBag = stuff.backpack;
 		}
 
@@ -348,6 +351,7 @@ public class InventoryPane extends Component {
 		}
 
 		ArrayList<Bag> inventBags = stuff.getBags();
+		if (selector != null || !RenewedTestMode.active()) inventBags.removeIf(b -> b instanceof RenewedTestBackpack);
 		for (int i = 0; i < bags.size(); i++){
 			if (inventBags.size() > i){
 				bags.get(i).bag(inventBags.get(i));
@@ -476,7 +480,11 @@ public class InventoryPane extends Component {
 	}
 
 	private Image bagIcon(Bag bag ) {
-		if (bag instanceof VelvetPouch) {
+		if (bag instanceof RenewedTestBackpack) {
+			Image icon=new ItemSprite(bag.image(),null);
+			icon.scale.set(0.65f);
+			return icon;
+		} else if (bag instanceof VelvetPouch) {
 			return Icons.get( Icons.SEED_POUCH );
 		} else if (bag instanceof ScrollHolder) {
 			return Icons.get( Icons.SCROLL_HOLDER );
@@ -677,12 +685,17 @@ public class InventoryPane extends Component {
 				//show the inventory of it is hidden
 				GameScene.toggleInvPane();
 			}
+			if (bag instanceof RenewedTestBackpack) {
+				if (selector==null && RenewedTestMode.active()) GameScene.show(new WndBag(bag));
+				return;
+			}
 			lastBag = bag;
 			refresh();
 		}
 
 		@Override
 		public GameAction keyAction() {
+			if (index > 5) return super.keyAction();
 			switch (index){
 				case 1: default:
 					return SPDAction.BAG_1;

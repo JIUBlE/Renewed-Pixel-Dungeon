@@ -44,6 +44,8 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestCenter;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestTools;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
+import com.shatteredpixel.shatteredpixeldungeon.ui.InventorySlot;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.input.KeyEvent;
@@ -274,6 +276,10 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     check((SPDSettings.challenges()&Challenges.TEST_MODE)==0,"next run default immediately cleared");
                     check(Dungeon.customSeedText.isEmpty() && SPDSettings.customSeed().equals("TEST-PRESET"),"test run ignores and preserves ordinary seed preferences");
                     SPDSettings.customSeed("");
+                    check(RenewedTestMode.testBag(false)!=null && RenewedTestMode.testBag(true)!=null
+                            && Dungeon.hero.belongings.getBags().size()==7,"actual starting inventory contains two test bags and all ordinary bags");
+                    RenewedTestMode.ensureTestBags(false);
+                    check(Dungeon.hero.belongings.getBags().size()==7,"ensuring test bags is idempotent");
                     rankCount=Rankings.INSTANCE.totalNumber;
                     victoryBefore=Badges.isUnlocked(Badges.Badge.VICTORY);
                     previouslySeen=Catalog.isSeen(Dagger.class);
@@ -355,25 +361,75 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                 case 30: {
                     WndBag window=find(Game.scene(),WndBag.class);
                     Component testTab=null;
+                    int found=0;
                     for (Object tab : (List<?>)field(window,"tabs")) {
-                        if (field(tab,"bag") instanceof RenewedTestBackpack) testTab=(Component)tab;
+                        Object bag=field(tab,"bag");
+                        if (bag instanceof RenewedTestBackpack) {
+                            found++;
+                            if(!((RenewedTestBackpack)bag).second()) testTab=(Component)tab;
+                        }
                     }
-                    check(testTab!=null,"native test backpack tab appears in normal inventory window");
+                    check(found==2 && testTab!=null,"primary inventory exposes the two actual test bag tabs");
+                    screenshot("renewed-06a-main-backpack.png");
                     click(testTab);
                     advanceTo(31);
                     break;
                 }
                 case 31: {
                     WndBag window=find(Game.scene(),WndBag.class);
-                    Object selected=field(window,"selected");
-                    check(field(selected,"bag") instanceof RenewedTestBackpack,"pointer opens actual test backpack tab");
-                    check(((RenewedTestBackpack)field(selected,"bag")).items.size()==6,"six reusable test tools");
-                    check(Dungeon.hero.belongings.getBags().stream().noneMatch(bag->bag instanceof RenewedTestBackpack),"virtual test bag never enters save inventory");
-                    screenshot("renewed-06a-test-backpack.png");
-                    window.hide();
-                    advanceTo(18);
+                    RenewedTestBackpack bag=(RenewedTestBackpack)field(field(window,"selected"),"bag");
+                    check(!bag.second() && bag.capacity()==19 && bag.items.size()==16,
+                            "first real test bag exposes 16 supported controls, capacity 19");
+                    check(Dungeon.hero.belongings.backpack.items.contains(bag),"first test bag physically exists in the main backpack");
+                    screenshot("renewed-06b-test-backpack-1.png");
+                    Component next=null;
+                    for (Object tab : (List<?>)field(window,"tabs")) {
+                        Object candidate=field(tab,"bag");
+                        if(candidate instanceof RenewedTestBackpack && ((RenewedTestBackpack)candidate).second())
+                            next=(Component)tab;
+                    }
+                    check(next!=null,"second test bag tab is directly accessible");
+                    click(next);
+                    advanceTo(32);
                     break;
                 }
+                case 32: {
+                    WndBag window=find(Game.scene(),WndBag.class);
+                    RenewedTestBackpack bag=(RenewedTestBackpack)field(field(window,"selected"),"bag");
+                    check(bag.second() && bag.capacity()==24 && bag.items.size()==5,
+                            "second real test bag exposes five supported advanced controls, capacity 24");
+                    check(Dungeon.hero.belongings.backpack.items.contains(bag),"second test bag physically exists in the main backpack");
+                    screenshot("renewed-06c-test-backpack-2.png");
+                    Component tool=null;
+                    for(Gizmo g:children(window)) if(g instanceof InventorySlot) {
+                        Item item=((InventorySlot)g).item();
+                        if(item instanceof RenewedTestBackpack.Tool && ((RenewedTestBackpack.Tool)item).kind==RenewedTestBackpack.Kind.STRENGTH)
+                            tool=(Component)g;
+                    }
+                    check(tool!=null,"actual strength tool is visible in the second bag");
+                    click(tool);
+                    advanceTo(33);
+                    break;
+                }
+                case 33: {
+                    WndUseItem item=find(Game.scene(),WndUseItem.class);
+                    screenshot("renewed-06d-test-item-native-actions.png");
+                    click(button(item,t("使用","Use")));
+                    advanceTo(34);
+                    break;
+                }
+                case 34:
+                    click(button(find(Game.scene(),WndOptions.class),t("设置力量","Set strength")));
+                    advanceTo(35);
+                    break;
+                case 35:
+                    click(button(find(Game.scene(),WndOptions.class),"20"));
+                    advanceTo(36);
+                    break;
+                case 36:
+                    check(Dungeon.hero.STR==20,"native tool item action changes strength with no separate test-menu entry");
+                    advanceTo(18);
+                    break;
                 case 18:
                     if(!RenewedTestMode.ready()) return;
                     check(RenewedTestMode.goToFloor(5),"real test floor jump accepted");
@@ -393,6 +449,10 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     check(Dungeon.hero!=savedHero && Dungeon.depth==5 && RenewedTestMode.active(),
                             "real on-disk reload preserves opt-in test flag");
                     check(Dungeon.hero.belongings.getItem(Dagger.class).level()==3,"test-generated item survived save and reload");
+                    check(RenewedTestMode.testBag(false).items.size()==16 && RenewedTestMode.testBag(true).items.size()==5
+                            && Dungeon.hero.belongings.getBags().size()==7,"both physical test bags and all tool kinds survive reload without duplicates");
+                    check(RenewedTestMode.testBag(true).items.stream().anyMatch(item->item instanceof RenewedTestBackpack.Tool
+                            && ((RenewedTestBackpack.Tool)item).kind==RenewedTestBackpack.Kind.STRENGTH),"individual test tool identity persisted");
                     back();
                     advanceTo(21);
                     break;

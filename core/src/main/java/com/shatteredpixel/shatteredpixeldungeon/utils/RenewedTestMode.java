@@ -14,6 +14,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -79,6 +82,41 @@ public final class RenewedTestMode {
 
     public static boolean enabled(boolean indev, int challenges, boolean daily, int generationVersion) {
         return indev && (challenges & Challenges.TEST_MODE) != 0 && !daily && generationVersion != com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION;
+    }
+
+    /** Both real sub-bags live in the hero's main backpack. Old test saves migrate once. */
+    public static RenewedTestBackpack testBag(boolean second) {
+        if (!active() || Dungeon.hero==null) return null;
+        for (Item item : Dungeon.hero.belongings.backpack.items) {
+            if (item instanceof RenewedTestBackpack && ((RenewedTestBackpack)item).second()==second)
+                return (RenewedTestBackpack)item;
+        }
+        return null;
+    }
+    public static void ensureTestBags(boolean fresh) {
+        if (!active() || Dungeon.hero==null || !Dungeon.hero.isAlive()) return;
+        Belongings.Backpack root=Dungeon.hero.belongings.backpack;
+        for (boolean second : new boolean[]{false,true}) {
+            RenewedTestBackpack bag=testBag(second);
+            if (bag==null) {
+                bag=second ? new RenewedTestBackpack.Second() : new RenewedTestBackpack();
+                // Physical bag, not generated into the item economy; safe on old test saves.
+                root.items.add(bag);
+            }
+            bag.owner=Dungeon.hero;
+            bag.populate();
+        }
+        if (fresh) {
+            addNormalBag(new ScrollHolder(),Dungeon.LimitedDrops.SCROLL_HOLDER);
+            addNormalBag(new PotionBandolier(),Dungeon.LimitedDrops.POTION_BANDOLIER);
+            addNormalBag(new MagicalHolster(),Dungeon.LimitedDrops.MAGICAL_HOLSTER);
+            Waterskin skin=Dungeon.hero.belongings.getItem(Waterskin.class);
+            if (skin!=null) skin.fill();
+        }
+    }
+    private static void addNormalBag(Bag bag,Dungeon.LimitedDrops drop) {
+        if (!drop.dropped() && Dungeon.hero.belongings.getItem(bag.getClass())==null
+                && bag.collect(Dungeon.hero.belongings.backpack)) drop.drop();
     }
 
     // Use the same actor-gate contract as the existing time engine.
@@ -148,6 +186,16 @@ public final class RenewedTestMode {
             return true;
         }
         return false;
+    }
+
+    public static boolean placeMobAt(Mob mob,int cell) {
+        if (!ready() || mob==null || Dungeon.level.locked || !Dungeon.level.insideMap(cell)
+                || !Dungeon.hero.fieldOfView[cell] || !Dungeon.level.passable[cell]
+                || Dungeon.level.avoid[cell] || Dungeon.level.pit[cell] || Actor.findChar(cell)!=null
+                || Dungeon.level.traps.get(cell)!=null) return false;
+        mob.pos=cell;
+        GameScene.add(mob);
+        return true;
     }
 
     public static boolean goToFloor(int depth) {

@@ -26,7 +26,7 @@ public final class WndRenewedTestCenter extends WndRenewedTestPanel {
     private WndRenewedTestCenter(boolean classes) {
         super(classes ? t("选择测试职业","Choose test hero") : t("测试中心","Test lab"),
                 classes ? t("独立测试存档，所有职业可选。","Separate test save; all heroes available.")
-                        : t("仅供测试，不计入排行、成就或图鉴。测试背包随测试局开启。","Test only. No rankings, achievements or catalog progress. Test backpack included."));
+                        : t("仅供测试，不计入排行、成就或图鉴。两只测试包裹将放入主背包。","Test only. No rankings, achievements or catalog progress. Two test bags included."));
         if (classes) {
             HeroClass[] heroes=HeroClass.values();
             for(int i=0;i<heroes.length;i+=2) {
@@ -46,8 +46,8 @@ public final class WndRenewedTestCenter extends WndRenewedTestPanel {
             full(t("继续测试存档","Continue test save")+" ("+saves().size()+")",
                     Icons.get(Icons.JOURNAL),WndRenewedTestCenter::continueTest);
             full(t("测试背包说明","Test backpack"),Icons.get(Icons.BACKPACK_LRG),()->Game.scene().addToFront(
-                    new WndMessage(t("进入测试局后，打开普通背包，点击带测试图标的专属标签。工具可反复使用，不占普通背包格。",
-                            "In a test run, open the normal inventory and tap the test tab. Reusable tools never consume normal inventory slots."))));
+                    new WndMessage(t("进入测试局后，直接打开主背包：锁箱为1号测试包裹，水晶箱为2号。点击工具查看并使用，随存档保存。",
+                            "Open the main backpack in a test run: the locked chest is bag 1 and the crystal chest is bag 2. Tap each tool to use it. Both bags persist with the save."))));
         }
         finish();
     }

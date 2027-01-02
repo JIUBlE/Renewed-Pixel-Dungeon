@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
@@ -242,11 +243,15 @@ public class Belongings implements Iterable<Item> {
 		result.add(backpack);
 
 		for (Item i : this){
-			if (i instanceof Bag){
+			if (i instanceof Bag && !(i instanceof RenewedTestBackpack)){
 				result.add((Bag)i);
 			}
 		}
-
+		// Keep the two test boxes after the existing ordinary bag shortcuts.
+		for (boolean second : new boolean[]{false,true}) for (Item i : backpack.items) {
+			if (i instanceof RenewedTestBackpack && ((RenewedTestBackpack)i).second()==second)
+				result.add((Bag)i);
+		}
 		return result;
 	}
 	
