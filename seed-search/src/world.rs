@@ -8,9 +8,16 @@ use std::borrow::Cow;
 pub struct SourceRecord{pub name:&'static str,pub ordinal:i32,pub items:Option<Vec<ItemRecord>>,pub extra:Cow<'static,str>}
 pub struct FloorPlan{pub depth:u32,pub sources:Vec<SourceRecord>}
 struct SourceView<'a>{name:&'static str,ordinal:i32,items:Option<&'a [ItemRecord]>,extra:Cow<'static,str>}
-pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool,floor_rng:Rng,room_items:Vec<ItemRecord>,carrier_items:Vec<ItemRecord>,supplies:Vec<Supply>}
+pub struct WorldPlan{seed:u64,depth:u32,state:RunState,layout:LayoutRun,ghost:bool,floor_rng:Rng,room_items:Vec<ItemRecord>,carrier_items:Vec<ItemRecord>,supplies:Vec<Supply>,projection:Option<usize>}
 impl WorldPlan{
-    pub fn new(seed:u64)->Self{let mut floor_rng=Rng::game(seed);floor_rng.advance(2);Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false,floor_rng,room_items:Vec::with_capacity(24),carrier_items:Vec::with_capacity(4),supplies:Vec::with_capacity(10)}}
+    pub fn new(seed:u64)->Self{let mut floor_rng=Rng::game(seed);floor_rng.advance(2);Self{seed,depth:1,state:RunState::new(seed),layout:LayoutRun::new(seed),ghost:false,floor_rng,room_items:Vec::with_capacity(24),carrier_items:Vec::with_capacity(4),supplies:Vec::with_capacity(10),projection:None}}
+    // Keep canonical materialization as the independent reference. Projected
+    // plans are private to boolean queries; never expose placeholder items.
+    fn projected(seed:u64,target:usize)->Self{
+        let mut plan=Self::new(seed);plan.state.decks.project(target);
+        plan.state.general.fast=true;plan.state.general.lanes=general_lanes(&plan.state.general.weights);
+        plan.projection=Some(target);plan
+    }
     pub fn next_floor(&mut self)->Result<Option<FloorPlan>,String>{
         let depth=self.depth;
         let mut sources=Vec::with_capacity(32);
@@ -40,8 +47,12 @@ impl WorldPlan{
         }
         let rooms=self.layout.rooms_at(floor,depth,feeling);
         if let Some((quest,rng))=self.layout.take_regional_quest(){
-            let (items,extra)=self.state.regional_quest(quest,rng,depth);
-            emit!(quest,-1,Some(&items),extra.into());
+            // Wandmaker's unique rerolls must use the real Wand deck. It has
+            // no other rewards or global/general card effects.
+            if self.projection.is_none()||quest!="Wandmaker"||self.projection==Some(WAND){
+                let (items,extra)=self.state.regional_quest(quest,rng,depth);
+                emit!(quest,-1,Some(&items),extra.into());
+            }
         }
         if depth<=4{
             match self.state.ghost_at(floor,depth,&mut self.ghost){
@@ -55,7 +66,11 @@ impl WorldPlan{
         }
         for (ordinal,&kind) in rooms.as_slice().iter().enumerate(){
             let room=kind.name();
-            if audit||!kind.no_query_effects(){
+            // CrystalPath only consumes potion/scroll decks and no supplies;
+            // those two are projected jointly. Omit the entire uniqueness loop
+            // when neither is requested. The auxiliary keys remain separate.
+            let skip_crystal=room=="CrystalPathRoom"&&self.projection.is_some_and(|c|!matches!(c,POTION|SCROLL));
+            if audit||(!kind.no_query_effects()&&!skip_crystal){
                 let planned=self.state.room_with_supply_into(floor,depth,ordinal,room,supplies,&mut self.room_items,&mut self.carrier_items)?;
                 if audit||room!="PlantsRoom"{
                     emit!(room,ordinal as i32,planned.then_some(self.room_items.as_slice()),"-".into());
@@ -113,7 +128,7 @@ pub fn matches_in(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,la
     if first<1||last>24||first>last{return Err("invalid floor range".into())}
     if target.category>=N||target.slot>=TABLES[target.category].names.len(){return Err("invalid target".into())}
     if target.category==ARTIFACT{return super::artifact::matches_in(seed,target,min_level,uncursed,first,last)}
-    let mut plan=WorldPlan::new(seed);
+    let mut plan=WorldPlan::projected(seed,target.category);
     let target=target.name();
     let predicate=|s:SourceView<'_>|s.items.is_some_and(|items|items.iter().any(|item|
         item.name==target&&item.level>=min_level&&(!uncursed||!item.cursed)));
@@ -137,22 +152,27 @@ pub fn matches_scoped(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u3
         if matches_in(seed,target,min_level,uncursed,first,last)?{return Ok(true)}
     }
     if scope==SearchScope::Regular{return Ok(false)}
-    let predicate=|items:&[ItemRecord]|items.iter().any(|i|i.name==target.name()&&i.level>=min_level&&(!uncursed||!i.cursed));
-    if matches!(scope,SearchScope::Mining|SearchScope::AllVerified)&&min_level==0&&target.category==FOOD&&first<=14&&last>=12{
-        let m=super::side::mining(seed)?;
-        if first<=m.depth&&m.depth<=last&&predicate(&m.food){return Ok(true)}
-    }
-    if matches!(scope,SearchScope::VaultBase|SearchScope::AllVerified)&&first<=19&&last>=17&&
-        matches!(target.category,WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR|WAND|RING|POTION|SCROLL|SEED|STONE|FOOD){
-        let m=super::side::vault_local(seed)?;
-        if first<=m.depth&&m.depth<=last&&predicate(&m.items){return Ok(true)}
-    }
+    if matches!(scope,SearchScope::Mining|SearchScope::AllVerified)
+        &&super::side::mining_matches(seed,target,min_level,first,last){return Ok(true)}
+    if matches!(scope,SearchScope::VaultBase|SearchScope::AllVerified)
+        &&super::side::vault_local_matches(seed,target,min_level,uncursed,first,last){return Ok(true)}
     // Imp rewards are already tested by Main / AllVerified. Only a Vault-only
-    // query needs them separately, and only for the six eligible gear classes.
-    if scope==SearchScope::VaultBase&&first<=19&&last>=17&&
+    // query needs them separately, and only for eligible gear classes.
+    let depth=super::side::vault_depth(seed);
+    if scope==SearchScope::VaultBase&&first<=depth&&depth<=last&&
         matches!(target.category,ARTIFACT|RING|WAND|WEP_T4|WEP_T5|MIS_T4|MIS_T5|ARMOR){
-        let (depth,items)=imp_rewards(seed)?;
-        if first<=depth&&depth<=last&&predicate(&items){return Ok(true)}
+        let mut plan=WorldPlan::projected(seed,target.category);
+        while plan.depth<=depth{
+            let mut found=None;
+            plan.visit_floor(false,|source|{
+                if source.name!="Imp"{return false}
+                found=Some(source.items.is_some_and(|items|items.iter().any(|i|
+                    i.name==target.name()&&i.level>=min_level&&(!uncursed||!i.cursed))));
+                true
+            })?;
+            if let Some(hit)=found{return Ok(hit)}
+        }
+        return Err("no Imp rewards".into())
     }
     Ok(false)
 }
@@ -190,6 +210,38 @@ pub fn scan_scoped(target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32,s
 mod tests{
     use super::*;
     use std::io::BufRead;
+    // Verify EVERY catalog category on EVERY regular floor. Unlike a handful
+    // of boolean queries, ordered records detect hidden level/curse/effect or
+    // quantity changes, even if a later item happens to match too.
+    #[test]
+    #[ignore="release-mode exhaustive projection audit"]
+    fn category_projection_exact_10000(){
+        let mut records=0u64;let mut floors=0u64;
+        for seed in 0..10000{
+            let mut exact=WorldPlan::new(seed);
+            let mut reference=Vec::with_capacity(20);
+            while exact.depth<=24{
+                let mut row:Vec<ItemRecord>=Vec::new();
+                exact.visit_floor(false,|s|{row.extend_from_slice(s.items.unwrap_or(&[]));false}).unwrap();
+                reference.push(row);
+            }
+            for cat in 0..N{
+                let names=TABLES[cat].names;if names.is_empty(){continue}
+                let mut projected=WorldPlan::projected(seed,cat);
+                for expected in &reference{
+                    let depth=projected.depth;
+                    let mut actual=Vec::new();
+                    projected.visit_floor(false,|s|{
+                        actual.extend(s.items.unwrap_or(&[]).iter().copied().filter(|i|names.contains(&i.name)));false
+                    }).unwrap();
+                    let want:Vec<_>=expected.iter().copied().filter(|i|names.contains(&i.name)).collect();
+                    assert_eq!(actual,want,"projection seed={seed} depth={depth} category={cat}");
+                    records+=want.len() as u64;floors+=1;
+                }
+            }
+        }
+        println!("CATEGORY_PROJECTION seeds=10000 category_floors={floors} records={records} mismatched=0");
+    }
     #[test]
     fn streaming_query_matches_audited_iterator(){
         for name in ["ChronoflowPocketWatch","WandOfFireblast","LeatherArmor","PotionOfStrength"]{

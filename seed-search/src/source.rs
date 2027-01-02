@@ -42,7 +42,26 @@ impl RunState {
         let n=count(floor)+if large{2}else{0};
         let mut result=[None;7];
         for (i,slot) in result[..n].iter_mut().enumerate(){
-            *slot=Some(self.random_general(&mut item_rng(floor,i),depth));
+            let mut rng=item_rng(floor,i);
+            *slot=Some(if let Some(target)=self.decks.query{
+                let cat=self.general.draw(&mut rng);
+                let id=resolve_at(cat,&mut self.decks,&mut rng,(depth/5) as usize);
+                if id.category==target{
+                    if matches!(id.category,POTION|SCROLL){rng.float();}
+                    properties_at_depth(id,&mut rng,depth)
+                }else{
+                    // The primary stream is independent of the carrier stream.
+                    // Only the actual category and equipment level control
+                    // carrier selection or its later RNG consumption.
+                    let mut item=plain(id);
+                    item.level=match id.category{
+                        WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR=>level(&mut rng,4),
+                        WAND|RING=>level(&mut rng,3),
+                        _=>0
+                    };
+                    item
+                }
+            }else{self.random_general(&mut rng,depth)});
         }
         (result,n)
     }
@@ -233,7 +252,7 @@ impl RunState {
         let (first,values)=parts.next().unwrap().split_once(':').unwrap();
         let weights:Vec<u8>=values.split(',').map(|w|w.parse().unwrap()).collect();
         let weights:[u8;N]=weights.try_into().unwrap();
-        let mut result=Self{general:General{first:first=="1",total:weights.iter().map(|&w|u16::from(w)).sum(),weights},decks:Decks::new(seed)};
+        let mut result=Self{general:General{first:first=="1",total:weights.iter().map(|&w|u16::from(w)).sum(),weights,fast:false,lanes:0},decks:Decks::new(seed)};
         for part in parts {
             let f:Vec<_>=part.split(':').collect();
             let cat:usize=f[0].parse().unwrap();

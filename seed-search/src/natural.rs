@@ -28,21 +28,42 @@ fn weighted(weights:&[f32],rng:&mut Rng)->usize {
     for (i,&w) in weights.iter().enumerate(){ sum+=w; if target<sum{return i} }
     unreachable!("positive weight table")
 }
-struct General { weights:[u8;N], first:bool,total:u16 }
+// Parallel cumulative thresholds, identical to the integer card table. The
+// sixth bit of every lane is a borrow guard. Gold comes after the ten lanes.
+const fn general_lane_ones()->u64{let mut i=0;let mut mask=0;while i<10{mask|=1u64<<(6*i);i+=1;}mask}
+const GENERAL_LANE_ONES:u64=general_lane_ones();
+const GENERAL_LANE_HIGH:u64=GENERAL_LANE_ONES<<5;
+fn general_lanes(weights:&[u8;N])->u64{
+    let mut acc=0u64;let mut total=0u8;
+    for(i,cat)in CATEGORIES.into_iter().enumerate(){total+=weights[cat];assert!(total<32);acc|=(total as u64)<<(6*i);}
+    acc
+}
+struct General { weights:[u8;N], first:bool,total:u16, fast:bool, lanes:u64 }
 impl General {
     #[inline] fn new(seed:u64)->Self {
         let first=Rng::game(seed^GENERAL).bounded(2)==0;
         let weights=if first { GENERAL_FIRST } else { GENERAL_SECOND };
         let total=weights.iter().map(|&x|u16::from(x)).sum();
-        Self{weights,first,total}
+        Self{weights,first,total,fast:false,lanes:0}
     }
     #[inline] fn draw(&mut self,rng:&mut Rng)->usize {
         if self.total==0 {
             self.first=!self.first;
             self.weights=if self.first{GENERAL_FIRST}else{GENERAL_SECOND};
             self.total=self.weights.iter().map(|&x|u16::from(x)).sum();
+            if self.fast{self.lanes=general_lanes(&self.weights);}
         }
-        let target=rng.float()*f32::from(self.total);
+        let sample=rng.float()*f32::from(self.total);
+        if self.fast{
+            let target=sample as u64;
+            let cat=if target>=self.lanes>>54{GOLD}else{
+                let bits=((self.lanes|GENERAL_LANE_HIGH)-(target+1)*GENERAL_LANE_ONES)&GENERAL_LANE_HIGH;
+                let slot=(bits.trailing_zeros()/6) as usize;
+                self.lanes-=GENERAL_LANE_ONES&(!0u64<<(6*slot));CATEGORIES[slot]
+            };
+            self.weights[cat]-=1;self.total-=1;return cat
+        }
+        let target=sample;
         let mut sum=0u16;
         for cat in CATEGORIES.into_iter().chain(std::iter::once(GOLD)) {
             sum+=u16::from(self.weights[cat]);
@@ -72,11 +93,27 @@ pub struct Item { pub id:ItemId,pub level:u8,pub cursed:bool,pub effect:&'static
 impl Item {
     pub fn name(self)->&'static str { self.id.name() }
 }
-struct Decks { run_seed:u64,cards:[Option<Cards>;N] }
+struct Decks { run_seed:u64,cards:[Option<Cards>;N],active:u32,query:Option<usize> }
 impl Decks {
-    fn new(run_seed:u64)->Self {Self{run_seed,cards:std::array::from_fn(|_|None)}}
+    fn new(run_seed:u64)->Self {Self{run_seed,cards:std::array::from_fn(|_|None),active:u32::MAX,query:None}}
+    // Only for a query projection, never for the manifest/audit. Preserve the
+    // artifact inventory (exhaustion changes the carrier type) and the ring
+    // deck (Imp may compare ring classes before generating a later reward).
+    // CrystalPath interleaves unique potion/scroll draws, so preserve both.
+    fn project(&mut self,target:usize){
+        self.query=Some(target);
+        self.active=(1u32<<target)|(1u32<<ARTIFACT)|(1u32<<RING);
+        if matches!(target,POTION|SCROLL){self.active|=(1u32<<POTION)|(1u32<<SCROLL);}
+    }
+    #[inline]
     fn draw(&mut self,cat:usize)->Option<usize> {
         let table=TABLES[cat];
+        // Unrelated classes have the same source-local property RNG transcript.
+        // The placeholder cannot match the target category. Callers must not
+        // run identity-dependent loops on omitted decks (see WorldPlan).
+        if self.active&(1u32<<cat)==0{
+            return Some(0);
+        }
         let seed=category_seed(self.run_seed,cat);
         let card=self.cards[cat].get_or_insert_with(||{
             let alt=table.secondary.is_some() && Rng::game(seed^ALT).bounded(2)==0;

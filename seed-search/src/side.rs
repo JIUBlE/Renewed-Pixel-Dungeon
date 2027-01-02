@@ -1,7 +1,12 @@
 //! Fixed initial boss drops and the isolated v5 mining food stream.
 //! Branch entrance is the actual seed-selected Blacksmith quest floor.
 use super::*;
-use super::layout::LayoutRun;
+const MINE_DEPTH:u64=0x4252414e43484d35;
+const MINE_TYPE:u64=0x4252414e43485435;
+const VAULT_DEPTH:u64=0x4252414e43485635;
+#[inline] pub fn mining_depth(seed:u64)->u32{12+Rng::game(seed^MINE_DEPTH).bounded(3)}
+#[inline] pub fn mining_type(seed:u64)->u32{1+Rng::game(seed^MINE_TYPE).bounded(2)}
+#[inline] pub fn vault_depth(seed:u64)->u32{17+Rng::game(seed^VAULT_DEPTH).bounded(3)}
 const MINE_FOOD:u64=0x4d494e45464f4f35;
 pub struct MinePlan{pub depth:u32,pub quest_type:u32,pub food:Vec<ItemRecord>}
 pub fn mining_food(seed:u64,depth:u32,quest_type:u32)->Vec<ItemRecord>{
@@ -14,19 +19,10 @@ pub fn mining_food(seed:u64,depth:u32,quest_type:u32)->Vec<ItemRecord>{
     }).collect()
 }
 pub fn mining(seed:u64)->Result<MinePlan,String>{
-    let mut run=LayoutRun::new(seed);let mut floors=Rng::game(seed);floors.advance(2);
-    for depth in 1..=14{
-        let floor=floors.long();if depth%5==0{continue}
-        let feeling=run.feeling_at(floor,depth);
-        run.rooms_at(floor,depth,feeling);
-        if let Some((d,quest_type))=run.smith_quest(){
-            return Ok(MinePlan{depth:d,quest_type,food:mining_food(seed,d,quest_type)})
-        }
-    }
-    Err("no Blacksmith quest floor".into())
+    let depth=mining_depth(seed);let quest_type=mining_type(seed);
+    Ok(MinePlan{depth,quest_type,food:mining_food(seed,depth,quest_type)})
 }
-/// Exact preassigned Vault sources; enemy-dependent rooms are deliberately
-/// excluded. The seed determines room roles, equipment and unconditional aids.
+/// Exact preassigned Vault sources; every initial heap, including rewards.
 pub struct VaultBasePlan{pub depth:u32,pub items:Vec<ItemRecord>}
 const EQUIP:u64=0x5641554c54455135;
 const CONSUM:u64=0x5641554c54434f35;
@@ -36,12 +32,11 @@ const ENCOUNTER:u64=0x5641554c54454e35;
 const PUZZLE:u64=0x5641554c54505535;
 struct VaultDeck{
     rows:[[Option<Item>;6];4],lower:usize,higher:usize,
-    used:Vec<ItemId>,cycles:[u64;4],floor:u64,depth:u32,state:RunState,
+    used:[u32;N],cycles:[u64;4],floor:u64,depth:u32,
 }
 impl VaultDeck{
-    fn new(seed:u64,floor:u64,depth:u32)->Self{
-        Self{rows:[[None;6];4],lower:0,higher:0,used:Vec::with_capacity(36),cycles:[0;4],
-            floor,depth,state:RunState::new(seed)}
+    fn new(floor:u64,depth:u32)->Self{
+        Self{rows:[[None;6];4],lower:0,higher:0,used:[0;N],cycles:[0;4],floor,depth}
     }
     fn fill(&mut self,tier:usize){
         let cycle=self.cycles[tier];self.cycles[tier]+=1;
@@ -50,13 +45,13 @@ impl VaultDeck{
         for (slot,cat) in cats.into_iter().enumerate(){
             let mut item=if slot==3{plain(ItemId{category:ARMOR,slot:tier+1})}
             else{loop{
-                let i=self.state.defaults(cat,&mut rng,self.depth);
+                let i=local_default(cat,&mut rng,self.depth);
                 let unique=!(slot==0&&tier<=1 || slot==1&&tier==0);
-                if unique&&self.used.contains(&i.id){continue}
+                if unique&&self.used[i.id.category]&(1u32<<i.id.slot)!=0{continue}
                 if matches!(i.name(),"WandOfRegrowth"|"WandOfTransfusion"|"WandOfCorruption"|"RingOfWealth"|"RingOfMight"|"RingOfForce"){continue}
                 break i
             }};
-            self.used.push(item.id);
+            self.used[item.id.category]|=1u32<<item.id.slot;
             item.level=if tier>0&&slot==0{tier as u8+1}else{tier as u8};
             if slot<=3{
                 item.effect=if rng.bounded(3)>=tier as u32{"-"}else{super::remaining::good_except(&mut rng,slot==3,item.effect)};
@@ -77,21 +72,26 @@ impl VaultDeck{
         unreachable!("Vault equipment refill failed")
     }
 }
+#[inline]
+fn local_default(cat:usize,rng:&mut Rng,depth:u32)->Item{
+    let table=TABLES[cat];debug_assert!(table.secondary.is_none()&&!table.primary.is_empty());
+    properties_at_depth(ItemId{category:cat,slot:weighted(table.primary,rng)},rng,depth)
+}
 fn shuffle<T>(items:&mut[T],rng:&mut Rng){
     for i in (1..items.len()).rev(){items.swap(i,rng.bounded(i as u32+1) as usize);}
 }
 /// Port of VaultRoom's weighted selection and the three treasure shuffles.
 /// Constructors consume one size-category roll and long rooms one orientation.
-fn room_roles(floor:u64)->(Vec<usize>,[[usize;3];3]){
+fn room_roles(floor:u64)->([usize;9],[[usize;3];3]){
     let mut rng=Rng::game(floor^ROOMS);
     rng.float(); // entrance constructor
     let mut weights=[2.,2.,2.,2.,2.,1.,1.,1.,1.,1.];
-    let mut sizes=0;let mut normal=Vec::with_capacity(9);
+    let mut sizes=0;let mut normal=[usize::MAX;9];let mut n=0;
     while sizes<9{
         let r=weighted(&weights,&mut rng);weights[r]-=1.;
         rng.float(); // StandardRoom size
         if matches!(r,5|6){rng.bounded(2);sizes+=2}else{sizes+=1}
-        normal.push(r);
+        normal[n]=r;n+=1;
     }
     rng.float();rng.bounded(2); // long token room
     rng.float(); // simple enemy room
@@ -99,34 +99,33 @@ fn room_roles(floor:u64)->(Vec<usize>,[[usize;3];3]){
     for row in &mut roles{shuffle(row,&mut rng);}
     (normal,roles)
 }
-fn consumables(floor:u64,tier:usize)->Vec<&'static str>{
+fn consumables(floor:u64,tier:usize)->[&'static str;5]{
     let mut rng=Rng::game(floor^CONSUM^STEP.wrapping_mul(tier as u64+1));
     let mut row=match tier{
-        1=>vec![
+        1=>[
             ["PotionOfToxicGas","PotionOfParalyticGas"][rng.bounded(2) as usize],
             ["Firebloom$Seed","Sorrowmoss$Seed","Blindweed$Seed"][rng.bounded(3) as usize],
             ["ScrollOfRecharging","ScrollOfTerror"][rng.bounded(2) as usize],
-            ["StoneOfDeepSleep","StoneOfClairvoyance","StoneOfAggression"][rng.bounded(3) as usize]],
-        2=>vec![
+            ["StoneOfDeepSleep","StoneOfClairvoyance","StoneOfAggression"][rng.bounded(3) as usize],"PotionOfHealing"],
+        2=>[
             ["PotionOfMindVision","PotionOfLiquidFlame"][rng.bounded(2) as usize],
             ["Swiftthistle$Seed","Sungrass$Seed"][rng.bounded(2) as usize],
             ["ScrollOfLullaby","ScrollOfMagicMapping"][rng.bounded(2) as usize],
-            ["StoneOfBlast","StoneOfBlink"][rng.bounded(2) as usize]],
-        3=>vec![
+            ["StoneOfBlast","StoneOfBlink"][rng.bounded(2) as usize],"PotionOfHealing"],
+        3=>[
             ["PotionOfExperience","PotionOfInvisibility"][rng.bounded(2) as usize],
             ["Earthroot$Seed","Starflower$Seed"][rng.bounded(2) as usize],
             ["ScrollOfRetribution","ScrollOfTransmutation"][rng.bounded(2) as usize],
-            ["StoneOfEnchantment","StoneOfAugmentation"][rng.bounded(2) as usize],
-            "PotionOfHealing"],
+            ["StoneOfEnchantment","StoneOfAugmentation"][rng.bounded(2) as usize],"PotionOfHealing"],
         _=>unreachable!(),
     };
-    shuffle(&mut row,&mut rng);
-    if tier<3{row.insert(0,"PotionOfHealing")}
+    if tier<3{shuffle(&mut row[..4],&mut rng);row.rotate_right(1);}
+    else{shuffle(&mut row,&mut rng);}
     row
 }
 pub fn vault_base_at(seed:u64,depth:u32)->Vec<ItemRecord>{
     let floor=floor_seed(seed,depth,1);let mut state=RunState::new(seed);
-    let mut deck=VaultDeck::new(seed,floor,depth);
+    let mut deck=VaultDeck::new(floor,depth);
     let mut items=Vec::with_capacity(32);
     for _ in 0..4{items.push(deck.take(0));}
     items.push(fixed("Dart",2));
@@ -164,7 +163,7 @@ pub fn vault_base_at(seed:u64,depth:u32)->Vec<ItemRecord>{
         if !(tier==2&&role==0 || tier==3&&role==1){token_count+=1;}
     }
     let mut puzzle=Rng::game(floor^PUZZLE);shuffle(&mut prizes,&mut puzzle);
-    let pools=[vec![],consumables(floor,1),consumables(floor,2),consumables(floor,3)];
+    let pools=[["";5],consumables(floor,1),consumables(floor,2),consumables(floor,3)];
     let mut cursor=[0usize;4];let mut aids:Vec<&'static str>=Vec::with_capacity(2);
     for (tier,role) in prizes{
         let use_aid=tier==1 || tier==2&&role!=0;
@@ -186,14 +185,84 @@ pub fn vault_base_at(seed:u64,depth:u32)->Vec<ItemRecord>{
     items.push(fixed("ImpStatue",1));
     items
 }
-pub fn vault_local(seed:u64)->Result<VaultBasePlan,String>{
-    let mut run=LayoutRun::new(seed);let mut floors=Rng::game(seed);floors.advance(2);
-    for depth in 1..=19{
-        let floor=floors.long();if depth%5==0{continue}
-        let feeling=run.feeling_at(floor,depth);run.rooms_at(floor,depth,feeling);
-        if let Some(d)=run.imp_depth(){return Ok(VaultBasePlan{depth:d,items:vault_base_at(seed,d)})}
+/// Exact target-local branch filters. No map generation or unrelated reward
+/// streams. All skipped sources are independently seeded; no card is skipped
+/// within the equipment deck when equipment is requested.
+pub(super) fn mining_matches(seed:u64,target:ItemId,min_level:u8,first:u32,last:u32)->bool{
+    let depth=mining_depth(seed);
+    if target.category!=FOOD||min_level!=0||depth<first||depth>last{return false}
+    let floor=floor_seed(seed,depth,1);let n=if mining_type(seed)==2{2}else{1};
+    (1..=n).any(|i|{
+        let mut rng=Rng::game(floor^MINE_FOOD^STEP.wrapping_mul(i));
+        local_default(FOOD,&mut rng,depth).id==target
+    })
+}
+pub(super) fn vault_local_matches(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u32,last:u32)->bool{
+    let depth=vault_depth(seed);
+    if depth<first||depth>last{return false}
+    let floor=floor_seed(seed,depth,1);
+    let name=target.name();
+    match target.category{
+        FOOD=>{
+            if min_level!=0{return false}
+            (1..=3).any(|i|{
+                let mut rng=Rng::game(floor^FOOD_STREAM^STEP.wrapping_mul(i));
+                local_default(FOOD,&mut rng,depth).id==target
+            })
+        }
+        POTION|SCROLL|SEED|STONE=>{
+            if min_level!=0{return false}
+            if name=="PotionOfHealing"{return true}
+            let mut rng=Rng::game(floor^CONSUM^STEP);
+            let names=[["PotionOfFrost","PotionOfLevitation"][rng.bounded(2) as usize],
+                ["Mageroyal$Seed","Icecap$Seed","Stormvine$Seed"][rng.bounded(3) as usize],
+                ["ScrollOfMirrorImage","ScrollOfTeleportation"][rng.bounded(2) as usize],
+                ["StoneOfFlock","StoneOfShock","StoneOfFear"][rng.bounded(3) as usize]];
+            if names.contains(&name){return true}
+            let (_,roles)=room_roles(floor);
+            let mut prizes=[(3,3);8]; // token room sentinel at index 0
+            for j in 0..7{let tier=j%3+1;prizes[j+1]=(tier,roles[tier-1][j/3]);}
+            let mut puzzle=Rng::game(floor^PUZZLE);shuffle(&mut prizes,&mut puzzle);
+            let pools=[["";5],consumables(floor,1),consumables(floor,2),consumables(floor,3)];
+            let mut cursor=[0usize;4];let mut aids=0u32;
+            for (tier,role) in prizes{
+                if (tier==1||tier==2&&role!=0)&&aids>0{
+                    puzzle.bounded(aids);aids-=1;
+                }else{
+                    if pools[tier][cursor[tier]]==name{return true}
+                    cursor[tier]+=1;
+                }
+                if tier==3&&matches!(role,0|2){
+                    aids+=1;
+                    if name==(if role==0{"PotionOfInvisibility"}else{"StoneOfBlink"}){return true}
+                }
+                if tier==2&&matches!(role,1|2)&&name==(if role==1{"PotionOfLiquidFlame"}else{"PotionOfPurity"}){return true}
+            }
+            false
+        }
+        MIS_T1=>name=="Dart"&&min_level==0,
+        WEP_T2..=WEP_T5|MIS_T2..=MIS_T5|ARMOR|WAND|RING=>{
+            let matches=|i:ItemRecord|i.name==name&&i.level>=min_level&&(!uncursed||!i.cursed);
+            let mut deck=VaultDeck::new(floor,depth);
+            for _ in 0..4{if matches(deck.take(0)){return true}}
+            let (normal,_)=room_roles(floor);let mut encounter=Rng::game(floor^ENCOUNTER);
+            for role in normal{
+                let tier=if role==8{0}else if matches!(role,2|4){
+                    let roll=encounter.bounded(4) as usize;
+                    if role==2{encounter.bounded(4);}
+                    if roll<2{1}else{roll}
+                }else{continue};
+                if matches(deck.take(tier)){return true}
+            }
+            if matches(deck.take(3))||matches(deck.take(2+encounter.bounded(2) as usize)){return true}
+            (0..7).any(|j|matches(deck.take(j%3+1)))
+        }
+        _=>false
     }
-    Err("no Imp quest floor".into())
+}
+pub fn vault_local(seed:u64)->Result<VaultBasePlan,String>{
+    let depth=vault_depth(seed);
+    Ok(VaultBasePlan{depth,items:vault_base_at(seed,depth)})
 }
 /// Complete initial Vault heap multiset, including the run-deck Imp rewards.
 pub fn vault_base(seed:u64)->Result<VaultBasePlan,String>{
@@ -210,6 +279,40 @@ pub fn boss_initial(depth:u32)->Option<Vec<ItemRecord>>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    #[ignore="release-mode exhaustive branch projection audit"]
+    fn branch_projection_exact_10000(){
+        let conditions=[("StoneOfBlink",0),("PotionOfHealing",0),("PotionOfLiquidFlame",0),
+            ("PotionOfInvisibility",0),("ScrollOfTransmutation",0),("Starflower$Seed",0),("Food",0),
+            ("WandOfFireblast",2),("Shortsword",1),("RingOfHaste",2),("PlateArmor",3),
+            ("Dart",0),("PotionOfExperience",1),("WornShortsword",0)];
+        let mut queries=0u64;
+        for seed in 0..10000{
+            let plan=vault_local(seed).unwrap();let mine=mining(seed).unwrap();
+            for (name,min) in conditions{
+                let Some(target)=ItemId::parse(name)else{continue};
+                for uncursed in [false,true]{
+                    let expected=plan.items.iter().any(|i|i.name==name&&i.level>=min&&(!uncursed||!i.cursed));
+                    assert_eq!(vault_local_matches(seed,target,min,uncursed,1,24),expected,"vault {seed}/{name}");
+                    assert!(!vault_local_matches(seed,target,min,uncursed,1,4));
+                    let expected=mine.food.iter().any(|i|i.name==name&&i.level>=min&&(!uncursed||!i.cursed));
+                    assert_eq!(mining_matches(seed,target,min,1,24),expected,"mine {seed}/{name}");
+                    queries+=3;
+                }
+            }
+            // All actual classes/levels are directly queried in addition to
+            // the selected positive and negative conditions above.
+            if seed<1000{
+                for item in plan.items{
+                    if let Some(target)=ItemId::parse(item.name){
+                        assert!(vault_local_matches(seed,target,item.level,!item.cursed,plan.depth,plan.depth),"actual {seed}/{item:?}");
+                        queries+=1;
+                    }
+                }
+            }
+        }
+        println!("BRANCH_PROJECTION seeds=10000 queries={queries} mismatched=0");
+    }
     #[test]
     #[ignore="requires independent Java vault manifest"]
     fn java_vault_base_10000(){

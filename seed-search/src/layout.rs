@@ -208,13 +208,13 @@ impl LayoutRun{
             self.wandmaker=true;out.push([MassGraveRoom,RitualSiteRoom,RotGardenRoom][rng.bounded(3) as usize]);
             self.pending_quest=Some(("Wandmaker",Rng::game(floor_seed_value^QUEST)));
         }
-        if region==2&&!self.smith&&depth>11&&rng.bounded(15-depth)==0{
+        if region==2&&!self.smith&&depth==super::side::mining_depth(self.seed){
             self.smith=true;out.push(BlacksmithRoom);
             rng.float(); // BlacksmithRoom extends StandardRoom; constructor size draw
-            self.smith_quest=Some((depth,1+rng.bounded(2))); // quest type
+            self.smith_quest=Some((depth,super::side::mining_type(self.seed))); // independent quest type
             self.pending_quest=Some(("Blacksmith",rng));
         }
-        if region==3&&!self.imp&&depth>16&&rng.bounded(20-depth)==0{
+        if region==3&&!self.imp&&depth==super::side::vault_depth(self.seed){
             self.imp=true;self.imp_depth=Some(depth);out.push(AmbitiousImpRoom); // SpecialRoom, no size draw
             self.pending_quest=Some(("Imp",rng));
         }

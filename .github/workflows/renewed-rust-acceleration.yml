@@ -1,0 +1,56 @@
+name: Renewed Rust-first exact acceleration
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths:
+      - 'seed-search/src/**'
+      - '.github/workflows/renewed-rust-acceleration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: renewed-rust-acceleration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  exact-projection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and audit all catalog projections
+        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml category_projection_exact_10000 -- --ignored --nocapture
+      - name: Audit direct branch query predicates
+        run: cargo test --release --locked --manifest-path seed-search/Cargo.toml branch_projection_exact_10000 -- --ignored --nocapture
+  throughput:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: add3020342ac958d78f77c8603f2e26d42dbefb5
+          path: baseline
+          persist-credentials: false
+      - name: Build baseline and candidate optimized binaries
+        run: |
+          cargo build --release --locked --manifest-path baseline/seed-search/Cargo.toml
+          cargo build --release --locked --manifest-path seed-search/Cargo.toml
+      - name: Equal runner workload and worker counts (rules differ by revision)
+        run: |
+          set -euo pipefail
+          echo "Logical processors: $(nproc)"
+          for revision in baseline/seed-search seed-search; do
+            echo "REVISION=$revision"
+            exe="$revision/target/release/renewed-seed-search"
+            for workers in 1 4; do
+              "$exe" search-scoped StoneOfBlink 0 any 17 19 0 1000000 "$workers" 2
+              "$exe" search-scoped Food 0 any 12 14 0 1000000 "$workers" 1
+              "$exe" search-scoped WandOfFireblast 2 uncursed 17 19 0 1000000 "$workers" 2
+              "$exe" search-scoped ChronoflowPocketWatch 0 uncursed 1 24 0 1000000 "$workers" 3
+              "$exe" search-scoped WandOfFireblast 3 uncursed 1 24 0 1000000 "$workers" 3
+            done
+          done

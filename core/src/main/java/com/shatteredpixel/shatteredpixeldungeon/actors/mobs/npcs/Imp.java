@@ -303,7 +303,8 @@ public class Imp extends NPC {
 		}
 
 		public static ArrayList<Room> spawn( ArrayList<Room> rooms ) {
-			if (!spawned && Dungeon.depth > 16 && Random.Int( 20 - Dungeon.depth ) == 0) {
+			boolean renewed = Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION;
+			if (!spawned && (renewed ? Dungeon.depth == com.shatteredpixel.shatteredpixeldungeon.levels.generation.BranchContentPlan.vaultDepth(Dungeon.seed) : Dungeon.depth > 16 && Random.Int( 20 - Dungeon.depth ) == 0)) {
 
 				rooms.add(new AmbitiousImpRoom());
 				spawned = true;
@@ -399,3 +400,4 @@ public class Imp extends NPC {
 		}
 	}
 }
+

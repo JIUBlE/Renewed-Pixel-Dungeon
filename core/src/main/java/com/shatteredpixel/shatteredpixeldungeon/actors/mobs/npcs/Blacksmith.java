@@ -345,13 +345,14 @@ public class Blacksmith extends NPC {
 		}
 		
 		public static ArrayList<Room> spawn( ArrayList<Room> rooms ) {
-			if (!spawned && Dungeon.depth > 11 && Random.Int( 15 - Dungeon.depth ) == 0) {
+			boolean renewed = Dungeon.generationVersion >= com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION;
+			if (!spawned && (renewed ? Dungeon.depth == com.shatteredpixel.shatteredpixeldungeon.levels.generation.BranchContentPlan.miningDepth(Dungeon.seed) : Dungeon.depth > 11 && Random.Int( 15 - Dungeon.depth ) == 0)) {
 				
 				rooms.add(new BlacksmithRoom());
 				spawned = true;
 
 				//Currently cannot roll the fungi quest, as it is not fully implemented
-				type = Random.IntRange(1, 2);
+				type = renewed ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.BranchContentPlan.miningType(Dungeon.seed) : Random.IntRange(1, 2);
 				
 				given = false;
 				generateRewards( true );
@@ -477,3 +478,4 @@ public class Blacksmith extends NPC {
 
 	}
 }
+
