@@ -2956,13 +2956,15 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     // real input. Milliseconds here only control how those actions are photographed.
     private static final int RISE=0, LEAP=1, INPUT=2, DESCEND=3, FORGE=4, WAVE=5, FINISH=6;
     private static final int[][] CUES={
-            {18,25,16,27}, {20,27,20,25}, {18,29,21,25}, {16,29,20,30}, {15,27,18,28}
+            {18,25,16,27}, {20,27,20,25}, {18,29,21,25}, {16,29,20,30}, {15,27,18,28},
+            {13,27,17,27}, {15,29,11,29}, {17,29,13,31}, {19,27,15,28}, {17,27,20,29}
     };
     private final Image[] pads=new Image[2];
     private final float[] crackedAt=new float[2];
     private final BitSet lastPads=new BitSet();
     private final ForgeRehearsalRules.Reclaim pickup=new ForgeRehearsalRules.Reclaim();
-    private final boolean lastCycle=true; // only this take depicts the end of phase two
+    private int leapCount, resolvedStrikes;
+    private int waveType(){return ForgeRehearsalRules.element(beat);}
     private ForgeRehearsalRules.Wave currentWave;
     private int beat, mode, beatInputs, actions, walks, waits, shields, collapsed, goal, shotIndex;
     private int[] planned;
@@ -2975,6 +2977,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private void setMode(int next,long now){mode=next;modeStart=now;}
     private void prepareContinuousTake() throws Exception {
         ForgeRehearsalRules.selfTest();
+        require(CUES.length==ForgeRehearsalRules.STRIKES,"One route cue per blow");
         sequence=true;
         prepareTransformPreview();
         // The only staging move is before recording or accepting any hero input.
@@ -2984,7 +2987,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(releaseHero);
         refreshForgeTerrain();
         centerX=15.75f*16;centerY=26.3f*16;aim(3f);
-        System.out.println("PASS continuity: camera locked, phase-one hero start and anvil set before recording");
+        System.out.println("PASS continuity: zoom fixed, phase-one hero start and anvil set before recording");
     }
     private void beginContinuousForge() throws Exception {
         transformSprites[18].visible=false;
@@ -3047,7 +3050,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             if(currentWave.covers(goal)){
                 Dungeon.hero.sprite.place(goal);Dungeon.hero.sprite.y-=4;
             }
-            if(beatInputs==ForgeRehearsalRules.INPUTS[beat]){
+            if(beatInputs==ForgeRehearsalRules.inputs(beat)){
                 require(currentWave.covers(goal) && !forge2Inside(goal),"Hero on raised B outside local zone");
                 if(beat==0){forge2Actions=1;forge2Moved=true;}
                 setMode(beat==0?DESCEND:FORGE,now);
@@ -3055,7 +3058,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             return;
         }
         require(!Dungeon.hero.rooted && Dungeon.hero.paralysed==0,"Unaided demo input");
-        int p=beatInputs-(ForgeRehearsalRules.INPUTS[beat]-planned.length);
+        int p=beatInputs-(ForgeRehearsalRules.inputs(beat)-planned.length);
         goal=p<0?Dungeon.hero.pos:planned[p];
         beforeAction=gameClock();issuedAt=now;pending=true;
         if(p<0){
@@ -3068,15 +3071,18 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         issueAt=now+155_000_000L;
     }
     private void hitAnvil(long now) {
-        require(actions==ForgeRehearsalRules.AT[beat] &&
+        require(actions==ForgeRehearsalRules.at(beat) &&
                 Math.abs(gameClock()-clockOrigin-actions)<.01f,"Real input gate at each anvil hit");
         for(Image scrap:forge2Scraps)require(scrap.visible,"No scrap moves ahead of final blow");
-        forge2Kind=beat;forge2Impact(beat==0,now);
-        pulling=pickup.start(lastCycle,beat);
-        require(pulling==(lastCycle && beat==4),"Only stage ending blow may recall");
+        require(beat==resolvedStrikes,"Every prior wave must settle before a new strike");
+        forge2Kind=waveType();
+        fullWaveCovered[forge2Kind].clear();
+        forge2Impact(beat==0,now);
+        pulling=pickup.start(beat);
+        require(pulling==(beat==9),"Only strike ten may reclaim the three scraps");
         require(currentWave.advance(0,Dungeon.hero.pos)==ForgeRehearsalRules.Verdict.PENDING,"Clear of immediate contact");
         setMode(WAVE,now);
-        System.out.println("HIT "+FORGE2_ELEMENT[beat]+" input="+actions+" engineTicks="+(gameClock()-clockOrigin)
+        System.out.println("HIT "+FORGE2_ELEMENT[waveType()]+" input="+actions+" engineTicks="+(gameClock()-clockOrigin)
                 +" hero="+Dungeon.hero.pos+" recall="+pulling);
     }
 
@@ -3114,8 +3120,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         // Keep the near field readable. Distant portions pass offscreen at this fixed zoom.
         float r=q<.62f ? .3f+7.7f*q/.62f : 8f+(fullWaveEnd-8f)*(q-.62f)/.38f;
         if(q>=1)r=fullWaveEnd;
-        if(forge2Rings[beat].visible){
-            forge2Wave(beat,r,1f);
+        if(forge2Rings[waveType()].visible){
+            forge2Wave(waveType(),r,1f);
             ForgeRehearsalRules.Verdict verdict=currentWave.advance(r,Dungeon.hero.pos);
             require(verdict!=ForgeRehearsalRules.Verdict.EXPOSED,"Hero took a wave off the selected footing");
             if(verdict==ForgeRehearsalRules.Verdict.COVERED){
@@ -3124,7 +3130,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 System.out.println("COVER wave="+beat+" hero="+Dungeon.hero.pos+" radius="+r+" contacts="+shields);
             }
             if(q>=1){
-                checkFullWave(beat);forge2Rings[beat].visible=false;
+                checkFullWave(waveType());forge2Rings[waveType()].visible=false;
             }
         }
         for(int i=0;i<2;i++)if(!currentWave.intact[i] && pads[i].visible){
@@ -3146,8 +3152,18 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         if(pulling)moveScraps(t);
         if(t<1.78f||pads[0].visible||pads[1].visible)return;
         require(currentWave.shields==1&&currentWave.breaks==2,"Used and unused rock both break after contact");
-        if(beat<4){beat++;startRise(now);}
-        else setMode(FINISH,now);
+        resolvedStrikes++;
+        if(resolvedStrikes==ForgeRehearsalRules.WAVES_PER_CYCLE){
+            require(!pulling && !pickup.complete(),"First binding wave must not transition");
+            for(int k=0;k<3;k++)require(breakupGround[k].visible && !breakupAir[k].visible,
+                    "All three original scraps remain through strike five");
+            System.out.println("PASS strike 5: all original scraps in place, continue at anvil");
+        }
+        if(resolvedStrikes<ForgeRehearsalRules.STRIKES){beat++;startRise(now);}
+        else {
+            require(pickup.complete() && resolvedStrikes==10,"Transition ready only after wave ten and three arrivals");
+            setMode(FINISH,now);
+        }
     }
 
     private void tickContinuousForge(long now){
@@ -3157,7 +3173,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 int f=Math.min(4,(int)(t/.096f));
                 for(int k=0;k<2;k++)setRockFrame(pads[k],currentWave.rock[k],f);
                 if(t>.65f){
-                    if(beat==0){forge2Warn();setMode(LEAP,now);}
+                    if(beat==0){leapCount++;forge2Warn();setMode(LEAP,now);}
                     else beginInput(now);
                 }
                 break;
@@ -3186,15 +3202,15 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             case WAVE:propagate(t,now);break;
             case FINISH:
                 if(t<.65f)break;
-                require(!pending&&actions==13&&walks==9&&waits==4&&shields==5&&collapsed==10,"13 real inputs, 5 successful covers, 10 collapsed shelves");
-                require((rockFrameSeen&255)==255 && (forge2Rendered&127)==127&&forge2Strikes==4,"All rock and hammer poses exercised");
-                require(forge2Warnings.isEmpty() && pickup.complete()==lastCycle,"Warning reset and correct terminal salvage");
-                for(int i=0;i<3;i++)require(!breakupAir[i].visible && breakupGround[i].visible!=lastCycle,"No hidden extra salvaged objects");
+                require(!pending&&actions==28&&walks==19&&waits==9&&shields==10&&collapsed==20,"28 real inputs, 10 successful covers, 20 collapsed shelves");
+                require((rockFrameSeen&255)==255 && (forge2Rendered&127)==127&&forge2Strikes==9&&leapCount==1,"All poses, one leap and nine standing blows");
+                require(forge2Warnings.isEmpty() && pickup.complete(),"Warning reset and correct terminal salvage");
+                for(int i=0;i<3;i++)require(!breakupAir[i].visible && !breakupGround[i].visible,"No hidden extra salvaged objects");
                 require(Dungeon.depth==15 && Dungeon.hero.HP==forge2HP && Dungeon.level.mobs.size()==forge2Mobs &&
                         Dungeon.level.heaps.valueList().size()==forge2Heaps,"No HP, heap, level or actor count changes");
                 require(java.util.Arrays.equals(forge2Map,Dungeon.level.map),"Standing shelves and scrap flight leave level terrain unchanged");
-                System.out.println("PASS full take: 3 original break events, 19 phase-change poses, locked camera, one leap, 5 impacts at ticks 1/4/7/10/13, "
-                     +"9 walks + 4 real waits, 5 guarded contacts, 10 collapsed B shelves, end-only three-piece recall, no HP/actor count/terrain/heap changes");
+                System.out.println("PASS full take: two full cycles, one leap and nine standing strikes at ticks 1/4/7/10/13/16/19/22/25/28, "
+                     +"19 walks + 9 real waits, 10 guarded contacts, 20 collapsed B shelves, three-piece recall on strike 10 only, no HP/actor count/terrain/heap changes");
                 passed=true;Gdx.app.exit();break;
             default:throw new AssertionError("Unknown cadence state");
         }
@@ -3202,9 +3218,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private void captureContinuous(long now){
         if(!sequence||now<nextShot)return;
         if(takeStart==0)takeStart=now;
-        String part=stage==9?"break":stage==14?"rise":stage==18?(mode==FINISH?"end":FORGE2_ELEMENT[beat]):"scene";
+        String part=stage==9?"break":stage==14?"rise":stage==18?(mode==FINISH?"end":(beat<5?"first-":"second-")+FORGE2_ELEMENT[waveType()]):"scene";
         screenshot(String.format("take-%04d-%06d-%s.png",shotIndex++,(now-takeStart)/1_000_000L,part));
-        nextShot=now+60_000_000L;
+        nextShot=now+76_000_000L;
     }
 
     @Override public void render() {

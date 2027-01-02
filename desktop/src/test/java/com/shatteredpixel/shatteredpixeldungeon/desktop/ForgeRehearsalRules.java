@@ -11,8 +11,15 @@ import java.util.ArrayDeque;
 final class ForgeRehearsalRules {
     private ForgeRehearsalRules() {}
 
-    static final int[] INPUTS = {1, 3, 3, 3, 3};
-    static final int[] AT = {1, 4, 7, 10, 13};
+    static final int WAVES_PER_CYCLE = 5;
+    static final int CYCLES = 2;
+    static final int STRIKES = WAVES_PER_CYCLE * CYCLES;
+    static final int GAP = 3;
+    // Only the initial leap gets a one-action warning. The inter-cycle pause
+    // occupies the normal three-action gap; there is no second wind-up leap.
+    static int inputs(int index) {return index==0 ? 1 : GAP;}
+    static int at(int index) {return 1 + GAP*index;}
+    static int element(int index) {return index % WAVES_PER_CYCLE;}
 
     static final class Paths {
         final int width, start;
@@ -72,15 +79,15 @@ final class ForgeRehearsalRules {
     enum Verdict { PENDING, COVERED, EXPOSED, ALREADY_RESOLVED }
 
     static final class Wave {
-        final int kind, center, width;
+        final int index, center, width;
         final int[] rock;
         final boolean[] intact = {true, true};
         boolean resolved;
         int shields, breaks;
 
-        Wave(int kind, int center, int width, int a, int b) {
+        Wave(int index, int center, int width, int a, int b) {
             if (a==b || a<0 || b<0 || a==center || b==center) throw new IllegalArgumentException();
-            this.kind=kind;
+            this.index=index;
             this.center=center;
             this.width=width;
             rock=new int[]{a,b};
@@ -97,7 +104,7 @@ final class ForgeRehearsalRules {
         // Resolve contact once, before removing either platform, including on a skipped frame.
         Verdict advance(double radius, int hero) {
             Verdict result=resolved?Verdict.ALREADY_RESOLVED:Verdict.PENDING;
-            boolean initialZone=kind==0 && Math.abs(hero%width-center%width)<=1
+            boolean initialZone=index==0 && Math.abs(hero%width-center%width)<=1
                     && Math.abs(hero/width-center/width)<=1;
             if (!resolved && (initialZone || radius>=distance(hero))) {
                 resolved=true;
@@ -116,8 +123,8 @@ final class ForgeRehearsalRules {
     static final class Reclaim {
         private boolean started;
         private int received;
-        boolean start(boolean endOfStage, int ordinal) {
-            if (started || !endOfStage || ordinal!=4) return false;
+        boolean start(int index) {
+            if (started || index!=STRIKES-1) return false;
             started=true;
             return true;
         }
@@ -144,7 +151,13 @@ final class ForgeRehearsalRules {
         check(p.select(25,floor,blocked,-1)!=25);
         Arrays.fill(floor,false);
         check(new Paths(7,floor,23,2).select(25,floor,blocked,-1)==-1);
-        for(int k=0;k<5;k++){
+        int[] order={0,1,2,3,4,0,1,2,3,4};
+        int[] expectedTicks={1,4,7,10,13,16,19,22,25,28};
+        check(STRIKES==10);
+        int ticks=0;
+        for(int k=0;k<STRIKES;k++){
+            ticks+=inputs(k);
+            check(element(k)==order[k] && ticks==expectedTicks[k] && at(k)==ticks);
             Wave w=new Wave(k,24,7,26,45);
             check(w.advance(1.91,26)==Verdict.PENDING);
             check(w.advance(2,26)==Verdict.COVERED && w.breaks==1 && !w.covers(26) && w.covers(45));
@@ -158,8 +171,10 @@ final class ForgeRehearsalRules {
         Wave direct=new Wave(0,24,7,26,45);
         check(direct.advance(0,16)==Verdict.EXPOSED && direct.advance(3,16)==Verdict.ALREADY_RESOLVED);
         Reclaim pickup=new Reclaim();
-        check(!pickup.start(false,4) && !pickup.start(true,3) && !pickup.receive(0));
-        check(pickup.start(true,4) && !pickup.start(true,4));
+        Wave sixth=new Wave(5,24,7,26,45);
+        check(sixth.advance(0,16)==Verdict.PENDING && sixth.advance(2,16)==Verdict.EXPOSED);
+        for(int i=0;i<9;i++)check(!pickup.start(i) && !pickup.receive(0));
+        check(!pickup.start(10) && pickup.start(9) && !pickup.start(9));
         for(int k=0;k<3;k++)check(pickup.receive(k) && !pickup.receive(k));
         check(pickup.complete());
         System.out.println("PASS cadence rules: blocked path, no row wrap, no replacement on used rock, empty set, same-wave deduplication, near/far cover, misses, overshoot, one-shot stage-only reclaim");
