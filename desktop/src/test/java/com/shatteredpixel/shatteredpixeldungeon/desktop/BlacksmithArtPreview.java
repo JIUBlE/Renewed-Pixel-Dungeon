@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
@@ -84,6 +85,10 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private int chargeAnvilCell,chargeStop,chargeSide,chargeFirst,chargeDust,chargeImpactCount,chargeSeen;
     private boolean chargeRecoil;
     private boolean chargeWarningCleared;
+    private boolean guidedRoute;
+    private static final int ROUTE_DEMO_STEPS=8; // visual rehearsal only, not skill range
+    private final List<Integer> lockedRay=new ArrayList<>();
+    private int routeHitIndex,routeTravelIndex,routeHeroGoal;
     private final Set<Integer> used = new HashSet<>();
 
     private BlacksmithArtPreview(Path screenshots, Path art) {
@@ -733,6 +738,195 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+    /** Two real rehearsals, same boss origin and upper T gate anvil.
+     * Compute the ray from boss to player's actual position first, then check the
+     * obstacle. The anvil is NEVER the targeting input. No production AI/HP/exit changes. */
+    private void layOutRoutes() throws Exception {
+        require(Dungeon.depth==15&&Dungeon.level instanceof CavesBossLevel,"Actual 15th floor");
+        require(RenewedTestMode.active()&&!Dungeon.level.locked,"Disposable INDEV test");
+        int w=Dungeon.level.width(),gx=(CavesBossLevel.gate.left+CavesBossLevel.gate.right-1)/2,
+                gy=CavesBossLevel.gate.top;
+        chargeAnvilCell=gx+gy*w;
+        require(CavesBossLevel.gate.inside(Dungeon.level.cellToPoint(chargeAnvilCell))&&Dungeon.level.solid[chargeAnvilCell],
+                "Anvil installed in existing upper T-junction gate center, gate remains closed");
+        // Use the real layout, only clear disposable rehearsal lane's ordinary obstacles.
+        for(int y=gy+1;y<=gy+13;y++)for(int x=gx-8;x<=gx+7;x++){
+            int c=x+y*w,terrain=Dungeon.level.map[c];
+            if((terrain==Terrain.WALL||terrain==Terrain.WALL_DECO||terrain==Terrain.WATER)
+               &&CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(c))
+               &&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null)Level.set(c,Terrain.EMPTY);
+        }
+        Dungeon.level.cleanWalls();GameScene.updateMap();Dungeon.hero.viewDistance=18;
+        Dungeon.observe();GameScene.updateFog();
+        startCell=(gx-6)+(gy+6)*w;
+        require(previewDry(startCell),"Fixed same boss launch position");
+        mobLayer=(Group)field(Game.scene(),"mobs");
+        SmartTexture runner=readTexture("phase1-charge-strip-266x39.png");
+        SmartTexture object=readTexture("preview-anvil-game-56x36.png");
+        require(runner.width==266&&runner.height==39&&object.width==56&&object.height==36,"Approved-size preview sprites");
+        leaper=new LeapSprite(runner);
+        chargeAnvil=new StillSprite(object,56,36,0,40f/56f,26f/36f);
+        require(Math.abs(leaper.width()-25f)<.001f&&Math.abs(chargeAnvil.width()-40f)<.001f,
+                "Phase-one character and unchanged large anvil size");
+        mobLayer.add(chargeAnvil);chargeAnvil.place(chargeAnvilCell);
+        mobLayer.add(leaper);leaper.place(startCell);leaper.visible=false;
+        centerX=(gx+.5f)*16f;centerY=(gy+4.5f)*16f;aim(3f);
+        beforeImpact=Dungeon.level.map.clone();heroHP=Dungeon.hero.HP;
+        GameScene.sortMobSprites();
+        guidedRoute=false;
+        routeHeroGoal=(gx-3)+(gy+6)*w;
+        require(previewDry(routeHeroGoal),"Initial off-axis bait cell");
+    }
+
+    // Move the actual hero, one ordinary input at a time, to the chosen bait tile.
+    private void positionRouteHero(long now) {
+        if(!GameScene.chronoflowCanInteract())return;
+        if(Dungeon.hero.pos==routeHeroGoal){
+            beginRoute(now);stage=4;nextAt=0;return;
+        }
+        int w=Dungeon.level.width(),at=Dungeon.hero.pos;
+        int next=at%w!=routeHeroGoal%w?at+Integer.signum(routeHeroGoal%w-at%w):
+                 at+Integer.signum(routeHeroGoal/w-at/w)*w;
+        require(previewDry(next)&&Dungeon.level.adjacent(at,next),"Safe real step toward selected player bait");
+        GameScene.handleCell(next);
+    }
+
+    private void beginRoute(long now) {
+        require(GameScene.chronoflowCanInteract()&&Dungeon.hero.pos==routeHeroGoal,"Real player's selected bait");
+        targetCell=Dungeon.hero.pos;
+        int w=Dungeon.level.width();
+        chargeSide=targetCell-w;
+        require(previewDry(chargeSide)&&Dungeon.level.adjacent(targetCell,chargeSide),"Legal perpendicular/off-line step");
+        // Critical: TARGET is HERO, not anvil. Build a complete ray beyond the initial player tile.
+        Ballistica trajectory=new Ballistica(startCell,targetCell,Ballistica.WONT_STOP);
+        require(trajectory.path.get(0)==startCell&&trajectory.path.contains(targetCell),"Native ray starts at blacksmith and passes player");
+        lockedRay.clear();
+        int max=Math.min(trajectory.path.size()-1,ROUTE_DEMO_STEPS);
+        routeHitIndex=-1;
+        for(int j=0;j<=max;j++){
+            int cell=trajectory.path.get(j);
+            lockedRay.add(cell);
+            if(j==0)continue;
+            if(cell==chargeAnvilCell){routeHitIndex=j;break;}
+            require(Dungeon.level.passable[cell]&&!Dungeon.level.pit[cell]&&!Dungeon.level.water[cell]
+                    &&(Actor.findChar(cell)==null||cell==targetCell),"Rehearsal ray is unobstructed before outcome");
+        }
+        require(lockedRay.contains(targetCell)&&!lockedRay.contains(chargeSide),"Locked player tile in path; side step outside path");
+        require((routeHitIndex>=0)==guidedRoute,"Same origin, different hero positions: only aligned ray intersects anvil");
+        // A staged visual stop two cells before the wide anvil center prevents body overlap.
+        // This is not the real collision footprint or finalized maximum charge range.
+        routeTravelIndex=routeHitIndex>=0?routeHitIndex-2:lockedRay.size()-1;
+        require(routeTravelIndex>0,"Valid staged route travel distance");
+        chargeStop=lockedRay.get(routeTravelIndex);
+        threatened.clear();markers.clear();
+        for(int j=1;j<lockedRay.size();j++) {
+            int c=lockedRay.get(j);threatened.add(c);
+            if(c==chargeAnvilCell)continue;
+            TargetedCell marker=GameScene.targetedCell(c,4f);
+            require(marker!=null,"Original warning marker");
+            if(c!=targetCell)marker.hardlight(0xB86666);
+            markers.add(marker);
+        }
+        chargeDust=0;chargeImpactCount=0;chargeSeen=0;chargeRecoil=false;chargeWarningCleared=false;
+        captureFrame=0;captureAt=now;phaseAt=now;phase=0;
+        chargePose(0,0);
+        System.out.println("PASS locked HERO ray "+(guidedRoute?"guided":"ordinary")+" from="+startCell+
+                " player="+targetCell+" anvil="+chargeAnvilCell+" hitAnvil="+(routeHitIndex>=0)+" "+lockedRay);
+    }
+
+    private void routeContact(long now) {
+        require(routeHitIndex>=0&&chargeImpactCount==0&&chargeWarningCleared,"Collision is found after building player ray");
+        require(Dungeon.hero.pos==chargeSide&&!threatened.contains(Dungeon.hero.pos)&&chargeAnvil.visible,
+                "Player genuinely sidestepped; anvil remains");
+        chargeImpactCount++;
+        chargePose(4,1f);
+        int contact=lockedRay.get(routeHitIndex-1);
+        Splash.at(contact,0xF8D591,14);Splash.at(contact,0xA49B90,6);
+        CellEmitter.center(chargeStop).burst(Speck.factory(Speck.ROCK),5);
+        Camera.main.shake(3.2f,.28f);
+        GameScene.sortMobSprites();
+        changePhase(5,now);
+    }
+
+    private void finishRoute(long now) {
+        require((chargeSeen&79)==79,"Idle, crouch, alternating stride poses and ordinary return shown");
+        if(guidedRoute)require(chargeSeen==127&&chargeImpactCount==1&&chargeRecoil,"Guided ray contacts anvil and recoils");
+        else require(chargeImpactCount==0&&!chargeRecoil&&routeHitIndex<0,"Off-axis ray continues away from anvil: no fake collision");
+        require(chargeAnvil.visible&&Dungeon.level.solid[chargeAnvilCell]&&Dungeon.hero.pos==chargeSide
+                &&Dungeon.hero.HP==heroHP&&Dungeon.hero.paralysed==0,"Gate closed, hero safe, anvil intact");
+        for(int c=0;c<beforeImpact.length;c++)require(Dungeon.level.map[c]==beforeImpact[c],"No production map change");
+        System.out.println("PASS "+(guidedRoute?"aligned ray hit anvil with rebound":"off-axis ray did not touch anvil")+
+                "; fixed gate and hero HP");
+        if(!guidedRoute){
+            guidedRoute=true;
+            int w=Dungeon.level.width(),gx=chargeAnvilCell%w,gy=chargeAnvilCell/w;
+            routeHeroGoal=(gx-3)+(gy+3)*w;
+            leaper.visible=false;stage=3;nextAt=now+350_000_000L;
+        } else {passed=true;Gdx.app.exit();}
+    }
+
+    private void animateRoutes(long now) {
+        float t=(now-phaseAt)/1_000_000_000f;
+        switch(phase){
+            case 0:
+                if(t>.34f){chargePose(1,0);changePhase(1,now);}
+                break;
+            case 1:
+                if(t>.50f&&GameScene.chronoflowCanInteract()){
+                    require(Dungeon.hero.pos==targetCell,"Bait is still original target");
+                    GameScene.handleCell(chargeSide);changePhase(2,now);
+                }
+                break;
+            case 2:
+                if(GameScene.chronoflowCanInteract()&&Dungeon.hero.pos==chargeSide){
+                    require(lockedRay.contains(targetCell)&&!lockedRay.contains(Dungeon.hero.pos),
+                            "Frozen ray did not retarget player after real movement");
+                    changePhase(3,now);
+                    System.out.println("PASS side step did not modify locked ray");
+                }
+                break;
+            case 3:
+                if(t>.15f){clearChargeWarning();chargePose(2,0);changePhase(4,now);}
+                break;
+            case 4:
+                float duration=guidedRoute?.58f:.78f;
+                float u=Math.min(1,t/duration),progress=.08f*u+.92f*(float)Math.pow(u,1.55f);
+                int crossed=Math.min(routeTravelIndex,(int)(routeTravelIndex*progress));
+                while(chargeDust<crossed){
+                    int c=lockedRay.get(chargeDust++);
+                    Splash.at(c,0x8D8376,3);CellEmitter.center(c).burst(Speck.factory(Speck.ROCK),2);
+                }
+                // Ensure both running key poses are shown even on slow CI rendering.
+                int stride=2+(crossed%2);
+                if(u>.35f&&(chargeSeen&(1<<3))==0)stride=3;
+                chargePose(stride,progress);
+                if(u>=1f){
+                    if(guidedRoute)routeContact(now);
+                    else {chargePose(6,1f);changePhase(7,now);}
+                }
+                break;
+            case 5:
+                chargePose(4,1-.08f*Math.min(1,t/.19f));
+                if(t>.26f){chargeRecoil=true;chargePose(5,.92f);changePhase(6,now);}
+                break;
+            case 6:
+                if(t<.50f)chargePose(5,.92f);
+                else if(t<.74f)chargePose(6,.92f+.08f*Math.min(1,(t-.50f)/.24f));
+                else chargePose(6,1f);
+                if(t>1.02f){finishRoute(now);return;}
+                break;
+            case 7:
+                chargePose(6,1f);
+                if(t>.75f){finishRoute(now);return;}
+                break;
+            default:throw new AssertionError("Unknown route phase");
+        }
+        if(now>=captureAt){
+            screenshot(String.format("%s-%02d.png",guidedRoute?"guided":"ordinary",captureFrame++));
+            captureAt=now+70_000_000L;
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -770,17 +964,14 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutCharge();
+                    layOutRoutes();
                     advance(3);
                     break;
                 case 3:
-                    if(!GameScene.chronoflowCanInteract()) return;
-                    beginCharge(System.nanoTime());
-                    stage=4;
-                    nextAt=0;
+                    positionRouteHero(System.nanoTime());
                     break;
                 case 4:
-                    animateCharge(System.nanoTime());
+                    animateRoutes(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
