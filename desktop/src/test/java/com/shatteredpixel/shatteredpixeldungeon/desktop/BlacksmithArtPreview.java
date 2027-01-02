@@ -192,26 +192,31 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Dungeon.observe();
         GameScene.updateFog();
         Group layer = (Group)field(Game.scene(), "mobs");
-        SmartTexture previous = readTexture("armor-damage-crimson-purple-152x39.png");
-        SmartTexture improved = readTexture("armor-damage-upright-152x39.png");
-        require(previous.width==152 && previous.height==39 && improved.width==152 && improved.height==39,
-                "Both four-frame PNG atlases are exactly 38x39 per frame");
-        // Top row: native references, squat silhouette, upright silhouette.
-        show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-6,y-4,"original blacksmith");
-        show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x-2,y-4,"DM-300");
-        show(layer, armor(previous,38,39,0), x+2,y-4,"squat 38x39");
-        show(layer, armor(improved,38,39,0), x+6,y-4,"upright 38x39");
-        // Middle: old states; bottom: revised states. Exactly the same logical bounds.
+        SmartTexture squat = readTexture("armor-damage-crimson-purple-152x39.png");
+        SmartTexture upright = readTexture("armor-damage-upright-152x39.png");
+        SmartTexture longHammer = readTexture("armor-damage-blackgold-long-152x39.png");
+        SmartTexture heavyHammer = readTexture("armor-damage-blackgold-heavy-152x39.png");
+        require(squat.width==152 && squat.height==39 && upright.width==152 && upright.height==39
+                && longHammer.width==152 && longHammer.height==39 && heavyHammer.width==152 && heavyHammer.height==39,
+                "All four comparison atlases have exactly 38x39 frames");
+        // Top: native references, body-proportion extremes, and two black-gold hammer variants.
+        show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-8,y-4,"original blacksmith");
+        show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x-5,y-4,"DM-300");
+        show(layer, armor(squat,38,39,0), x-2,y-4,"squat red armor");
+        show(layer, armor(upright,38,39,0), x+2,y-4,"slender red armor");
+        show(layer, armor(longHammer,38,39,0), x+5,y-4,"black-gold long handle");
+        show(layer, armor(heavyHammer,38,39,0), x+8,y-4,"black-gold compact hammer");
+        // Middle: earlier black-gold states. Bottom: new compact hammer states.
         String[] labels={"intact","plate broken","coil broken","circulation broken"};
         for(int i=0;i<4;i++) {
-            show(layer,armor(previous,38,39,i),x-6+i*4,y,"squat "+labels[i]);
-            show(layer,armor(improved,38,39,i),x-6+i*4,y+4,"upright "+labels[i]);
+            show(layer,armor(longHammer,38,39,i),x-6+i*4,y,"long hammer "+labels[i]);
+            show(layer,armor(heavyHammer,38,39,i),x-6+i*4,y+4,"compact hammer "+labels[i]);
         }
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
         centerY=(y+.5f)*16f;
         aim(2f);
-        System.out.println("PASS: floor 15 actual GameScene, all twelve real-renderer sprite stand-ins.");
+        System.out.println("PASS: floor 15 actual GameScene, all fourteen real-renderer sprite stand-ins.");
     }
 
     private void aim(float zoom) {
@@ -255,17 +260,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("01-upright38-floor15-zoom2.png");
+                    screenshot("01-blackgold-heavy38-floor15-zoom2.png");
                     aim(3f);
                     advance(4);
                     break;
                 case 4:
-                    screenshot("02-upright38-floor15-zoom3.png");
+                    screenshot("02-blackgold-heavy38-floor15-zoom3.png");
                     aim(4f);
                     advance(5);
                     break;
                 case 5:
-                    screenshot("03-upright38-floor15-zoom4.png");
+                    screenshot("03-blackgold-heavy38-floor15-zoom4.png");
                     passed=true;
                     Gdx.app.exit();
                     break;
