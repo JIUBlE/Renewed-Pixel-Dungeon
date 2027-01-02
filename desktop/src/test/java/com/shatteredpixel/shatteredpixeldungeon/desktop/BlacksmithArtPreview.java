@@ -17,6 +17,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas;
 import com.watabou.noosa.particles.Emitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
@@ -1589,7 +1591,30 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private int[] shapeBaseline,exhaustBaseline;
     private long shapeAt,exhaustStart,exhaustCapture,pressurePuffAt;
     private LeapSprite exhaustSprite;
-    private ToxicGas detachedToxic;
+    private final LeapSprite[] exhaustVariants=new LeapSprite[3];
+    private int gasKind;
+    // Fixed order for visual review; production selects one gas randomly per cast.
+    private static final String[] GAS_NAMES={"toxic","acid","paralytic"};
+    private static final int[] GAS_TINT={0x50FF60,0xFF6938,0xFFFF66};
+    private static final int[] GAS_JET={0x93C85D,0xFF8544,0xF5DA45};
+    private static final int[] GAS_CHARGE={0xA1C644,0xCD4E24,0xBEA129};
+    private static final int[] GAS_BRIGHT={0xD2EE62,0xFF7540,0xFFF060};
+    private static final int[] GAS_HOT={0xFFFBB1,0xFFB77F,0xFFFFBC};
+    private Blob detachedGas;
+    private final List<Emitter> gasBursts=new ArrayList<>();
+    private final Emitter.Factory acidCloud=new Emitter.Factory(){
+        @Override public void emit(Emitter emitter,int index,float x,float y){
+            // Native gas mote and lifecycle, but orange-red rather than the
+            // original corrosion particle's gray-to-orange color transition.
+            Speck p=(Speck)emitter.recycle(Speck.class);
+            p.reset(index,x,y,Speck.TOXIC);
+            p.hardlight(index%3==0?0xFFAC59:0xFF6938);
+        }
+    };
+    private Emitter.Factory gasCloudFactory(){
+        return gasKind==1?acidCloud:Speck.factory(gasKind==0?Speck.TOXIC:Speck.PARALYSIS);
+    }
+    private int rgba(int rgb){return (rgb<<8)|255;}
     private BlobEmitter toxicVisual;
     private Emitter pressureJet;
     private boolean ventOpened,ventStopped,valveDetail;
@@ -1598,7 +1623,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         @Override public void emit(Emitter emitter,int index,float x,float y){
             Speck p=(Speck)emitter.recycle(Speck.class);
             p.reset(index,x,y,Speck.JET);
-            p.hardlight(index%3==0?0xDDE4CB:0x93C85D);
+            p.hardlight(index%3==0?GAS_HOT[gasKind]:GAS_JET[gasKind]);
             p.speed.set(95+(index%5)*9,-13+(index%7)*4);
             p.acc.set(-70,0);
         }
@@ -1630,7 +1655,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         valvePixel(out,f,cx+2,cy-1,bright?0xFFF0C5FF:0xF0B05BFF);
         valvePixel(out,f,cx+2,cy,bright?0xFFCE68FF:0xA95C2FFF);
     }
-    private SmartTexture exhaustArt(){
+    private SmartTexture exhaustArt(int kind){
         Pixmap idle=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
         Pixmap brace=new Pixmap(Gdx.files.absolute(art.resolve("phase1-charge-strip-266x39.png").toString()));
         Pixmap out=new Pixmap(38*8,39,Pixmap.Format.RGBA8888);
@@ -1644,13 +1669,13 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 if((f==1||f==2)&&(px&255)>0&&x<=6&&y>=23&&y<=31){
                     int r=(px>>>24)&255,g=(px>>>16)&255,b=(px>>>8)&255;
                     if(g>r+14&&g>b+24)
-                        px=f==2?((x+y)%3==0?0xFFFBB1FF:0xD2EE62FF):0xA1C644FF;
+                        px=rgba(f==2?((x+y)%3==0?GAS_HOT[kind]:GAS_BRIGHT[kind]):GAS_CHARGE[kind]);
                 }
                 out.drawPixel(f*38+x,y,px);
             }
             if(f==1||f==2){
-                valvePixel(out,f,3,25,f==2?0xFFDB83FF:0xEC7F3DFF);
-                valvePixel(out,f,4,25,f==2?0xFFC34BFF:0x83502CFF);
+                valvePixel(out,f,3,25,rgba(f==2?GAS_HOT[kind]:GAS_BRIGHT[kind]));
+                valvePixel(out,f,4,25,rgba(f==2?GAS_BRIGHT[kind]:GAS_CHARGE[kind]));
             }
             if(f>=3&&f<=6)
                 paintOpenValve(out,f,crouch?3:4,crouch?27:24,f==3||f==5);
@@ -1689,10 +1714,14 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             for(int dy=-half;dy<=half;dy++)exhaustFan.add(releaseCell(dx,dy));
         }
         for(int c:exhaustFan)require(safeReleaseCell(c),"Forward toxic plume avoids actual actors/heaps");
-        exhaustSprite=new LeapSprite(exhaustArt());
-        mobLayer.add(exhaustSprite);exhaustSprite.place(releaseBoss);exhaustSprite.visible=false;
-        require(Math.abs(exhaustSprite.width()-25f)<.001f&&Math.abs(exhaustSprite.height()-26f)<.001f,
-                "Exhaust poses retain original native model dimensions");
+        for(int k=0;k<3;k++){
+            exhaustVariants[k]=new LeapSprite(exhaustArt(k));
+            LeapSprite sprite=exhaustVariants[k];
+            mobLayer.add(sprite);sprite.place(releaseBoss);sprite.visible=false;
+            require(Math.abs(sprite.width()-25f)<.001f&&Math.abs(sprite.height()-26f)<.001f,
+                    "All exhaust poses retain original native model dimensions");
+        }
+        exhaustSprite=exhaustVariants[0];
         GameScene.sortMobSprites();
         shapeIndex=0;shapeAt=0;
     }
@@ -1753,12 +1782,14 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         // the ground layer keeps the vulnerable valve silhouette readable.
         pressureJet=GameScene.floorEmitter();
         pressureJet.pos(valveWorld());pressureJet.pour(directedVent,.026f);
-        detachedToxic=new ToxicGas();
-        detachedToxic.seed(Dungeon.level,releaseTarget,4);
-        toxicVisual=new BlobEmitter(detachedToxic);releaseEffects.add(toxicVisual);
+        detachedGas=gasKind==0?new ToxicGas():gasKind==1?new CorrosiveGas():new ParalyticGas();
+        detachedGas.seed(Dungeon.level,releaseTarget,4);
+        toxicVisual=new BlobEmitter(detachedGas);
+        if(gasKind==1)toxicVisual.pour(acidCloud,.4f);
+        releaseEffects.add(toxicVisual);
         Camera.main.shake(1.3f,.17f);
         Splash.at(valveWorld(),0xF9CA78,5);
-        System.out.println("PASS opened physical side valve and forward native toxic jet initiated");
+        System.out.println("PASS opened physical side valve and forward "+GAS_NAMES[gasKind]+" jet initiated");
     }
     private void animateExhaust(long now){
         if(exhaustStart==0){exhaustStart=now;exhaustCapture=now;pressurePuffAt=now;}
@@ -1784,27 +1815,43 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             int n=(int)Math.floor(Math.min(1f,Math.max(0f,(t-1.02f)/.65f))*exhaustFan.size());
             while(exhaustCursor<n){
                 int c=exhaustFan.get(exhaustCursor++);
-                if(c!=releaseTarget)detachedToxic.seed(Dungeon.level,c,4);
-                CellEmitter.center(c).burst(Speck.factory(Speck.TOXIC),exhaustCursor%2==0?3:2);
+                if(c!=releaseTarget)detachedGas.seed(Dungeon.level,c,4);
+                Emitter burst=CellEmitter.center(c);
+                burst.burst(gasCloudFactory(),exhaustCursor%2==0?3:2);
+                gasBursts.add(burst);
             }
             if(ventStopped&&exhaustPoseIndex>=5&&exhaustPoseIndex<=6)valveOpenSamples++;
         }
         if(!valveDetail&&t>=2.38f&&t<3.1f){
-            screenshot("exhaust-valve-open.png");valveDetail=true;
+            screenshot("exhaust-"+GAS_NAMES[gasKind]+"-valve-open.png");valveDetail=true;
         }
         if(now>=exhaustCapture){
-            screenshot(String.format("exhaust-%02d.png",exhaustFrame++));exhaustCapture=now+75_000_000L;
+            screenshot(String.format("exhaust-%s-%02d.png",GAS_NAMES[gasKind],exhaustFrame++));exhaustCapture=now+75_000_000L;
         }
         if(t>3.95f){
             require(exhaustSeen==255&&ventOpened&&ventStopped&&valveOpenSamples>3&&valveDetail,
                     "All eight poses, directed spray ended while physically open valve remained visibly exposed");
-            for(int c:exhaustFan)require(detachedToxic.cur[c]>0,"Detached native toxic cloud on forward preview tiles");
-            require(detachedToxic.cur[releaseHero]==0&&Dungeon.hero.HP==releaseHP
+            for(int c:exhaustFan)require(detachedGas.cur[c]>0,"Detached gas cloud on forward preview tiles");
+            require(detachedGas.cur[releaseHero]==0&&Dungeon.hero.HP==releaseHP
                     &&Dungeon.hero.pos==releaseHero&&Dungeon.level.mobs.size()==releaseMobs,
                     "Hero not in visual plume; no actual actor damage or new mob");
             for(int c=0;c<exhaustBaseline.length;c++)require(Dungeon.level.map[c]==exhaustBaseline[c],"Gas does not mutate terrain");
-            System.out.println("PASS charged/braced, directional native jet, "+exhaustFan.size()+" toxic visual cells, open aperture after jet, closed idle restored");
-            passed=true;Gdx.app.exit();
+            require((gasKind==0&&detachedGas instanceof ToxicGas)||(gasKind==1&&detachedGas instanceof CorrosiveGas)||(gasKind==2&&detachedGas instanceof ParalyticGas),"Correct native gas type");
+            System.out.println("PASS "+GAS_NAMES[gasKind]+": charged/braced, directional jet, "+exhaustFan.size()+" visual cells, open aperture after jet, closed idle restored");
+            if(gasKind==2){passed=true;Gdx.app.exit();return;}
+            // Fully isolate each visual trial. The random choice is specified in
+            // the design; the test deliberately showcases all three once.
+            toxicVisual.killAndErase();
+            pressureJet.killAndErase();
+            for(Emitter burst:gasBursts)burst.killAndErase();
+            gasBursts.clear();
+            exhaustSprite.visible=false;
+            gasKind++;
+            exhaustSprite=exhaustVariants[gasKind];
+            exhaustSprite.visible=true;exhaustSprite.pose(0);exhaustSprite.place(releaseBoss);
+            exhaustStart=0;exhaustCapture=0;exhaustFrame=0;exhaustCursor=0;exhaustSeen=0;valveOpenSamples=0;
+            ventOpened=false;ventStopped=false;valveDetail=false;
+            nextAt=now+350_000_000L;
         }
     }
 
