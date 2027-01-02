@@ -2449,18 +2449,22 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         if(f!=transformFrame){
             // Display every authored intermediate even if a slow software-render frame missed its requested time.
             f=Math.min(f,transformFrame+1);showTransformFrame(f);
+            // Small ground-level grit and brief metallic sparks, not large rock
+            // sprites or gas-like dust clouds covering the changing silhouette.
+            PointF p=cellCenter(releaseBoss);
             if(f==1){
-                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.ROCK),6);
-                Splash.at(releaseBoss,0xC8A465,5);Camera.main.shake(.9f,.16f);
+                Splash.at(new PointF(p.x,p.y+6),0xB79D79,4);
+                Splash.at(new PointF(p.x+4,p.y+6),0xE8BE72,3);
+                Camera.main.shake(.7f,.13f);
             }else if(f==7||f==10||f==12){
-                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.DUST),4);
+                Splash.at(new PointF(p.x-7,p.y+6),0x958775,3);
+                Splash.at(new PointF(p.x+7,p.y+6),0xB2A18B,3);
             }else if(f==14){
-                PointF p=cellCenter(releaseBoss);
-                Splash.at(new PointF(p.x+9,p.y-8),0xE9B969,5);
+                Splash.at(new PointF(p.x+9,p.y+3),0xE9B969,3);
             }else if(f==18){
-                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.ROCK),7);
-                Splash.at(releaseBoss,0xEABD70,11);
-                Camera.main.shake(1.8f,.22f);
+                Splash.at(new PointF(p.x-10,p.y+6),0xAD9579,4);
+                Splash.at(new PointF(p.x+10,p.y+6),0xAD9579,4);
+                Camera.main.shake(1.45f,.18f);
             }
         }
         if(now>=transformCapture){
