@@ -2444,7 +2444,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         showTransformFrame(0);GameScene.sortMobSprites();
         stage=14;nextAt=now+200_000_000L;
     }
-    private void animatePhaseTwoTransform(long now){
+    private void animatePhaseTwoTransform(long now) throws Exception {
         if(transformStart==0){transformStart=now;transformCapture=now;}
         float t=(now-transformStart)/1_000_000_000f,remain=t;int f=0;
         while(f<18&&remain>=TRANSFORM_HOLD[f]){remain-=TRANSFORM_HOLD[f];f++;}
@@ -2481,6 +2481,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     "Larger raised hammer pose reached without geometry scaling or camera zoom");
             screenshot("phase2-transform-final.png");
             System.out.println("PASS phase-two transform: exact all-broken source, nineteen native poses and exact raised-hammer large endpoint; all three ground scraps retained, no hero/actor/heap/terrain changes");
+            if(sequence){beginContinuousForge();return;}
             passed=true;Gdx.app.exit();
         }
     }
@@ -2636,8 +2637,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         for(StillSprite s:forge2Body)if(s!=null)s.visible=false;
         StillSprite s=forge2Body[f];s.place(cell);
         float fw=FORGE2_FRAMES[f][0],foot=FORGE2_FRAMES[f][2];
-        s.x+=(fw*.5f-foot)*P2_SCALE+forge2FootDX;
-        s.y+=forge2FootDY;
+        float align=sequence && cell==forge2Launch?Math.max(0,u):1f;
+        s.x+=(fw*.5f-foot)*P2_SCALE+forge2FootDX*align;
+        s.y+=forge2FootDY*align;
         if(cell==forge2Launch&&u>=0){
             PointF from=cellCenter(forge2Launch),to=cellCenter(forge2Stand);
             s.x+=(to.x-from.x)*u;
@@ -2648,15 +2650,18 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private void forge2Wave(int kind,float radius,float alpha){
         Image v=forge2Rings[kind];v.visible=true;v.alpha(alpha);
         wavePixels(kind,radius);
-        setWaveCamera(radius>8.5f);
+        if(!sequence)setWaveCamera(radius>8.5f);
     }
     private void prepareForge2() throws Exception {
-        layOutReleases();
+        if(!sequence)layOutReleases();
         // All last-phase scraps are detached art, retained during the forge loop.
-        Pixmap scraps=embeddedPixmap(GLASS_DEBRIS);SmartTexture scrapTexture=new SmartTexture(scraps);
-        TextureFilm scrapFilm=new TextureFilm(scrapTexture,24,24);
         Group ground=(Group)field(Game.scene(),"floorEmitters");
         int w=Dungeon.level.width();
+        if(sequence){
+            for(int k=0;k<3;k++)forge2Scraps[k]=breakupGround[k];
+        }else{
+        Pixmap scraps=embeddedPixmap(GLASS_DEBRIS);SmartTexture scrapTexture=new SmartTexture(scraps);
+        TextureFilm scrapFilm=new TextureFilm(scrapTexture,24,24);
         int[][] spots={{13,28},{14,30},{10,29}};
         for(int k=0;k<3;k++){
             int cell=spots[k][0]+spots[k][1]*w;
@@ -2664,14 +2669,21 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             Image img=new Image(scrapTexture);img.frame(scrapFilm.get(3*k+2));img.scale.set(16f/24f);
             img.center(cellCenter(cell));ground.add(img);forge2Scraps[k]=img;
         }
+        }
         for(int k=0;k<5;k++){forge2Rings[k]=forge2RingArt(k);forge2Rings[k].visible=false;ground.add(forge2Rings[k]);}
         forge2Stand=14+24*w;forge2Launch=releaseBoss;
+        if(sequence){
+            forge2HeroStart=releaseHero;forge2HeroEscape=18+25*w;
+            require(previewDry(forge2Stand)&&previewDry(forge2Launch)&&forge2Inside(forge2HeroStart),
+                    "Same standing hero and original forge objects");
+        }else{
         forge2HeroStart=17+25*w;forge2HeroEscape=18+25*w;
         require(previewDry(forge2Stand)&&previewDry(forge2Launch)&&previewDry(forge2HeroStart)&&previewDry(forge2HeroEscape),
                 "Legal distinct launch, forge-side landing, player inside, and player exit");
         Dungeon.hero.interrupt();Dungeon.hero.pos=forge2HeroStart;
         Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(forge2HeroStart);
         refreshForgeTerrain();
+        }
         forge2Map=Dungeon.level.map.clone();forge2HP=Dungeon.hero.HP;forge2Mobs=Dungeon.level.mobs.size();
         forge2Heaps=Dungeon.level.heaps.valueList().size();
         Pixmap strip=new Pixmap(Gdx.files.absolute(art.resolve("phase2-leap-forging-strip-784x112.png").toString()));
@@ -2697,8 +2709,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         forge2FootDY=forge2HitPoint.y-(impact.y+38f*P2_SCALE);
         require(Math.abs(forge2FootDX)<12f&&Math.abs(forge2FootDY)<12f,"Strike face aligns with existing anvil within one tile; no scale distortion");
         forge2Pose(0,forge2Launch,-1,0);
-        centerX=16.5f*16f;centerY=26.7f*16f;aim(3f);
+        if(!sequence){centerX=16.5f*16f;centerY=26.7f*16f;aim(3f);}
         forge2Altitude=Camera.main.height+64f;GameScene.sortMobSprites();
+        if(sequence){forge2Rendered=1;return;}
         forge2Phase=0;forge2At=System.nanoTime();forge2Capture=forge2At;forge2Shots=0;
         forge2Warn();stage=15;nextAt=forge2At+200_000_000L;
         System.out.println("PASS fixed anvil-centered 3x3 warning, adjacent fixture escape routes, no stage-2 approach range restriction in this visual flight");
@@ -2804,6 +2817,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
 
     private void screenshot(String name) {
+        if(sequence && !name.startsWith("take-"))return;
         Pixmap pixels = Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         try {
             PixmapIO.writePNG(Gdx.files.absolute(screenshots.resolve(name).toString()),pixels,6,true);
@@ -2937,6 +2951,262 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         startRockAnimation(now);
     }
 
+
+    // One continuous take in a disposable GameScene. Gameplay time advances through
+    // real input. Milliseconds here only control how those actions are photographed.
+    private static final int RISE=0, LEAP=1, INPUT=2, DESCEND=3, FORGE=4, WAVE=5, FINISH=6;
+    private static final int[][] CUES={
+            {18,25,16,27}, {20,27,20,25}, {18,29,21,25}, {16,29,20,30}, {15,27,18,28}
+    };
+    private final Image[] pads=new Image[2];
+    private final float[] crackedAt=new float[2];
+    private final BitSet lastPads=new BitSet();
+    private final ForgeRehearsalRules.Reclaim pickup=new ForgeRehearsalRules.Reclaim();
+    private final boolean lastCycle=true; // only this take depicts the end of phase two
+    private ForgeRehearsalRules.Wave currentWave;
+    private int beat, mode, beatInputs, actions, walks, waits, shields, collapsed, goal, shotIndex;
+    private int[] planned;
+    private boolean pending, takeoff, pulling;
+    private long modeStart, takeStart, nextShot, issueAt, issuedAt;
+    private float clockOrigin, beforeAction;
+    private boolean sequence;
+    private float gameClock(){return Actor.now()+com.shatteredpixel.shatteredpixeldungeon.Statistics.duration;}
+    private int xy(int x,int y){return x+Dungeon.level.width()*y;}
+    private void setMode(int next,long now){mode=next;modeStart=now;}
+    private void prepareContinuousTake() throws Exception {
+        ForgeRehearsalRules.selfTest();
+        sequence=true;
+        prepareTransformPreview();
+        // The only staging move is before recording or accepting any hero input.
+        releaseHero=xy(17,26);
+        require(previewDry(releaseHero),"Dry player start for the one-turn opening");
+        Dungeon.hero.interrupt();Dungeon.hero.pos=releaseHero;
+        Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(releaseHero);
+        refreshForgeTerrain();
+        centerX=15.75f*16;centerY=26.3f*16;aim(3f);
+        System.out.println("PASS continuity: camera locked, phase-one hero start and anvil set before recording");
+    }
+    private void beginContinuousForge() throws Exception {
+        transformSprites[18].visible=false;
+        prepareForge2();
+        Group floor=(Group)field(Game.scene(),"floorEmitters");
+        pads[0]=platformUnderHero=new Image();pads[1]=platformEmpty=new Image();
+        makeRockAnimation();floor.add(pads[0]);floor.add(pads[1]);
+        for(Image pad:pads)pad.visible=false;
+        clockOrigin=gameClock();
+        require(Dungeon.hero.pos==forge2HeroStart && Dungeon.hero.pos==releaseHero,
+                "No scripted relocation at the phase boundary");
+        stage=18;
+        startRise(System.nanoTime());
+    }
+
+    private void startRise(long now) {
+        int w=Dungeon.level.width(), n=Dungeon.level.length();
+        boolean[] walk=new boolean[n], choice=new boolean[n];
+        int start=Dungeon.hero.pos, budget=beat==0?1:2;
+        for(int c=0;c<n;c++){
+            walk[c]=c!=forge2Stand && c!=forgeLadder && previewDry(c)
+                    && Dungeon.level.plants.get(c)==null && Dungeon.level.traps.get(c)==null
+                    && Dungeon.level.getTransition(c)==null;
+            choice[c]=walk[c] && !forge2Inside(c) && Dungeon.level.heroFOV[c];
+        }
+        for(int c:breakupCells)choice[c]=false;
+        ForgeRehearsalRules.Paths paths=new ForgeRehearsalRules.Paths(w,walk,start,budget);
+        int[] cue=CUES[beat];
+        int a=paths.select(xy(cue[0],cue[1]),choice,lastPads,-1);
+        int b=paths.select(xy(cue[2],cue[3]),choice,lastPads,a);
+        require(a>=0 && b>=0 && a!=b && !lastPads.get(a) && !lastPads.get(b),
+                "Both new B shelves visible, reachable and separate from previous ones");
+        planned=paths.path(a);
+        require(planned.length==budget && paths.path(b).length<=budget,"Ordinary move budget verified for both shelves");
+        lastPads.clear();lastPads.set(a);lastPads.set(b);
+        currentWave=new ForgeRehearsalRules.Wave(beat,forgeLadder,w,a,b);
+        for(int k=0;k<2;k++){
+            crackedAt[k]=-1;
+            setRockFrame(pads[k],currentWave.rock[k],0);
+            Splash.at(currentWave.rock[k],0xB7A18B,3);
+        }
+        for(Image scrap:forge2Scraps)require(scrap.visible,"Scraps survive every non-final strike");
+        beatInputs=0;
+        setMode(RISE,now);
+        System.out.println("PLAN wave="+beat+" hero="+start+" reachable="+a+"/"+b
+                +" steps="+planned.length+"/"+paths.path(b).length+" path="+java.util.Arrays.toString(planned));
+    }
+
+    private void beginInput(long now) {
+        setMode(INPUT,now);
+        issueAt=now+(beat==0?280_000_000L:70_000_000L);
+    }
+    private void heroInput(long now) {
+        if(now<issueAt || !GameScene.chronoflowCanInteract())return;
+        if(pending) {
+            require(Dungeon.hero.pos==goal,"Input completed on planned hero cell");
+            float spent=gameClock()-beforeAction;
+            require(Math.abs(spent-1f)<.01f,"Each standard walk/wait costs exactly one game tick, got "+spent);
+            pending=false;beatInputs++;actions++;
+            if(currentWave.covers(goal)){
+                Dungeon.hero.sprite.place(goal);Dungeon.hero.sprite.y-=4;
+            }
+            if(beatInputs==ForgeRehearsalRules.INPUTS[beat]){
+                require(currentWave.covers(goal) && !forge2Inside(goal),"Hero on raised B outside local zone");
+                if(beat==0){forge2Actions=1;forge2Moved=true;}
+                setMode(beat==0?DESCEND:FORGE,now);
+            }else issueAt=now+145_000_000L;
+            return;
+        }
+        require(!Dungeon.hero.rooted && Dungeon.hero.paralysed==0,"Unaided demo input");
+        int p=beatInputs-(ForgeRehearsalRules.INPUTS[beat]-planned.length);
+        goal=p<0?Dungeon.hero.pos:planned[p];
+        beforeAction=gameClock();issuedAt=now;pending=true;
+        if(p<0){
+            // Deliberately spend the first spare action to exercise the two-step escape route.
+            waits++;Dungeon.hero.rest(false);
+        }else{
+            require(Dungeon.level.adjacent(Dungeon.hero.pos,goal) && previewDry(goal),"Legal single cell walking input");
+            walks++;GameScene.handleCell(goal);
+        }
+        issueAt=now+155_000_000L;
+    }
+    private void hitAnvil(long now) {
+        require(actions==ForgeRehearsalRules.AT[beat] &&
+                Math.abs(gameClock()-clockOrigin-actions)<.01f,"Real input gate at each anvil hit");
+        for(Image scrap:forge2Scraps)require(scrap.visible,"No scrap moves ahead of final blow");
+        forge2Kind=beat;forge2Impact(beat==0,now);
+        pulling=pickup.start(lastCycle,beat);
+        require(pulling==(lastCycle && beat==4),"Only stage ending blow may recall");
+        require(currentWave.advance(0,Dungeon.hero.pos)==ForgeRehearsalRules.Verdict.PENDING,"Clear of immediate contact");
+        setMode(WAVE,now);
+        System.out.println("HIT "+FORGE2_ELEMENT[beat]+" input="+actions+" engineTicks="+(gameClock()-clockOrigin)
+                +" hero="+Dungeon.hero.pos+" recall="+pulling);
+    }
+
+    private void moveScraps(float t){
+        // Use the three actual flight/ground pairs from the break at the start of the take.
+        for(int k=0;k<3;k++){
+            float u=(t-.22f-.17f*k)/.89f;
+            if(u<0)continue;
+            Image floor=breakupGround[k], air=breakupAir[k];
+            if(floor.visible){
+                floor.visible=false;air.visible=true;
+                Splash.at(breakupCells[k],0xD5B581,4);
+            }
+            if(!air.visible)continue;
+            u=Math.min(1f,u);
+            PointF a=cellCenter(breakupCells[k]),b=forge2HitPoint;
+            float lift=(float)Math.sin(Math.PI*u);
+            float q=u*u*(3f-2f*u);
+            float x=a.x+(b.x-a.x)*q+(k-1)*5f*lift;
+            float y=a.y+(b.y-a.y)*q-(19f+8f*k)*lift;
+            air.frame(breakupFilm.get(3*k+(u<.26f?2:u<.68f?1:0)));
+            air.angle=(k==1?-1f:1f)*230f*u;
+            air.scale.set(16f/24f*(1f-.58f*q*q));air.center(new PointF(x,y));
+            if(u>=1){
+                require(pickup.receive(k),"Each original module arrives exactly once");
+                air.visible=false;
+                Splash.at(forge2HitPoint,k==1?0x76BCBE:0xFFD08B,7);
+                Camera.main.shake(k==2?1.3f:.6f,.10f);
+            }
+        }
+    }
+
+    private void propagate(float t,long now){
+        float q=Math.min(1f,t/1.63f);
+        // Keep the near field readable. Distant portions pass offscreen at this fixed zoom.
+        float r=q<.62f ? .3f+7.7f*q/.62f : 8f+(fullWaveEnd-8f)*(q-.62f)/.38f;
+        if(q>=1)r=fullWaveEnd;
+        if(forge2Rings[beat].visible){
+            forge2Wave(beat,r,1f);
+            ForgeRehearsalRules.Verdict verdict=currentWave.advance(r,Dungeon.hero.pos);
+            require(verdict!=ForgeRehearsalRules.Verdict.EXPOSED,"Hero took a wave off the selected footing");
+            if(verdict==ForgeRehearsalRules.Verdict.COVERED){
+                shields++;
+                require(shields==beat+1,"One cover per wave");
+                System.out.println("COVER wave="+beat+" hero="+Dungeon.hero.pos+" radius="+r+" contacts="+shields);
+            }
+            if(q>=1){
+                checkFullWave(beat);forge2Rings[beat].visible=false;
+            }
+        }
+        for(int i=0;i<2;i++)if(!currentWave.intact[i] && pads[i].visible){
+            int cell=currentWave.rock[i];
+            if(crackedAt[i]<0){
+                crackedAt[i]=t;collapsed++;
+                Splash.at(cell,0xBCAB98,5);
+            }
+            float elapsed=t-crackedAt[i];
+            int f=elapsed<.115f?5:elapsed<.225f?6:7;
+            setRockFrame(pads[i],cell,f);
+            if(Dungeon.hero.pos==cell){
+                Dungeon.hero.sprite.place(cell);
+                Dungeon.hero.sprite.y-=f==5?4:f==6?2:0;
+            }
+            if(elapsed>=.33f)pads[i].visible=false;
+        }
+        if(t>.16f)forge2Pose(t<.29f?5:0,forge2Stand,-1,0);
+        if(pulling)moveScraps(t);
+        if(t<1.78f||pads[0].visible||pads[1].visible)return;
+        require(currentWave.shields==1&&currentWave.breaks==2,"Used and unused rock both break after contact");
+        if(beat<4){beat++;startRise(now);}
+        else setMode(FINISH,now);
+    }
+
+    private void tickContinuousForge(long now){
+        float t=(now-modeStart)/1_000_000_000f;
+        switch(mode){
+            case RISE:
+                int f=Math.min(4,(int)(t/.096f));
+                for(int k=0;k<2;k++)setRockFrame(pads[k],currentWave.rock[k],f);
+                if(t>.65f){
+                    if(beat==0){forge2Warn();setMode(LEAP,now);}
+                    else beginInput(now);
+                }
+                break;
+            case LEAP:
+                if(t<.25f)forge2Pose(1,forge2Launch,0,0);
+                else{
+                    if(!takeoff){takeoff=true;Splash.at(forge2Launch,0xAD9781,6);}
+                    float u=Math.min(1f,(t-.25f)/.54f);
+                    forge2Pose(2,forge2Launch,.75f*u,forge2Altitude*u*u);
+                    if(u>=1f){for(StillSprite s:forge2Body)s.visible=false;beginInput(now);}
+                }
+                break;
+            case INPUT:
+                if(pending && now-issuedAt>6_000_000_000L)throw new AssertionError("Input did not settle at "+goal+" from "+Dungeon.hero.pos);
+                heroInput(now);
+                break;
+            case DESCEND:
+                float u=Math.min(1f,t/.72f);
+                forge2Pose(u<.92f?3:5,forge2Stand,-1,(Camera.main.height*.58f+12f)*(1-u*u));
+                if(u>=1f)hitAnvil(now);
+                break;
+            case FORGE:
+                forge2Pose(t<.14f?0:t<.54f?4:5,forge2Stand,-1,0);
+                if(t>=.66f)hitAnvil(now);
+                break;
+            case WAVE:propagate(t,now);break;
+            case FINISH:
+                if(t<.65f)break;
+                require(!pending&&actions==13&&walks==9&&waits==4&&shields==5&&collapsed==10,"13 real inputs, 5 successful covers, 10 collapsed shelves");
+                require((rockFrameSeen&255)==255 && (forge2Rendered&127)==127&&forge2Strikes==4,"All rock and hammer poses exercised");
+                require(forge2Warnings.isEmpty() && pickup.complete()==lastCycle,"Warning reset and correct terminal salvage");
+                for(int i=0;i<3;i++)require(!breakupAir[i].visible && breakupGround[i].visible!=lastCycle,"No hidden extra salvaged objects");
+                require(Dungeon.depth==15 && Dungeon.hero.HP==forge2HP && Dungeon.level.mobs.size()==forge2Mobs &&
+                        Dungeon.level.heaps.valueList().size()==forge2Heaps,"No HP, heap, level or actor count changes");
+                require(java.util.Arrays.equals(forge2Map,Dungeon.level.map),"Standing shelves and scrap flight leave level terrain unchanged");
+                System.out.println("PASS full take: 3 original break events, 19 phase-change poses, locked camera, one leap, 5 impacts at ticks 1/4/7/10/13, "
+                     +"9 walks + 4 real waits, 5 guarded contacts, 10 collapsed B shelves, end-only three-piece recall, no HP/actor count/terrain/heap changes");
+                passed=true;Gdx.app.exit();break;
+            default:throw new AssertionError("Unknown cadence state");
+        }
+    }
+    private void captureContinuous(long now){
+        if(!sequence||now<nextShot)return;
+        if(takeStart==0)takeStart=now;
+        String part=stage==9?"break":stage==14?"rise":stage==18?(mode==FINISH?"end":FORGE2_ELEMENT[beat]):"scene";
+        screenshot(String.format("take-%04d-%06d-%s.png",shotIndex++,(now-takeStart)/1_000_000L,part));
+        nextShot=now+60_000_000L;
+    }
+
     @Override public void render() {
         super.render();
         if(failure!=null) throw new AssertionError("Real game exception",failure);
@@ -2948,6 +3218,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 if(next!=null && next.visible && next.isActive() && next.alpha()>=.99f) click(next);
                 return;
             }
+            if(sequence)captureContinuous(System.nanoTime());
             switch(stage) {
                 case 0:
                     if(!(Game.scene() instanceof TitleScene)) return;
@@ -2961,7 +3232,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    prepareRockPlatform();
+                    prepareContinuousTake();
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -3007,6 +3278,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 17:
                     animateRock(System.nanoTime());
+                    break;
+                case 18:
+                    tickContinuousForge(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
