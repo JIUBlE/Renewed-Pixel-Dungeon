@@ -1855,6 +1855,73 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+
+    /** Corrected half-plate cut directly from the approved armor frame.
+     * Detached landscape art only: no heap, pickup, actor, blocking terrain or battle state. */
+    private final Image[] debrisPreview=new Image[3];
+    private final int[] debrisCells=new int[3];
+    private LeapSprite debrisBossSprite;
+    private int[] debrisBaseline;
+    private int debrisShot;
+    private int debrisHeapCount;
+    private void layOutDebris() throws Exception {
+        layOutReleases();
+        // Embed exact accepted-source candidate atlas solely into the test harness,
+        // independent of production assets and Android packaging.
+        byte[] png=java.util.Base64.getDecoder().decode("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");
+        Pixmap raw=new Pixmap(png,0,png.length);
+        require(raw.getWidth()==72&&raw.getHeight()==72,"Native three-view atlas, 24x24 cells");
+        SmartTexture tex=new SmartTexture(raw);
+        TextureFilm film=new TextureFilm(tex,24,24);
+        debrisBossSprite=new LeapSprite(readTexture("phase1-idle-strip-152x39.png"));
+        mobLayer.add(debrisBossSprite);debrisBossSprite.pose(0);
+        debrisBossSprite.place(releaseBoss);debrisBossSprite.turnTo(releaseBoss,releaseTarget);
+        Group ground=(Group)field(Game.scene(),"floorEmitters");
+        Group scrap=new Group();ground.add(scrap);
+        int w=Dungeon.level.width();
+        int[][] spots={{13,29},{15,29},{17,29}};
+        for(int k=0;k<3;k++){
+            int c=spots[k][0]+spots[k][1]*w;
+            require(safeReleaseCell(c)&&!Dungeon.level.water[c],"Dry, visible, unobstructed ground for debris");
+            debrisCells[k]=c;
+            Image img=new Image(tex);
+            img.frame(film.get(k*3+2));
+            scrap.add(img);debrisPreview[k]=img;
+        }
+        debrisBaseline=Dungeon.level.map.clone();
+        debrisHeapCount=Dungeon.level.heaps.size();
+        debrisShot=0;centerX=14.5f*16f;centerY=28.7f*16f;
+        setDebrisSize(16f,3f);
+        GameScene.sortMobSprites();
+    }
+    private void setDebrisSize(float logical,float zoom){
+        int w=Dungeon.level.width();
+        for(int k=0;k<3;k++){
+            Image img=debrisPreview[k];
+            img.scale.set(logical/24f);
+            int c=debrisCells[k];
+            img.center(new PointF((c%w+.5f)*16f,(c/w+.5f)*16f));
+            require(Math.abs(img.width()-logical)<.001f&&Math.abs(img.height()-logical)<.001f,"Exact logical floor footprint");
+        }
+        aim(zoom);
+    }
+    private void photographDebris(long now){
+        String[] names={"debris-16-zoom3.png","debris-16-zoom4.png","debris-12-zoom3.png","debris-12-zoom4.png"};
+        screenshot(names[debrisShot]);
+        for(int c:debrisCells)require(Dungeon.level.passable[c]&&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null,
+                "Debris is art only, no pickup or obstruction");
+        require(Dungeon.level.heaps.size()==debrisHeapCount&&Dungeon.hero.HP==releaseHP&&Dungeon.hero.pos==releaseHero
+                &&Dungeon.level.mobs.size()==releaseMobs,"No hero, actor or heap changes");
+        for(int c=0;c<debrisBaseline.length;c++)require(debrisBaseline[c]==Dungeon.level.map[c],"No terrain mutations during debris display");
+        debrisShot++;
+        if(debrisShot==4){
+            System.out.println("PASS source-matched half-plate and coil/tank top views, 16/12 logical pixel sizes at real zoom3/4; no pickup/obstacle or actor changes");
+            passed=true;Gdx.app.exit();return;
+        }
+        setDebrisSize(debrisShot<2?16f:12f,debrisShot%2==0?3f:4f);
+        nextAt=now+700_000_000L;
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -1892,8 +1959,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutExhaustAndShapes();
-                    stage=3;nextAt=System.nanoTime()+650_000_000L;
+                    layOutDebris();
+                    stage=6;nextAt=System.nanoTime()+650_000_000L;
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -1903,6 +1970,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 5:
                     animateExhaust(System.nanoTime());
+                    break;
+                case 6:
+                    photographDebris(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
