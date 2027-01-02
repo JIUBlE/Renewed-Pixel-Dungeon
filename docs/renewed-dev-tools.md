@@ -8,6 +8,6 @@ Version 1: restore HP/hunger or set HP to 1, add 1000 gold or one strength, crea
 
 ## Title and project info
 
-The title screen uses English lettering using the existing pixel font and the existing fire animation on either side (24 frames, original frame geometry, red-orange-gold palette with preserved alpha), a two-column mobile/four-column landscape menu, and no support/development donation button. Changes and news describe only the Renewed project, bundled locally; the upstream automatic update/news service is not used for Renewed. About puts JIUBlE's independent project attribution first, and retains all upstream author, contributor, music, artwork and sound credit information and licensing.
+The title screen uses the approved original English antique-gold serif pixel-art wordmark (native 160×35 landscape, 92×51 portrait) and the existing fire animation on either side (24 frames, original frame geometry, red-orange-gold palette with preserved alpha), a two-column mobile/four-column landscape menu, and no support/development donation button. Changes and news describe only the Renewed project, bundled locally; the upstream automatic update/news service is not used for Renewed. About puts JIUBlE's independent project attribution first, and retains all upstream author, contributor, music, artwork and sound credit information and licensing.
 
 Keep release and test signing/app identities separate. No production release or change of default generation is implied.

@@ -1,6 +1,6 @@
 /*
  * Independent Renewed title composition. GPL-3.0-or-later.
- * Uses the project's existing pixel font and fire animation assets.
+ * Uses the approved original Renewed wordmark and existing fire animation assets.
  */
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
@@ -10,12 +10,12 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.watabou.gltextures.SmartTexture;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.glwrap.Texture;
-import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Component;
 
 public final class RenewedTitleBanner extends Component {
     private final Fireball leftFlame, rightFlame;
-    private final BitmapText top, bottom, topShadow, bottomShadow;
+    private final Image logo;
 
     public RenewedTitleBanner(boolean landscape, int availableWidth) {
         int w = Math.min(availableWidth, landscape ? 260 : 174);
@@ -26,29 +26,14 @@ public final class RenewedTitleBanner extends Component {
         // Preserve their geometry, native scale, mirroring and animation.
         add(leftFlame);
         add(rightFlame);
-        topShadow = text("RENEWED", 0x48202A);
-        bottomShadow = text("PIXEL DUNGEON", 0x48202A);
-        top = text("RENEWED", 0xF4D69A);
-        bottom = text("PIXEL DUNGEON", 0xE2BD83);
-        float center = Math.max(48, w - 2 * (int)leftFlame.width() + 12);
-        float topScale = Math.max(1, Math.min(3, (float)Math.floor(center / top.width())));
-        float bottomScale = Math.max(1, Math.min(2, (float)Math.floor(center / bottom.width())));
-        top.scale.set(topScale);
-        topShadow.scale.set(topScale);
-        bottom.scale.set(bottomScale);
-        bottomShadow.scale.set(bottomScale);
-        add(topShadow);
-        add(bottomShadow);
-        add(top);
-        add(bottom);
-        setSize(w, Math.max(leftFlame.height()+2, top.height()+bottom.height()+10));
-    }
-
-    private static BitmapText text(String label, int color) {
-        BitmapText text = new BitmapText(label, PixelScene.pixelFont);
-        text.measure();
-        text.hardlight(color);
-        return text;
+        // The approved serif wordmark has a two-line landscape and a three-line
+        // portrait arrangement. Both are native low-resolution transparent artwork.
+        logo = new Image(landscape ? "interfaces/renewed-title-landscape.png"
+                : "interfaces/renewed-title-portrait.png");
+        float clearWidth = Math.max(48, w - 2 * (leftFlame.width()-15));
+        logo.scale.set(Math.min(1f, clearWidth/logo.width()));
+        add(logo);
+        setSize(w, Math.max(leftFlame.height()+2, logo.height()+8));
     }
 
     // Recolour only the source RGB pixels. Alpha, atlas dimensions and UVs remain identical.
@@ -84,23 +69,15 @@ public final class RenewedTitleBanner extends Component {
     }
 
     @Override protected void layout() {
-        if (top == null) return;
-        float topY = y+(height-top.height()-bottom.height()-3)/2;
-        top.x = x+(width-top.width())/2;
-        top.y = topY;
-        bottom.x = x+(width-bottom.width())/2;
-        bottom.y = topY+top.height()+3;
+        if (logo == null) return;
+        logo.x = x+(width-logo.width())/2;
+        logo.y = y+(height-logo.height())/2;
         leftFlame.x = x;
         leftFlame.y = y+height-leftFlame.height();
         rightFlame.x = x+width-rightFlame.width();
         rightFlame.y = y+height-rightFlame.height();
-        PixelScene.align(top);
-        PixelScene.align(bottom);
+        PixelScene.align(logo);
         PixelScene.align(leftFlame);
         PixelScene.align(rightFlame);
-        topShadow.x = top.x+1;
-        topShadow.y = top.y+1;
-        bottomShadow.x = bottom.x+1;
-        bottomShadow.y = bottom.y+1;
     }
 }

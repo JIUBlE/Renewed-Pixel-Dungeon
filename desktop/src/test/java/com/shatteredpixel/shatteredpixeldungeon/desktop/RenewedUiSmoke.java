@@ -44,7 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
-import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
@@ -168,16 +168,15 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
         RenewedTitleBanner banner=find(Game.scene(),RenewedTitleBanner.class);
         List<Fireball> flames=new ArrayList<>();
         List<StyledButton> buttons=new ArrayList<>();
-        boolean renewed=false, dungeon=false;
+        Image logo=null;
         for (Gizmo g:children(banner)) {
             if (g instanceof Fireball) flames.add((Fireball) g);
-            if (g instanceof BitmapText) {
-                BitmapText txt=(BitmapText)g;
-                renewed |= "RENEWED".equals(txt.text()) && txt.font()==PixelScene.pixelFont;
-                dungeon |= "PIXEL DUNGEON".equals(txt.text()) && txt.font()==PixelScene.pixelFont;
-            }
+            if (g instanceof Image && !(g instanceof Fireball)) logo=(Image)g;
         }
-        check(renewed && dungeon,"English title uses existing pixel font");
+        String logoPath=landscape?"interfaces/renewed-title-landscape.png":"interfaces/renewed-title-portrait.png";
+        check(logo!=null && logo.texture==TextureCache.get(logoPath)
+                && logo.texture.width==(landscape?160:92) && logo.texture.height==(landscape?35:51),
+                "approved serif title uses the native pixel-art asset for this orientation");
         check(flames.size()==2 && flames.get(0).texture==flames.get(1).texture
                 && !flames.get(0).flipHorizontal && flames.get(1).flipHorizontal,
                 "two native mirrored fireball animations share only a recolour texture");
@@ -253,13 +252,23 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                                 && field(g,"cl")==HeroClass.WARRIOR) {click((Component)g); break;}
                     }
                     check(GamesInProgress.selectedClass==HeroClass.WARRIOR,"actual hero button selects warrior");
-                    click((Component)field(Game.scene(),"btnOptions"));
                     advanceTo(3);
                     break;
-                case 3:
-                    click((Component)field(field(Game.scene(),"optionsPane"),"challengeButton"));
+                case 3: {
+                    Component pane=(Component)field(Game.scene(),"optionsPane");
+                    if(!pane.visible) {
+                        click((Component)field(Game.scene(),"btnOptions"));
+                        nextAt=System.nanoTime()+500_000_000L;
+                        break;
+                    }
+                    check(pane.active,"game options actually opened");
+                    StyledButton challenge=(StyledButton)field(pane,"challengeButton");
+                    check(challenge.visible && challenge.isActive(),"actual challenge button visible and active");
+                    screenshot("renewed-03a-game-options.png");
+                    click(challenge);
                     advanceTo(4);
                     break;
+                }
                 case 4: {
                     WndChallenges w=find(Game.scene(),WndChallenges.class);
                     CheckBox toggle=(CheckBox)field(w,"testMode");
