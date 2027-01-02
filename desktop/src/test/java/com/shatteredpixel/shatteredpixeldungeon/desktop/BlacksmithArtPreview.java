@@ -13,6 +13,13 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.watabou.utils.PointF;
+import java.util.ArrayList;
+import java.util.List;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Effects;
@@ -47,7 +54,7 @@ import java.util.Set;
 /**
  * Isolated desktop-only art acceptance screenshot.
  * Runs a real INDEV test save and the real floor-15 GameScene; art stand-ins
- * use the actual CharSprite renderer, are not actors; terrain fixture and effects are confined to the disposable test profile.
+ * use the actual CharSprite renderer, are not actors; terrain fixture, two real movement scenarios and native buffs are confined to the disposable test profile.
  */
 public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private static volatile Throwable failure;
@@ -57,16 +64,16 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private final long deadline = System.nanoTime() + 150_000_000_000L;
     private long nextAt;
     private int stage;
-    private ActivationSprite activation;
+    private LeapSprite leaper;
     private Group mobLayer;
-    private int motionCell, impactCell;
-    private final Set<Integer> rockRing=new HashSet<>();
-    private final Set<Integer> impactFloor=new HashSet<>();
-    private final Set<Integer> changed=new HashSet<>();
+    private int startCell,targetCell,phase,completedActions,expectedHeroCell,captureFrame;
+    private boolean hitScenario;
+    private long phaseAt,captureAt;
+    private final List<TargetedCell> markers=new ArrayList<>();
+    private final Set<Integer> threatened=new HashSet<>();
+    private final Set<Integer> affected=new HashSet<>();
     private int[] beforeImpact;
-    private int heroHP, pulseRadius=-1, captureFrame;
-    private long began, impactAt, captureAt;
-    private Image pressureWave;
+    private int heroHP;
     private float centerX, centerY;
     private final Set<Integer> used = new HashSet<>();
 
@@ -142,20 +149,23 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
 
     /** Real MovieClip animation; an unlinked stand-in only. */
-    private static final class ActivationSprite extends MobSprite {
-        private final Animation activation;
-        ActivationSprite(Object tex) {
+    private static final class LeapSprite extends MobSprite {
+        private final TextureFilm film;
+        LeapSprite(Object tex) {
             texture(tex);
-            TextureFilm film = new TextureFilm(texture,38,39);
+            film=new TextureFilm(texture,38,39);
             scale.set(25f/38f,26f/39f);
             renderShadow=true;
-            activation=new Animation(6,false).frames(film,0,0,1,2,2,3,4,5,5);
-            frame(film.get(0));
             paused=true;
+            pose(0);
         }
-        void start() { paused=false; play(activation,true); }
-        int index() { return curFrame; }
-        boolean ended() { return finished; }
+        void pose(int index) { frame(film.get(index)); }
+        void flight(int from,int to,float progress,float altitude) {
+            PointF a=worldToCamera(from),b=worldToCamera(to);
+            point(new PointF(a.x+(b.x-a.x)*progress,a.y+(b.y-a.y)*progress-altitude));
+            shadowOffset=.25f+altitude/scale.y;
+            turnTo(from,to);
+        }
     }
 
     private StillSprite armor(Object tex, int w, int h, int frame) {
@@ -201,152 +211,203 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         return cell;
     }
 
-    private boolean dryFloor(int terrain) {
-        return terrain==Terrain.EMPTY || terrain==Terrain.EMPTY_DECO || terrain==Terrain.EMPTY_SP;
-    }
-
     private void layOut() throws Exception {
         require(Dungeon.depth==15 && Dungeon.level instanceof CavesBossLevel,
                 "Actual floor-15 caves boss map loaded");
         require(RenewedTestMode.active() && !Dungeon.level.locked, "Disposable INDEV test save, no fight");
-        int w=Dungeon.level.width(), x=16, y=25;
-        // Test-only rehearsal fixture. Preserve stairs, special terrain, traps, heaps and actors.
-        for(int yy=y-6;yy<=y+6;yy++) {
-            for(int xx=x-9;xx<=x+9;xx++) {
-                int cell=xx+yy*w, t=Dungeon.level.map[cell];
-                if((t==Terrain.WALL || t==Terrain.WALL_DECO || t==Terrain.WATER)
-                        && CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(cell))
-                        && Actor.findChar(cell)==null && Dungeon.level.heaps.get(cell)==null)
-                    Level.set(cell,Terrain.EMPTY);
-            }
+        int w=Dungeon.level.width(),start=Dungeon.hero.pos,x=start%w,y=start/w;
+        // Test fixture: a dry rehearsal lane. Only original ordinary wall/water cells, no actors,
+        // heaps, entrances, exits or other special tiles are touched.
+        for(int yy=y-5;yy<=y+5;yy++) for(int xx=x-6;xx<=x+7;xx++) {
+            if(xx<1||yy<1||xx>=w-1||yy>=Dungeon.level.height()-1) continue;
+            int cell=xx+yy*w,t=Dungeon.level.map[cell];
+            if((t==Terrain.WALL||t==Terrain.WALL_DECO||t==Terrain.WATER)
+                    && CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(cell))
+                    && Actor.findChar(cell)==null && Dungeon.level.heaps.get(cell)==null)
+                Level.set(cell,Terrain.EMPTY);
         }
-        // Fixed, deliberately built stone barrier around rehearsal area. Leave two passage gaps
-        // and never designate an entrance, exit, existing special terrain, or occupied cell.
-        for(int yy=y-4;yy<=y+4;yy++) for(int xx=x-4;xx<=x+4;xx++) {
-            if(xx!=x-4 && xx!=x+4 && yy!=y-4 && yy!=y+4) continue;
-            if(xx==x && (yy==y-4 || yy==y+4)) continue;
-            int cell=xx+yy*w, t=Dungeon.level.map[cell];
-            if(!dryFloor(t) || Actor.findChar(cell)!=null || Dungeon.level.heaps.get(cell)!=null) continue;
-            rockRing.add(cell);
-            Level.set(cell,Terrain.WALL);
-        }
-        require(rockRing.size()>=24, "Prepared fixed rock-wall rehearsal ring");
         Dungeon.level.cleanWalls();
         GameScene.updateMap();
         Dungeon.hero.viewDistance=14;
         Dungeon.observe();
         GameScene.updateFog();
+        require(Dungeon.level.passable[start+1] && Dungeon.level.passable[start+2] &&
+                Dungeon.level.passable[start+3] && Dungeon.level.passable[start+3+w],
+                "Four normal adjacent rehearsal movement cells");
         mobLayer=(Group)field(Game.scene(),"mobs");
-        SmartTexture act=readTexture("phase1-activation-strip-228x39.png");
-        require(act.width==228 && act.height==39, "Six native 38x39 key poses");
-        activation=new ActivationSprite(act);
-        require(Math.abs(activation.width()-25f)<.001f && Math.abs(activation.height()-26f)<.001f,
-                "Approved logical bounds");
-        motionCell=show(mobLayer,activation,x+1,y+1,"activation at center");
-        impactCell=motionCell+1;
-        // Three dry floor cells immediately at the hammer head receive a visibly persistent
-        // original decorative stone/rubble tile. No hazardous terrain, no other flooring changes.
-        for(int cell:new int[]{impactCell,impactCell-w,impactCell+w}) {
-            if(dryFloor(Dungeon.level.map[cell]) && !rockRing.contains(cell)
-                        && Actor.findChar(cell)==null && Dungeon.level.heaps.get(cell)==null) {
-                impactFloor.add(cell);
-                Level.set(cell,Terrain.EMPTY);
-            }
-        }
-        require(impactFloor.contains(impactCell), "Hammer head has dry unoccupied impact tile");
-        Dungeon.level.cleanWalls();
-        GameScene.updateMap();
-        Dungeon.observe();
-        GameScene.updateFog();
-        GameScene.sortMobSprites();
+        SmartTexture tex=readTexture("phase1-leap-strip-266x39.png");
+        require(tex.width==266 && tex.height==39,"Seven native 38x39 frames");
+        leaper=new LeapSprite(tex);
+        require(Math.abs(leaper.width()-25f)<.001f && Math.abs(leaper.height()-26f)<.001f,
+                "Same approved logical bounds");
+        startCell=show(mobLayer,leaper,x-3,y,"leap preview from west");
         centerX=(x+.5f)*16f;
         centerY=(y+.5f)*16f;
         aim(4f);
+        GameScene.sortMobSprites();
+    }
+
+    private boolean inImpact(int cell) {
+        int w=Dungeon.level.width();
+        return Math.abs(cell%w-targetCell%w)<=1 && Math.abs(cell/w-targetCell/w)<=1;
+    }
+
+    private void beginScenario(boolean hit,long now) {
+        hitScenario=hit;
+        targetCell=Dungeon.hero.pos;
         beforeImpact=Dungeon.level.map.clone();
         heroHP=Dungeon.hero.HP;
-        System.out.println("PASS: prepared "+rockRing.size()+" fixed dry wall cells; "+impactFloor.size()+" impact floor cells.");
-    }
-
-    private int radius(int cell) {
-        int w=Dungeon.level.width();
-        int dx=cell%w-impactCell%w,dy=cell/w-impactCell/w;
-        return (int)Math.ceil(Math.sqrt(dx*dx+dy*dy));
-    }
-
-    private void startImpact(long now) throws Exception {
-        impactAt=now;
-        // Actual native visual layers and particle emitters. This is an isolated scene, no damage.
-        pressureWave=Effects.get(Effects.Type.RIPPLE);
-        int w=Dungeon.level.width();
-        pressureWave.x=(impactCell%w)*16f;
-        pressureWave.y=(impactCell/w)*16f;
-        pressureWave.origin.set(8,8);
-        pressureWave.scale.set(.5f);
-        pressureWave.hardlight(0xC8BDA8);
-        pressureWave.alpha(.55f);
-        ((Group)field(Game.scene(),"ripples")).add(pressureWave);
-        Camera.main.shake(2.4f,.30f);
-        CellEmitter.get(impactCell).burst(Speck.factory(Speck.ROCK),15);
-        CellEmitter.center(impactCell).burst(Speck.factory(Speck.FORGE),12);
-        Splash.at(impactCell,0xC2B19A,11);
-        for(int cell:impactFloor) {
-            require(Dungeon.level.map[cell]==Terrain.EMPTY, "Impact floor was preapproved dry ground");
-            Level.set(cell,Terrain.EMPTY_DECO);
-            changed.add(cell);
-            GameScene.updateMap(cell);
-            CellEmitter.get(cell).burst(Speck.factory(Speck.ROCK),4);
+        completedActions=0;
+        captureFrame=0;
+        captureAt=now;
+        phase=0;
+        phaseAt=now;
+        threatened.clear();
+        affected.clear();
+        markers.clear();
+        int w=Dungeon.level.width(),x=targetCell%w,y=targetCell/w;
+        for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++) {
+            int cell=(x+dx)+(y+dy)*w;
+            require(Dungeon.level.insideMap(cell),"Entire 3x3 warning in map");
+            threatened.add(cell);
         }
-        System.out.println("IMPACT: frame 5, real floor decoration changed at "+impactCell);
+        require(threatened.size()==9 && inImpact(targetCell) && !inImpact(targetCell+2),
+                "3x3 is exactly center and eight neighbors, two ordinary steps escape");
+        leaper.pose(0);
+        leaper.flight(startCell,targetCell,0,0);
+        // Center native red target marker; eight dimmer native markers show the exact hit footprint.
+        for(int cell:threatened) {
+            TargetedCell marker=GameScene.targetedCell(cell,4f); // preview lifetime; explicit removal at impact
+            require(marker!=null,"Native TargetedCell");
+            if(cell!=targetCell) marker.hardlight(0xB86666);
+            markers.add(marker);
+        }
+        centerX=(x+.25f)*16f; // frame boss, hero and landing center in both scenarios
+        centerY=(y-1f)*16f;
+        aim(3f);
+        GameScene.sortMobSprites();
+        System.out.println("SCENARIO "+(hit?"inside":"escape")+" fixed landing center="+targetCell);
     }
 
-    private void pulse(long now) {
-        float elapsed=(now-impactAt)/1_000_000_000f;
-        int target=Math.min(10,(int)(elapsed/.115f));
-        while(pulseRadius<target) {
-            pulseRadius++;
-            // Native stone dust on a discontinuous circular front; actual rocks crumble on contact.
-            int w=Dungeon.level.width(),ix=impactCell%w,iy=impactCell/w;
-            for(int yy=iy-pulseRadius;yy<=iy+pulseRadius;yy++) {
-                for(int xx=ix-pulseRadius;xx<=ix+pulseRadius;xx++) {
-                    if(xx<1||yy<1||xx>=w-1||yy>=Dungeon.level.height()-1) continue;
-                    int cell=xx+yy*w;
-                    if(radius(cell)!=pulseRadius) continue;
-                    if(rockRing.contains(cell) && !changed.contains(cell)) {
-                        require(Dungeon.level.map[cell]==Terrain.WALL,"Only recorded wall cells crumble");
-                        Level.set(cell,Terrain.EMPTY_DECO);
-                        changed.add(cell);
-                        GameScene.updateMap(cell);
-                        CellEmitter.get(cell).burst(Speck.factory(Speck.ROCK),8);
-                        Splash.at(cell,0xAFA08C,6);
-                    } else if(Dungeon.level.passable[cell] && !Dungeon.level.water[cell] &&
-                              ((xx+yy)&1)==0 && pulseRadius<=8) {
-                        Splash.at(cell,0xA79B89,2);
-                    }
+    private void changePhase(int next,long now) { phase=next;phaseAt=now; }
+
+    private void capture(long now) {
+        if(now>=captureAt) {
+            screenshot(String.format("%s-%02d.png",hitScenario?"hit":"escape",captureFrame++));
+            captureAt=now+100_000_000L;
+        }
+    }
+
+    private void issueMove(int next,long now,int nextPhase) {
+        require(GameScene.chronoflowCanInteract(),"Real hero at input gate");
+        require(Dungeon.level.adjacent(Dungeon.hero.pos,next) && Dungeon.level.passable[next]
+                && Actor.findChar(next)==null && Dungeon.level.heaps.get(next)==null,"Legal one-cell ordinary movement");
+        expectedHeroCell=next;
+        GameScene.handleCell(next);
+        changePhase(nextPhase,now);
+    }
+
+    private void land(long now) {
+        require(completedActions==2,"Landing only after two actual hero actions");
+        for(TargetedCell marker:markers) {
+            synchronized(TargetedCell.cells) {TargetedCell.cells.remove(marker.pos);}
+            marker.killAndErase();
+        }
+        for(int cell:threatened) {
+            require(inImpact(cell),"Particles limited to exact 3x3");
+            affected.add(cell);
+            CellEmitter.get(cell).burst(Speck.factory(Speck.ROCK),cell==targetCell?11:4);
+            Splash.at(cell,0xAD9E8D,cell==targetCell?9:4);
+        }
+        CellEmitter.center(targetCell).burst(Speck.factory(Speck.FORGE),9);
+        Camera.main.shake(2.5f,.28f);
+        leaper.pose(5);
+        leaper.flight(startCell,targetCell,1,0);
+        GameScene.sortMobSprites();
+        boolean actuallyHit=inImpact(Dungeon.hero.pos);
+        require(actuallyHit==hitScenario,"Actual player's destination classifies expected hit or miss");
+        if(actuallyHit) {
+            // Isolated visual/behavior prototype only. No damage/balance choice or production attack.
+            Buff.prolong(Dungeon.hero,Paralysis.class,3f);
+            BuffIndicator.refreshHero();
+            require(Dungeon.hero.paralysed>0 && Dungeon.hero.buff(Paralysis.class)!=null,
+                    "Actual native paralysis applied to hero inside region");
+            CellEmitter.center(Dungeon.hero.pos).burst(Speck.factory(Speck.PARALYSIS),8);
+        } else {
+            require(Dungeon.hero.paralysed==0 && Dungeon.hero.buff(Paralysis.class)==null,
+                    "Escaped hero receives no paralysis");
+        }
+        require(affected.equals(threatened),"Exactly the warned nine cells receive impact particles");
+        for(int i=0;i<beforeImpact.length;i++) require(Dungeon.level.map[i]==beforeImpact[i],
+                "Leap effects never alter real terrain");
+        require(Dungeon.hero.HP==heroHP,"No HP damage assigned in visual-only preview");
+        System.out.println("PASS: two real actions; "+(actuallyHit?"inside hero paralysed":"outside hero not paralysed")+
+                "; all nine cells resolved exactly once, no terrain mutation.");
+        changePhase(7,now);
+    }
+
+    private void animateScenario(long now) {
+        float t=(now-phaseAt)/1_000_000_000f;
+        // High-altitude wait is a state, not a timed jump that lands before the player acts.
+        switch(phase) {
+            case 0:
+                leaper.pose(1);leaper.flight(startCell,targetCell,0,0);
+                if(t>.23f) changePhase(1,now);
+                break;
+            case 1:
+                float u=Math.min(1f,t/.43f);
+                leaper.pose(u<.5f?2:3);
+                leaper.flight(startCell,targetCell,u,54f*(1-(1-u)*(1-u)));
+                if(u>=1f) changePhase(2,now);
+                break;
+            case 2:
+                if(t>.45f && GameScene.chronoflowCanInteract()) issueMove(targetCell+1,now,3);
+                break;
+            case 3:
+                if(GameScene.chronoflowCanInteract() && Dungeon.hero.pos==expectedHeroCell) {
+                    completedActions=1;
+                    require(inImpact(Dungeon.hero.pos),"After first ordinary step, hero still in footprint");
+                    System.out.println("PASS: first actual hero move, still inside");
+                    changePhase(4,now);
                 }
-            }
-            Dungeon.level.cleanWalls();
-            Dungeon.observe();
-            GameScene.updateFog();
+                break;
+            case 4:
+                if(t>.48f && GameScene.chronoflowCanInteract()) {
+                    int next=hitScenario?targetCell+1+Dungeon.level.width():targetCell+2;
+                    issueMove(next,now,5);
+                }
+                break;
+            case 5:
+                if(GameScene.chronoflowCanInteract() && Dungeon.hero.pos==expectedHeroCell) {
+                    completedActions=2;
+                    changePhase(6,now);
+                }
+                break;
+            case 6:
+                if(t<.20f) break;
+                float v=Math.min(1f,(t-.20f)/.26f);
+                leaper.pose(4);
+                leaper.flight(startCell,targetCell,1,54f*(1-v*v));
+                if(v>=1) land(now);
+                break;
+            case 7:
+                if(t>.42f){leaper.pose(6);leaper.flight(startCell,targetCell,1,0);}
+                if(t>1.2f) {
+                    capture(now);
+                    if(!hitScenario) {
+                        startCell=targetCell;
+                        beginScenario(true,now);
+                    } else {
+                        require(Dungeon.hero.buff(Paralysis.class)!=null,"Paralysis still active before test exit");
+                        passed=true;
+                        Gdx.app.exit();
+                    }
+                    return;
+                }
+                break;
+            default: throw new AssertionError("Unknown leap preview phase "+phase);
         }
-        if(pressureWave!=null && pressureWave.alive) {
-            if(elapsed>=.78f) pressureWave.killAndErase();
-            else {
-                pressureWave.scale.set(.5f+elapsed*12f);
-                pressureWave.alpha(.43f*(1-elapsed/.78f));
-            }
-        }
-    }
-
-    private void verifyImpact() {
-        require(changed.containsAll(rockRing) && changed.containsAll(impactFloor),
-                "Every predetermined rock and impact ground tile changed");
-        for(int i=0;i<beforeImpact.length;i++) {
-            if(changed.contains(i)) require(Dungeon.level.map[i]==Terrain.EMPTY_DECO && Dungeon.level.passable[i],
-                    "Changed tile is permanent traversable rubble");
-            else require(Dungeon.level.map[i]==beforeImpact[i],"No unapproved terrain changed: "+i);
-        }
-        require(Dungeon.hero.HP==heroHP, "Opening impact did not harm hero");
-        System.out.println("PASS: "+rockRing.size()+" wall tiles became traversable; all other map tiles and hero HP unchanged.");
+        capture(now);
     }
 
     private void aim(float zoom) {
@@ -390,30 +451,13 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("ground-before.png");
-                    began=System.nanoTime();
-                    captureAt=began;
-                    activation.start();
+                    if(!GameScene.chronoflowCanInteract()) return;
+                    beginScenario(false,System.nanoTime());
                     stage=4;
                     nextAt=0;
                     break;
                 case 4:
-                    long now=System.nanoTime();
-                    if(impactAt==0 && activation.index()>=5) startImpact(now);
-                    if(impactAt!=0) pulse(now);
-                    if(now>=captureAt) {
-                        screenshot(String.format("ground-%02d.png",captureFrame++));
-                        captureAt=now+100_000_000L;
-                    }
-                    if(impactAt!=0 && now-impactAt>1_650_000_000L && activation.ended()) {
-                        verifyImpact();
-                        advance(5);
-                    }
-                    break;
-                case 5:
-                    screenshot("ground-after.png");
-                    passed=true;
-                    Gdx.app.exit();
+                    animateScenario(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
