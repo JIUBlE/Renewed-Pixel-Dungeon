@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch;
@@ -107,7 +108,7 @@ public final class RenewedTestMode {
         // Never bypass a sealed boss fight or use RETURN while time is rewinding.
         if (!ready() || Dungeon.level.locked || depth < 1 || depth > 25
                 || (Dungeon.branch == 0 && depth == Dungeon.depth)) return false;
-        ChronoflowManual.boundary("record_cancelled");
+        Level.beforeTransition();
         InterlevelScene.returnDepth = depth;
         InterlevelScene.returnBranch = 0;
         InterlevelScene.returnPos = -1;
