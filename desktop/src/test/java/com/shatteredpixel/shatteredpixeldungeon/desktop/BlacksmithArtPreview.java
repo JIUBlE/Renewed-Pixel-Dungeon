@@ -1889,7 +1889,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             scrap.add(img);debrisPreview[k]=img;
         }
         debrisBaseline=Dungeon.level.map.clone();
-        debrisHeapCount=Dungeon.level.heaps.size();
+        debrisHeapCount=Dungeon.level.heaps.valueList().size();
         debrisShot=0;centerX=14.5f*16f;centerY=28.7f*16f;
         setDebrisSize(16f,3f);
         GameScene.sortMobSprites();
@@ -1910,7 +1910,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         screenshot(names[debrisShot]);
         for(int c:debrisCells)require(Dungeon.level.passable[c]&&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null,
                 "Debris is art only, no pickup or obstruction");
-        require(Dungeon.level.heaps.size()==debrisHeapCount&&Dungeon.hero.HP==releaseHP&&Dungeon.hero.pos==releaseHero
+        require(Dungeon.level.heaps.valueList().size()==debrisHeapCount&&Dungeon.hero.HP==releaseHP&&Dungeon.hero.pos==releaseHero
                 &&Dungeon.level.mobs.size()==releaseMobs,"No hero, actor or heap changes");
         for(int c=0;c<debrisBaseline.length;c++)require(debrisBaseline[c]==Dungeon.level.map[c],"No terrain mutations during debris display");
         debrisShot++;
