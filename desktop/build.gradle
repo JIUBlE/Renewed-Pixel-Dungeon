@@ -150,7 +150,7 @@ tasks.register('renewedUiSmoke', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass.set('com.shatteredpixel.shatteredpixeldungeon.desktop.RenewedUiSmoke')
-    systemProperty 'Specification-Version', appVersionName
+    systemProperty 'Specification-Version', appVersionName + '-INDEV'
     systemProperty 'Implementation-Version', appVersionCode
     systemProperty 'chronoflow.screenshots', layout.buildDirectory.dir('chronoflow-graphical').get().asFile.absolutePath
     if (osName.contains('mac')) {
