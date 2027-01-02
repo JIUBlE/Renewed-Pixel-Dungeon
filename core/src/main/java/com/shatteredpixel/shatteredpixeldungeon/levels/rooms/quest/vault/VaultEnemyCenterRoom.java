@@ -72,6 +72,7 @@ public class VaultEnemyCenterRoom extends VaultRoom {
 			if (nextToEntry && !(enemy instanceof VaultSkeleton || enemy instanceof VaultDM100)){
 				valid = false;
 			}
+			if(plannedRewardTier()>0 && VaultLevel.rewardMobTier(enemy)!=plannedRewardTier())valid=false;
 			if (!valid){
 				toReturn.add(enemy.getClass());
 			}
@@ -125,7 +126,7 @@ public class VaultEnemyCenterRoom extends VaultRoom {
 			tier = 3;
 		}
 
-		Item treasure = ((VaultLevel)level).createEquipment(tier);
+		Item treasure = ((VaultLevel)level).fixedEquipment(this,tier);
 		level.drop(treasure, level.pointToCell(c)).type = Heap.Type.CHEST;
 
 	}
@@ -139,3 +140,4 @@ public class VaultEnemyCenterRoom extends VaultRoom {
 		return super.canPlaceItem(p, l);
 	}
 }
+

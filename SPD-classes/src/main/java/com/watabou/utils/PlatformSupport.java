@@ -37,6 +37,9 @@ import java.io.OutputStream;
 import java.util.HashMap;
 
 public abstract class PlatformSupport {
+	/** Optional, platform-native offline search view. Default to the game window. */
+	public boolean openRenewedSeedSearch(){return false;}
+
 	
 	public abstract void updateDisplaySize();
 
@@ -237,3 +240,4 @@ public abstract class PlatformSupport {
 	}
 
 }
+

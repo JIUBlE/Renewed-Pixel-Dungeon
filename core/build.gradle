@@ -91,5 +91,5 @@ tasks.register('seedVaultReference', JavaExec) {
     workingDir = file('src/main/assets')
     args file("${buildDir}/seed-vault-v5.tsv").absolutePath,
             project.findProperty('vaultCount') ?: '10000',
-            project.findProperty('vaultPhysicalCount') ?: '128'
+            project.findProperty('vaultPhysicalCount') ?: '10000'
 }

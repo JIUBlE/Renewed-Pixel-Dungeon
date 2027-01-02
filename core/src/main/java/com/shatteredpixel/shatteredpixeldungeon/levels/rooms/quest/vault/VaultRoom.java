@@ -31,6 +31,15 @@ import com.watabou.utils.Reflection;
 import java.util.ArrayList;
 
 public abstract class VaultRoom extends StandardRoom {
+	// Nonzero only during R5 generation. Higher-tier planned encounters may not
+	// connect directly to the entrance; the legacy builder remains unchanged.
+	private int rewardTier;
+	public void planRewardTier(int tier){rewardTier=tier;}
+	public int plannedRewardTier(){return rewardTier;}
+	@Override public boolean canConnect(Room room){
+		return (rewardTier<=1 || !room.isEntrance()) && super.canConnect(room);
+	}
+
 
 	//always 'large', with a static size of 9x9 internally
 
@@ -93,3 +102,4 @@ public abstract class VaultRoom extends StandardRoom {
 	}
 
 }
+

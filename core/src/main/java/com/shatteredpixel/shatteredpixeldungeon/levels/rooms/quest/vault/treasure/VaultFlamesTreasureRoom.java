@@ -84,10 +84,7 @@ public class VaultFlamesTreasureRoom extends VaultTreasureRoom {
 			Painter.drawInside(level, this, entrance(), 2, Terrain.EMPTY);
 		}
 
-		treasureItem = ((VaultLevel) level).findT3SolveItem();
-		if (treasureItem == null) {
-			treasureItem = ((VaultLevel) level).createConsumabe(2);
-		}
+		treasureItem = ((VaultLevel)level).puzzleReward(this,2);
 		if (Random.Int(2) == 0){
 			level.drop(treasureItem, treasurePositions[treasureIdx-1]);
 			level.drop(new DwarfToken(), treasurePositions[treasureIdx+1]);
@@ -96,7 +93,7 @@ public class VaultFlamesTreasureRoom extends VaultTreasureRoom {
 			level.drop(treasureItem, treasurePositions[treasureIdx+1]);
 		}
 
-		level.addItemToSpawn(new PotionOfPurity());
+		((VaultLevel)level).puzzleAid(new PotionOfPurity());
 
 		entrance().set(Door.Type.REGULAR);
 

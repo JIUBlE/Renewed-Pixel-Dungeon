@@ -53,13 +53,17 @@ public final class SeedVaultReference {
                     Level level=Dungeon.newLevel();ArrayList<Item> items=new ArrayList<>();
                     for(Heap heap:level.heaps.valueList())items.addAll(heap.items);
                     Map<String,Integer> obtained=counts(items);
-                    for(Map.Entry<String,Integer> e:expected.entrySet())
-                        if(obtained.getOrDefault(e.getKey(),0)<e.getValue())throw new AssertionError("missing Vault guaranteed reward "+seed+" "+e);
+                    if(!expected.equals(obtained)){
+                        Map<String,Integer> missing=new HashMap<>(expected);
+                        obtained.forEach((k,v)->missing.merge(k,-v,Integer::sum));
+                        missing.values().removeIf(v->v==0);
+                        throw new AssertionError("Vault exact actual mismatch "+seed+" signed delta "+missing);
+                    }
                     actual++;
                 }
             }
         }
-        System.out.println("VAULT_BASE_PHYSICAL seeds="+actual+" missing=0 scope=guaranteed-room-rewards");
+        System.out.println("VAULT_FULL_PHYSICAL seeds="+actual+" missing=0 extra=0 scope=all-initial-heaps");
     }
     public static void main(String[] args)throws Exception{
         Path output=Path.of(args[0]).toAbsolutePath();int count=Integer.parseInt(args[1]),physical=Integer.parseInt(args[2]);

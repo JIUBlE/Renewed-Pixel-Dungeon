@@ -95,11 +95,11 @@ public final class WndRenewedSeedSearch extends Window {
         });
     }
     private static String[] scopeNames(){
-        return new String[]{local("主线","Main"),local("矿洞保底","Mine supplies"),local("金库保底","Vault supplies"),local("全部已验证","All verified")};
+        return new String[]{local("主线","Main"),local("矿洞保底","Mine supplies"),local("金库预生成","Vault loot"),local("全部已验证","All verified")};
     }
     private void pickScope(){
         ShatteredPixelDungeon.scene().addToFront(new WndOptions(local("来源范围","Source scope"),
-                local("矿洞食物；金库固定装备与补给。战斗、布局条件及库存／饰物变化不计入。","Mine food and guaranteed Vault gear/supplies only. Combat, layout conditions and inventory/trinket changes excluded."),
+                local("矿洞食物；金库初始掉落与任务奖励。战斗及库存／饰物变化不计入。","Mine food and initial Vault loot, including quest rewards. Combat and inventory/trinket changes excluded."),
                 scopeNames()){
             @Override protected void onSelect(int value){
                 scope=value;

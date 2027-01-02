@@ -88,6 +88,18 @@ impl WorldPlan{
         self.state.fixture()
     }
 }
+/// The final Vault room uses six rewards drawn from the run-global decks.
+pub(super) fn imp_rewards(seed:u64)->Result<(u32,Vec<ItemRecord>),String>{
+    let mut plan=WorldPlan::new(seed);
+    while plan.depth<=19{
+        let depth=plan.depth;let mut imp=None;
+        plan.visit_floor(false,|source|{
+            if source.name=="Imp"{imp=Some(source.items.unwrap_or(&[]).to_vec());true}else{false}
+        })?;
+        if let Some(items)=imp{return Ok((depth,items))}
+    }
+    Err("no Imp rewards".into())
+}
 /// Transparent reference implementation: scan all 20 floors, excluding duplicated
 /// pre-container/initial-supply views. No JNI, no Java, no seed database.
 /// Typed item records avoid per-item serialization; do not confuse with the
@@ -132,8 +144,15 @@ pub fn matches_scoped(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u3
     }
     if matches!(scope,SearchScope::VaultBase|SearchScope::AllVerified)&&first<=19&&last>=17&&
         matches!(target.category,WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR|WAND|RING|POTION|SCROLL|SEED|STONE|FOOD){
-        let m=super::side::vault_base(seed)?;
+        let m=super::side::vault_local(seed)?;
         if first<=m.depth&&m.depth<=last&&predicate(&m.items){return Ok(true)}
+    }
+    // Imp rewards are already tested by Main / AllVerified. Only a Vault-only
+    // query needs them separately, and only for the six eligible gear classes.
+    if scope==SearchScope::VaultBase&&first<=19&&last>=17&&
+        matches!(target.category,ARTIFACT|RING|WAND|WEP_T4|WEP_T5|MIS_T4|MIS_T5|ARMOR){
+        let (depth,items)=imp_rewards(seed)?;
+        if first<=depth&&depth<=last&&predicate(&items){return Ok(true)}
     }
     Ok(false)
 }

@@ -2,89 +2,77 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>革新寻种 · Renewed Seed Search</title>
-<style>
-*{box-sizing:border-box}
-:root{--renewed-gate:url('assets/gate.png');--renewed-watch:url('assets/watch.png')}
-body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#e7ebe1}
-main{margin:0 auto;padding:22px 18px 48px}
-header{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center}
-.brand{max-width:100%}
-h1,h2,p{margin:0} h1{line-height:1.12} h2{font-size:19px;margin-bottom:12px}
-.eyebrow{display:block;margin-top:8px}.sub{margin-top:7px;color:#c2c9c2}
-nav{display:flex;border-bottom:1px solid;margin:19px 0 14px}
-nav button{border:none;background:none;cursor:pointer;font:inherit;min-height:42px;font-weight:600}
-nav .on{border-bottom:2px solid #82dbbf}
-.panel{padding:20px;min-height:220px}
-.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
-.field{margin:0 0 15px;display:grid;gap:6px}
-.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;padding:10px 12px;border:1px solid;border-radius:3px}
-button{border:1px solid #5d6c64;border-radius:3px}
-.cta{width:100%;font-weight:700;padding:11px 12px;margin-top:12px;cursor:pointer}
-.item{display:flex;align-items:center;gap:10px;background:#171f24;padding:12px;border:1px solid #45514b;margin-bottom:12px}
-.item img{width:32px;height:32px;image-rendering:pixelated}
-.item strong{display:block}
-.muted{color:#b1bcb6;font-size:13px}
-.status{background:#171f24;border-left:3px solid #82dbbf;padding:10px 12px;margin-top:14px}
-.status strong{color:#b9f7db}
-.output{margin-top:13px;border-top:1px solid #454c50}
-.output div{display:flex;justify-content:space-between;gap:15px;padding:8px 0;flex-wrap:wrap}
-code{font:14px ui-monospace,monospace;color:#ffd17a;overflow-wrap:anywhere}
-[hidden]{display:none!important}
-@media(max-width:720px){.layout,.fields{grid-template-columns:1fr}.panel{padding:16px}nav{gap:4px}main{padding:12px}.brand{min-width:0}}
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>革新寻种</title>
 <link rel="stylesheet" href="theme.css">
+<script defer src="search.js"></script>
 </head>
-<body><main>
-<header><div class="brand"><h1>革新寻种</h1><span class="eyebrow">RENEWED SEED SEARCH</span><p class="sub">专为革新的像素地牢设计</p></div></header>
-<nav aria-label="功能">
-<button type="button" aria-selected="true" class="on" data-tab="search">查种</button>
-<button type="button" aria-selected="false" data-tab="inspect">随机流诊断</button>
-</nav>
-<section id="search" class="layout">
-<div class="panel">
-<h2>筛选物品</h2>
-<div class="item"><img src="assets/watch.png" alt=""><div><strong>时光洪流怀表</strong><span class="muted">神器</span></div></div>
-<div class="fields">
-<label class="field">目标楼层起点<input type="number" min="1" max="24" value="1"></label>
-<label class="field">目标楼层终点<input type="number" min="1" max="24" value="4"></label>
-</div>
-<button type="button" class="cta" disabled>等待完整规则验收</button>
-<p class="renewed-preview-note">真实查种功能尚未开启；当前是独立界面原型，不提供模拟中奖结果。</p>
-</div>
-<div class="panel"><h2>搜索结果</h2><p class="muted">尚无结果。完整物品预测和实际掉落验证通过后，此处显示匹配种子。</p>
-<div class="status"><strong>规则版本 3 · 实验阶段</strong></div></div>
+<body>
+<main>
+<header>
+  <div class="brand"><span class="eyebrow" data-t="brandSub">RENEWED PIXEL DUNGEON</span><h1 data-t="title">革新寻种</h1><p data-t="subtitle">在进入地牢之前，寻找你的命运。</p></div>
+  <img class="emblem" src="assets/gate.png" alt="">
+  <button class="close" id="close" aria-label="Close" type="button">×</button>
+</header>
+<div class="topline"><span class="engine"><i></i><span id="engineStatus" data-t="loading">正在连接 Rust 引擎</span></span><span>R5</span></div>
+<div class="layout">
+<section class="panel controls">
+  <h2 data-t="conditions">查种条件</h2>
+  <form id="form">
+    <div class="item">
+      <div class="item-icon" id="itemIcon"><img src="assets/watch.png" alt=""></div>
+      <div class="item-meta"><span data-t="target">目标物品</span><strong id="targetName">时光洪流怀表</strong><small id="targetCategory" data-t="artifact">神器</small></div>
+    </div>
+    <div class="fields">
+      <label data-t-label="category"><span data-t="category">物品类别</span><select id="category"></select></label>
+      <label><span data-t="item">选择物品</span><select id="item"></select></label>
+    </div>
+    <div class="presets" aria-label="Presets">
+      <button type="button" id="presetWatch"><img src="assets/watch.png" alt=""><span data-t="watch">时光洪流怀表</span></button>
+      <button type="button" id="presetArtifact" data-t="earlyArtifacts">时间沙漏</button>
+    </div>
+    <div class="divider"></div>
+    <label><span data-t="source">掉落范围</span>
+      <select id="scope"><option value="0" data-t="main">主线楼层</option><option value="1" data-t="mine">矿洞</option><option value="2" data-t="vault">金库预生成奖励</option><option value="3" data-t="all">全部已验证来源</option></select>
+    </label>
+    <div class="floor-row" role="group" aria-label="Floor presets">
+      <button type="button" data-floor="1,4" data-t="region1">下水道</button>
+      <button type="button" data-floor="6,9" data-t="region2">监狱</button>
+      <button type="button" data-floor="11,14" data-t="region3">洞穴</button>
+      <button type="button" data-floor="16,19" data-t="region4">都市</button>
+      <button type="button" data-floor="21,24" data-t="region5">魔域</button>
+      <button type="button" data-floor="1,24" data-t="whole">全层</button>
+    </div>
+    <div class="fields">
+      <label><span data-t="first">起始楼层</span><input id="first" type="number" min="1" max="24" value="1" required></label>
+      <label><span data-t="last">结束楼层</span><input id="last" type="number" min="1" max="24" value="4" required></label>
+    </div>
+    <div class="fields equip">
+      <label><span data-t="level">最低强化等级</span><select id="level"></select></label>
+      <label class="check"><input id="uncursed" type="checkbox" checked><span data-t="uncursed">无诅咒</span></label>
+    </div>
+    <div class="divider"></div>
+    <div class="fields">
+      <label><span data-t="start">起始种子（数字）</span><input id="start" type="number" min="0" max="5429503678975" value="0" required inputmode="numeric"></label>
+      <label><span data-t="count">扫描数量</span><select id="count"><option value="10000">10,000</option><option value="100000" selected>100,000</option><option value="1000000">1,000,000</option></select></label>
+    </div>
+    <button class="cta" id="run" type="submit" disabled data-t="search">开始寻种</button>
+    <p id="error" class="error" role="alert" hidden></p>
+  </form>
 </section>
-<section id="inspect" class="layout" hidden>
-<div class="panel"><h2>房间随机流诊断</h2>
-<form id="diagnose"><label class="field">楼层种子（十六进制）<input required id="seed" value="0123456789abcdef" pattern="(?:0[xX])?[0-9a-fA-F]{1,16}" autocomplete="off" spellcheck="false"></label>
-<label class="field">房间序号<input required id="ordinal" type="number" min="0" max="4294967295" step="1" value="0"></label>
-<button class="cta">计算随机流</button></form>
-<p class="muted">诊断使用本地整数算法，只展示随机流，不将其解释为物品掉落。</p></div>
-<div class="panel"><h2>诊断结果</h2><div id="results" class="output" aria-live="polite"></div></div>
+<section class="panel results">
+  <div class="section-head"><h2 data-t="results">搜索结果</h2><span id="stateTag" class="state" data-t="ready">等待搜索</span></div>
+  <div class="rate"><span data-t="speed">实时搜索速度</span><strong id="rate">0</strong><small data-t="seedsSec">种子 / 秒</small></div>
+  <div class="metrics"><div><span data-t="scanned">已扫描</span><strong id="scanned">0</strong></div><div><span data-t="hits">匹配种子</span><strong id="hits">0</strong></div></div>
+  <div class="meter" role="progressbar" aria-label="Search progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="meter"></div></div>
+  <div class="meter-label"><span id="fraction">0%</span><span id="elapsed">0.0s</span></div>
+  <div id="resultList" class="result-list"><p class="empty" data-t="empty">开始查询后，匹配种子会出现在这里。</p></div>
+  <button id="continue" class="secondary" type="button" hidden data-t="next">继续扫描下一批</button>
+  <p class="note" data-t="profile">R5 · 战士 · 无挑战 · 无饰物。结果为已验证的预生成来源，不包含战斗与玩家动态掉落。最多显示前 32 个匹配种子。</p>
 </section>
+</div>
 </main>
-<script type="module">
-const mask64=(1n<<64n)-1n, mask48=(1n<<48n)-1n, mult=0x5deece66dn;
-const wrap=x=>x&mask64, hex=x=>x.toString(16).padStart(16,'0');
-function rng(seed){for(const shift of [32n,29n,32n])seed=wrap((seed^(seed>>shift))*0xbea225f9eb34556dn);let state=((seed^(seed>>29n))^mult)&mask48;
- function bits(){state=(state*mult+11n)&mask48;return state>>16n}
- return ()=>{const hi=bits()<<32n;let low=bits();if(low>=0x80000000n)low-=0x100000000n;return wrap(hi+low)}}
-function diagnose(){
- const raw=document.getElementById('seed').value.trim().replace(/^0x/i,'');
- const floor=BigInt('0x'+raw), ordinal=BigInt(document.getElementById('ordinal').value);
- const select=floor^0x524f4f4d53454c32n, reward=floor^0x524f4f4d4c4f4f32n^wrap(0x9e3779b97f4a7c15n*(ordinal+1n));
- const next=rng(reward), target=document.getElementById('results');target.replaceChildren();
- for(const [label,value] of [['房间选择种子',select],['奖励种子',reward],['随机数 1',next()],['随机数 2',next()]]){
-  const row=document.createElement('div'), name=document.createElement('span'), code=document.createElement('code');
-  name.textContent=label;code.textContent=hex(value);row.append(name,code);target.append(row)
- }
-}
-document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{
- document.querySelectorAll('[data-tab]').forEach(b=>{const active=b===button;b.classList.toggle('on',active);b.setAttribute('aria-selected',String(active));document.getElementById(b.dataset.tab).hidden=!active});
- if(button.dataset.tab==='inspect')diagnose()
-}));
-document.getElementById('diagnose').addEventListener('submit',e=>{e.preventDefault();diagnose()});
-</script></body></html>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

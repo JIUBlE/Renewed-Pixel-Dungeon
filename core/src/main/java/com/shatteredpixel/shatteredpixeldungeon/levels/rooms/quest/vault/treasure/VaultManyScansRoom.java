@@ -80,7 +80,7 @@ public class VaultManyScansRoom extends VaultTreasureRoom {
 		level.drop(treasureItem, c.x + w*c.y + PathFinder.NEIGHBOURS8[Random.Int(PathFinder.NEIGHBOURS8.length)]);
 		level.drop(new DwarfToken(), c.x + w*c.y + PathFinder.NEIGHBOURS8[Random.Int(PathFinder.NEIGHBOURS8.length)]);
 
-		level.addItemToSpawn(new PotionOfInvisibility());
+		((VaultLevel)level).puzzleAid(new PotionOfInvisibility());
 
 	}
 

@@ -38,6 +38,12 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class VaultQuadrantsRoom extends VaultRoom {
+	private int safeCorner=-1;
+	public void planSafeCorner(int corner){safeCorner=corner;}
+	private Point rewardCorner(){
+		return new Point(safeCorner==0||safeCorner==3?left+2:right-2,
+				safeCorner<=1?top+2:bottom-2);
+	}
 
 	@Override
 	public void paint(Level level) {
@@ -70,6 +76,8 @@ public class VaultQuadrantsRoom extends VaultRoom {
 			}
 		}
 
+		if(plannedRewardTier()>0 && spawnPositions.isEmpty())
+			throw new IllegalStateException("Planned Vault encounter has no safe corner");
 		if (!spawnPositions.isEmpty()) {
 			boolean nextToEntry = false;
 			for (Room r : connected.keySet()){
@@ -88,8 +96,9 @@ public class VaultQuadrantsRoom extends VaultRoom {
 				if (nextToEntry && !(enemy instanceof VaultSkeleton || enemy instanceof VaultDM100)){
 					valid = false;
 				}
+				if(plannedRewardTier()>0 && VaultLevel.rewardMobTier(enemy)!=plannedRewardTier())valid=false;
 				if (!valid){
-					toReturn.add(enemy.getClass());
+				toReturn.add(enemy.getClass());
 				}
 			} while (!valid);
 
@@ -123,7 +132,7 @@ public class VaultQuadrantsRoom extends VaultRoom {
 				tier = 3;
 			}
 
-			Item treasure = ((VaultLevel)level).createEquipment(tier);
+			Item treasure = ((VaultLevel)level).fixedEquipment(this,tier);
 			int treasurePos = enemy.pos;
 			if (enemyCorner.x < c.x){
 				treasurePos--;
@@ -143,7 +152,9 @@ public class VaultQuadrantsRoom extends VaultRoom {
 	@Override
 	public boolean canConnect(Point p) {
 		Point c = center();
-		return c.x != p.x && c.y != p.y && super.canConnect(p);
+		return c.x != p.x && c.y != p.y && (safeCorner<0 || Point.distance(rewardCorner(),p)>3)
+				&& super.canConnect(p);
 	}
 
 }
+

@@ -34,7 +34,7 @@ fn run() -> Result<(), String> {
         let seed=args[1].parse::<u64>().map_err(|_|"invalid seed")?;
         if seed>=renewed_seed_search::natural::source::world::TOTAL_SEEDS{return Err("invalid seed".into())}
         let m=renewed_seed_search::natural::source::side::vault_base(seed)?;
-        println!("VAULT_BASE seed={seed} depth={} branch=1 scope=guaranteed-room-rewards",m.depth);
+        println!("VAULT_BASE seed={seed} depth={} branch=1 scope=all-initial-vault-heaps",m.depth);
         for item in m.items{println!("{} +{} cursed={} quantity={}",item.name,item.level,item.cursed,item.quantity);}
         return Ok(())
     }
@@ -46,7 +46,7 @@ fn run() -> Result<(), String> {
         for item in m.food{println!("{} +{} cursed={} quantity={}",item.name,item.level,item.cursed,item.quantity);}
         return Ok(())
     }
-    if args.len()==9 && args[0]=="search-range" {
+    if (args.len()==9 && args[0]=="search-range") || (args.len()==10 && args[0]=="search-scoped") {
         use renewed_seed_search::natural::{ItemId,source::world};
         let target=ItemId::parse(&args[1]).ok_or("unknown item ID")?;
         let min=args[2].parse::<u8>().map_err(|_|"level")?;
@@ -57,9 +57,10 @@ fn run() -> Result<(), String> {
         let count=args[7].parse::<u64>().map_err(|_|"count")?;
         let workers=args[8].parse::<usize>().map_err(|_|"threads")?;
         let begin=std::time::Instant::now();
-        let (hits,examples)=world::scan_range(target,min,uncursed,first,last,start,count,workers)?;
+        let scope=if args.len()==10{world::SearchScope::parse(args[9].parse::<i32>().map_err(|_|"invalid scope")?).ok_or("invalid scope")?}else{world::SearchScope::Regular};
+        let (hits,examples)=world::scan_scoped(target,min,uncursed,first,last,start,count,workers,scope)?;
         let seconds=begin.elapsed().as_secs_f64();
-        println!("BENCH_RANGE start={start} count={count} floors={first}-{last} threads={workers} item={} matches={hits} seconds={seconds:.6} seeds_per_second={:.0}",target.name(),count as f64/seconds);
+        println!("BENCH_RANGE scope={scope:?} start={start} count={count} floors={first}-{last} threads={workers} item={} matches={hits} seconds={seconds:.6} seeds_per_second={:.0}",target.name(),count as f64/seconds);
         println!("first_matches={examples:?}");
         return Ok(())
     }

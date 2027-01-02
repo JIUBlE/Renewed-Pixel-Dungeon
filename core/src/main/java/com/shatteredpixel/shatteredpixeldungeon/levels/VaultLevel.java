@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultDM100;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultDM200;
@@ -42,6 +43,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.VaultBeacon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
@@ -95,6 +99,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStr
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultAlternatingFireRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultEnemyCenterRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultQuadrantsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultEntranceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultRoom;
@@ -169,9 +175,10 @@ public class VaultLevel extends CityLevel {
 		if(!renewedVault())throw new IllegalStateException("R5 only");
 		resetRenewedLoot();
 		populateInitialLoot();
-		initRooms();
 		ArrayList<Item> result=new ArrayList<>(itemsToSpawn);
+		initRooms();
 		result.addAll(guaranteedRewards);
+		result.addAll(Imp.Quest.rewardOptions); // final room actually places these quest rewards
 		return result;
 	}
 	private void populateInitialLoot(){
@@ -201,45 +208,86 @@ public class VaultLevel extends CityLevel {
 		prepareGuaranteedRewards(rooms);
 		return rooms;
 	}
-	/**
-	 * Reserve fixed-tier items in source order, not paint order. The existing
-	 * shared indices, class exclusions, level and enchantment rules still
-	 * apply; later enemy-dependent rooms draw from the remaining pools.
-	 * Puzzle aid placement stays as before, including relocation by findPrizeItem.
-	 */
+	/** The plan owns every catalog reward before building the grid. */
 	private void prepareGuaranteedRewards(ArrayList<Room> rooms){
-		for(Room room:rooms){
-			int gear=-1, consumable=-1;
-			if(room instanceof VaultAlternatingFireRoom)gear=0;
-			else if(room instanceof VaultTokensRoom){gear=3;consumable=3;}
-			else if(room instanceof VaultTreasureRoom){
-				if(room instanceof VaultFlamePathRoom || room instanceof VaultLaserTreasureRoom
-						|| room instanceof VaultCircleScanTreasureRoom)gear=1;
-				else if(room instanceof VaultSingleEnemyTreasureRoom || room instanceof VaultBookcaseTreasureRoom
-						|| room instanceof VaultFlamesTreasureRoom){
-					gear=2;
-					if(room instanceof VaultSingleEnemyTreasureRoom)consumable=2;
-				}else{gear=3;consumable=3;}
+		FloorContentPlan.inStream(BranchContentPlan.vaultEncounterSeed(Dungeon.seedCurDepth()),()->{
+			for(Room room:rooms){
+				if(room instanceof VaultEnemyCenterRoom || room instanceof VaultQuadrantsRoom){
+					// Approximate the original entrance-adjusted tier mix: 50/25/25.
+					int roll=Random.Int(4);
+					((VaultRoom)room).planRewardTier(roll<2?1:roll);
+					if(room instanceof VaultQuadrantsRoom)((VaultQuadrantsRoom)room).planSafeCorner(Random.Int(4));
+				}else if(room instanceof VaultSimpleEnemyTreasureRoom){
+					((VaultRoom)room).planRewardTier(2+Random.Int(2));
+				}
 			}
+			return null;
+		});
+		ArrayList<Room> prizeRooms=new ArrayList<>();
+		for(Room room:rooms){
+			int gear=-1;
+			if(room instanceof VaultAlternatingFireRoom)gear=0;
+			else if(room instanceof VaultTokensRoom){gear=3;prizeRooms.add(room);}
+			else if(room instanceof VaultTreasureRoom){
+				gear=treasureTier(room);prizeRooms.add(room);
+			}else if(room instanceof VaultRoom && ((VaultRoom)room).plannedRewardTier()>0)
+				gear=((VaultRoom)room).plannedRewardTier();
 			if(gear>=0){
 				Item item=createEquipment(gear);
 				fixedEquipment.put(room,item);
 				guaranteedRewards.add(item);
 			}
-			if(consumable>=0){
-				Item item=createConsumabe(consumable);
-				fixedConsumables.put(room,item);
-				guaranteedRewards.add(item);
-			}
-			// These aids are already placed by the corresponding room painter.
-			// List their unconditional supply here without spawning duplicates.
-			if(room instanceof VaultBookcaseTreasureRoom)guaranteedRewards.add(new PotionOfLiquidFlame());
-			if(room instanceof VaultFlamesTreasureRoom)guaranteedRewards.add(new PotionOfPurity());
-			if(room instanceof VaultManyScansRoom)guaranteedRewards.add(new PotionOfInvisibility());
-			if(room instanceof VaultHardLaserTreasureRoom)guaranteedRewards.add(new StoneOfBlink());
 		}
+		// Simulate the old random puzzle supply ordering in a separate stream.
+		// A solve aid can only be moved, not duplicated. Unused aids become floor loot.
+		FloorContentPlan.inStream(BranchContentPlan.vaultPuzzleSeed(Dungeon.seedCurDepth()),()->{
+			Random.shuffle(prizeRooms);
+			ArrayList<Item> available=new ArrayList<>();
+			for(Room room:prizeRooms){
+				int tier=room instanceof VaultTokensRoom?3:treasureTier(room);
+				boolean puzzle=tier==1 || room instanceof VaultBookcaseTreasureRoom || room instanceof VaultFlamesTreasureRoom;
+				Item reward;
+				if(puzzle&&!available.isEmpty())reward=available.remove(Random.Int(available.size()));
+				else{
+					reward=createConsumabe(tier);
+					guaranteedRewards.add(reward);
+				}
+				fixedConsumables.put(room,reward);
+				Item aid=null;
+				if(room instanceof VaultManyScansRoom)aid=new PotionOfInvisibility();
+				if(room instanceof VaultHardLaserTreasureRoom)aid=new StoneOfBlink();
+				if(aid!=null){available.add(aid);guaranteedRewards.add(aid);}
+				if(room instanceof VaultBookcaseTreasureRoom){Item i=new PotionOfLiquidFlame();addItemToSpawn(i);guaranteedRewards.add(i);}
+				if(room instanceof VaultFlamesTreasureRoom){Item i=new PotionOfPurity();addItemToSpawn(i);guaranteedRewards.add(i);}
+			}
+			for(Item i:available)addItemToSpawn(i);
+			return null;
+		});
 		guaranteedRewards.add(new PotionOfHealing()); // createItems, entrance area
+		// Fixed quest props are still placed by their owners; audit their exact units.
+		guaranteedRewards.add(new VaultBeacon().quantity(2));
+		for(Room room:rooms)if(room instanceof VaultTreasureRoom
+				&& !(room instanceof VaultSingleEnemyTreasureRoom)
+				&& !(room instanceof VaultMultipleEnemyTreasureRoom))guaranteedRewards.add(new DwarfToken());
+		guaranteedRewards.add(new ImpStatue());
 	}
+	private int treasureTier(Room room){
+		if(room instanceof VaultFlamePathRoom || room instanceof VaultLaserTreasureRoom
+				|| room instanceof VaultCircleScanTreasureRoom)return 1;
+		if(room instanceof VaultSingleEnemyTreasureRoom || room instanceof VaultBookcaseTreasureRoom
+				|| room instanceof VaultFlamesTreasureRoom)return 2;
+		if(room instanceof VaultManyScansRoom || room instanceof VaultMultipleEnemyTreasureRoom
+				|| room instanceof VaultHardLaserTreasureRoom)return 3;
+		throw new IllegalArgumentException("Unexpected Vault reward room "+room.getClass().getSimpleName());
+	}
+	/** The older generation retains its original paint-time puzzle choices. */
+	public Item puzzleReward(Room room,int tier){
+		if(renewedVault())return fixedConsumable(room,tier);
+		Item item=tier==1?findT2SolveItem():findT3SolveItem();
+		return item==null?createConsumabe(tier):item;
+	}
+	public void puzzleAid(Item item){if(!renewedVault())addItemToSpawn(item);}
+
 	public Item fixedEquipment(Room room,int tier){
 		if(!renewedVault())return createEquipment(tier);
 		Item item=fixedEquipment.remove(room);
@@ -642,6 +690,13 @@ public class VaultLevel extends CityLevel {
 		}
 		//if we can't find a T2 solve, try to place a T3 solve instead (instead of having it be floor loot)
 		return findT3SolveItem();
+	}
+
+	public static int rewardMobTier(Mob enemy){
+		if(enemy instanceof Elemental)return 3;
+		for(Class<? extends Mob> c:T3Mobs)if(c.equals(enemy.getClass()))return 3;
+		for(Class<? extends Mob> c:T2Mobs)if(c.equals(enemy.getClass()))return 2;
+		return 1;
 	}
 
 	public static Class<?extends Mob>[] T1Mobs = new Class[]{

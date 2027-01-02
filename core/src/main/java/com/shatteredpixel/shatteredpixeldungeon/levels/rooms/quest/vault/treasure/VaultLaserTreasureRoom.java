@@ -149,10 +149,7 @@ public class VaultLaserTreasureRoom extends VaultTreasureRoom {
 		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,1);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
-		treasureItem = ((VaultLevel) level).findT2SolveItem();
-		if (treasureItem == null){
-			treasureItem = ((VaultLevel)level).createConsumabe(1);
-		}
+		treasureItem = ((VaultLevel)level).puzzleReward(this,1);
 		do {
 			treasurePos = level.pointToCell(Random.element(itemPlace.getPoints()));
 		} while (level.heaps.get(treasurePos) != null);

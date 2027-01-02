@@ -167,7 +167,7 @@ public class VaultHardLaserTreasureRoom extends VaultTreasureRoom {
 		} while (level.heaps.get(treasurePos) != null);
 		level.drop(new DwarfToken(), treasurePos);
 
-		level.addItemToSpawn(new StoneOfBlink());
+		((VaultLevel)level).puzzleAid(new StoneOfBlink());
 	}
 }
 

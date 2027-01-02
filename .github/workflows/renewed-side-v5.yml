@@ -44,7 +44,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Run Vault guaranteed supply and physical sample
+      - name: Run full Vault plan and 10000 actual builds
         run: sh ./gradlew --no-daemon --stacktrace :core:seedVaultReference
-      - name: Compare guaranteed Vault room rewards on 10000 seeds
+      - name: Compare every initial Vault item on 10000 seeds
         run: RENEWED_VAULT_VECTORS="$PWD/core/build/seed-vault-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_vault_base_10000 -- --ignored --nocapture
+      - name: Benchmark exact Vault and all-verified searches
+        run: |
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-scoped StoneOfBlink 0 any 17 19 0 1000000 "$(nproc)" 2
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-scoped WandOfFireblast 2 uncursed 17 19 0 1000000 "$(nproc)" 2
+          cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-scoped ChronoflowPocketWatch 0 uncursed 1 24 0 1000000 "$(nproc)" 3

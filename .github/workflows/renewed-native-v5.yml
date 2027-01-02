@@ -4,6 +4,8 @@ on:
     branches: [feature/content-plan-v2]
     paths:
       - 'seed-search/**'
+      - 'android/**'
+      - 'SPD-classes/src/main/java/com/watabou/utils/PlatformSupport.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/RenewedSeedSearch.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/DungeonSeed.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/windows/WndRenewedSeedSearch.java'
@@ -32,6 +34,8 @@ jobs:
           javac -d "$RUNNER_TEMP/jni-classes" seed-search/native/tests/RenewedSeedSearch.java
           WATCH_SLOT="$(python3 -c 'import re; s=open("seed-search/src/catalog.rs").read(); l=next(x for x in s.splitlines() if "ChronoflowPocketWatch" in x); print(re.findall(r"\x22([^\x22]+)\x22",l.split("primary:")[0]).index("ChronoflowPocketWatch"))')"
           java -Djava.library.path="$PWD/seed-search/target/native-linux" -cp "$RUNNER_TEMP/jni-classes" com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch "$WATCH_SLOT"
+      - name: Check offline frontend JavaScript
+        run: node --check seed-search/ui/search.js
       - name: Compile actual game UI
         run: sh ./gradlew --no-daemon --stacktrace :core:compileJava
       - uses: actions/upload-artifact@v4
@@ -71,6 +75,9 @@ jobs:
           unzip -Z1 "$APK" > "$RUNNER_TEMP/entries"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             grep -Fx "lib/$ABI/librenewed_seed_search.so" "$RUNNER_TEMP/entries"
+          done
+          for ASSET in index.html search.js theme.css assets/gate.png assets/watch.png sprites/items.png custom/items_custom.png; do
+            grep -Fx "assets/$ASSET" "$RUNNER_TEMP/entries"
           done
           mkdir -p dist
           cp "$APK" dist/Renewed-Pixel-Dungeon-R5-SeedSearch-INDEV.apk

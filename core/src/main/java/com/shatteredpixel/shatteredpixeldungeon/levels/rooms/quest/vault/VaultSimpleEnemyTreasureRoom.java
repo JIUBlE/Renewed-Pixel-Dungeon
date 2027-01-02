@@ -92,6 +92,9 @@ public class VaultSimpleEnemyTreasureRoom extends VaultRoom {
 					toReturn.add(enemy.getClass());
 				}
 			}
+			if(valid && plannedRewardTier()>0 && VaultLevel.rewardMobTier(enemy)!=plannedRewardTier()){
+				valid=false;toReturn.add(enemy.getClass());
+			}
 		} while (!valid);
 		for (Class<?extends Mob> cls : toReturn){
 			((VaultLevel) level).returnMob(cls);
@@ -113,7 +116,7 @@ public class VaultSimpleEnemyTreasureRoom extends VaultRoom {
 			tier = 3;
 		}
 
-		Item treasure = ((VaultLevel)level).createEquipment(tier);
+		Item treasure = ((VaultLevel)level).fixedEquipment(this,tier);
 		level.drop(treasure, treasurePos).type = Heap.Type.CHEST;
 
 		for (Door door : connected.values()) {
@@ -135,3 +138,4 @@ public class VaultSimpleEnemyTreasureRoom extends VaultRoom {
 	}
 
 }
+

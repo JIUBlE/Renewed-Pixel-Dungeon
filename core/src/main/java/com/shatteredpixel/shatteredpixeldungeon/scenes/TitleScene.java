@@ -146,7 +146,7 @@ public class TitleScene extends PixelScene {
 					ShatteredPixelDungeon.scene().addToFront(new com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage(
 							com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch.local(
 									"此构建未包含兼容的 Rust 查种引擎。","This build has no compatible Rust search engine.")));
-				} else {
+				} else if (!com.watabou.noosa.Game.platform.openRenewedSeedSearch()) {
 					ShatteredPixelDungeon.scene().addToFront(new com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch());
 				}
 			}
