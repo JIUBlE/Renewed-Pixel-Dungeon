@@ -64,6 +64,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
     private static volatile Throwable failure;
     private static boolean passed;
     private int stage;
+    private boolean portraitRequested;
     private int checks;
     private long nextAt;
     private final long deadline = System.nanoTime() + 55_000_000_000L;
@@ -212,7 +213,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
     @Override public void render() {
         super.render();
         if(failure!=null) throw new AssertionError("Real game exception",failure);
-        if(System.nanoTime()>deadline) throw new AssertionError("Renewed UI timed out: "+stage+" scene="+Game.scene());
+        if(System.nanoTime()>deadline) throw new AssertionError("Renewed UI timed out: "+stage+" scene="+Game.scene()+" size="+Game.width+"x"+Game.height+" interface="+SPDSettings.interfaceSize());
         if(Game.switchingScene() || System.nanoTime()<nextAt) return;
         try {
             if(Game.scene() instanceof InterlevelScene) {
@@ -224,6 +225,16 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
             switch(stage) {
                 case 0:
                     if(!(Game.scene() instanceof TitleScene)) return;
+                    // The desktop platform reads its clamped preferred size during startup.
+                    // Resize after that callback, then wait for the real portrait scene to rebuild.
+                    if(!portraitRequested) {
+                        portraitRequested=true;
+                        SPDSettings.interfaceSize(0);
+                        Gdx.graphics.setWindowedMode(480,720);
+                        nextAt=System.nanoTime()+700_000_000L;
+                        return;
+                    }
+                    if(Game.width>=Game.height || PixelScene.landscape()) return;
                     inspectTitle(false);
                     Gdx.graphics.setWindowedMode(960,640);
                     advanceTo(1);
@@ -442,7 +453,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
         FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
         Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
         config.setTitle("Renewed UI smoke — disposable test");
-        config.setWindowedMode(480,720);
+        config.setWindowedMode(960,640);
         config.setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.GL30,3,0);
         config.setForegroundFPS(60);
         config.disableAudio(true);
