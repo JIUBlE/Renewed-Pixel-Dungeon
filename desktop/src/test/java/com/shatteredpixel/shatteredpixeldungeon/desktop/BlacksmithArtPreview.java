@@ -2483,6 +2483,245 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+    /** Phase-two anvil approach and ring visual rehearsal. This is a real
+     * GameScene fixture with one genuine hero move, not a live Boss or damage simulation. */
+    private static final float[][] FORGE2_FRAMES={{65f,73f,25.5f},{52f,98f,26f},{56f,86f,31.5f},{74f,70f,27f},{90f,58f,30.5f},{82f,58f,28.5f},{65f,74f,27.5f}};
+    private final StillSprite[] forge2Body=new StillSprite[7];
+    private final Image[] forge2Rings=new Image[5];
+    private final Image[] forge2Scraps=new Image[3];
+    private final List<TargetedCell> forge2Warnings=new ArrayList<>();
+    private final Set<Integer> forge2Threat=new HashSet<>();
+    private final Set<Integer> forge2NeutralAffected=new HashSet<>();
+    private int forge2Stand,forge2Launch,forge2HeroStart,forge2HeroEscape,forge2Phase,forge2Actions,forge2Strikes;
+    private int forge2Kind,forge2Shots,forge2HP,forge2Mobs,forge2Heaps,forge2Rendered;
+    private int[] forge2Map;
+    private long forge2At,forge2Capture,forge2RingAt;
+    private float forge2FootDX,forge2FootDY,forge2Altitude;
+    private PointF forge2HitPoint;
+    private boolean forge2Moved,forge2HitIssued;
+    private static final String[] FORGE2_ELEMENT={"neutral","lightning-violet","fire-red","frost-iceblue","binding-green"};
+    private static final int[] FORGE2_EDGE={0xF5D8A5F0,0xE9CAFFF5,0xFFD2A2F5,0xD5F9FFF5,0xB2FFB9F5};
+    private static final int[] FORGE2_CORE={0xD2AD7DC0,0x9250F2F0,0xF44B24EC,0x48BEE8F0,0x35CC65F0};
+    private static final int[] FORGE2_TRAIL={0x8C6A4D64,0x6534AEB0,0xC43C1D9C,0x286EBAA5,0x1E8C4BA5};
+    private Image forge2RingArt(int kind){
+        Pixmap p=new Pixmap(224,224,Pixmap.Format.RGBA8888);
+        p.setBlending(Pixmap.Blending.None);p.setColor(0,0,0,0);p.fill();
+        for(int y=0;y<224;y++)for(int x=0;x<224;x++){
+            double dx=x-111.5,dy=y-111.5,a=Math.atan2(dy,dx),r=96,dist=Math.hypot(dx,dy);
+            double wiggle=kind==1?2.1*Math.sin(a*31)+1.25*Math.sin(a*59):
+                kind==2?2.0*Math.sin(a*23)+1.1*Math.sin(a*47+.3):
+                kind==3?1.4*Math.sin(a*17)+.6*Math.sin(a*43):
+                kind==4?1.6*Math.sin(a*19)+1.3*Math.sin(a*37):1.2*Math.sin(a*17);
+            double d=dist-(r+wiggle);
+            int grain=(x*73856093^y*19349663)&255,col=0;
+            // All four elements preserve a real, thin readable leading front.
+            if(d>=-6.0&&d< -2.2&&grain<166)col=FORGE2_TRAIL[kind];
+            else if(d>=-2.2&&d<.6&&grain<248)col=FORGE2_CORE[kind];
+            else if(d>=.6&&d<2.5&&grain<240)col=FORGE2_EDGE[kind];
+            else if(d>=2.5&&d<5.0){
+                if(kind==1&&Math.sin(a*47)>.75&&grain<200)col=FORGE2_EDGE[kind];
+                else if(kind==2&&Math.sin(a*31+.6)>.43&&grain<205)col=FORGE2_CORE[kind];
+                else if(kind==3&&Math.sin(a*28)>.68&&grain<223)col=FORGE2_EDGE[kind];
+                else if(kind==4&&Math.sin(a*20)>.5&&grain<188)col=FORGE2_CORE[kind];
+            }
+            if(kind==4&&d>=-9&&d< -6&&Math.sin(a*36+d*.9)>.65&&grain<180)col=FORGE2_CORE[kind];
+            if(col!=0)p.drawPixel(x,y,col);
+        }
+        return new Image(new SmartTexture(p));
+    }
+    private boolean forge2Inside(int c){
+        int w=Dungeon.level.width();
+        return Math.abs(c%w-forgeLadder%w)<=1&&Math.abs(c/w-forgeLadder/w)<=1;
+    }
+    private void forge2Warn(){
+        int w=Dungeon.level.width(),cx=forgeLadder%w,cy=forgeLadder/w;
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+            int cell=cx+dx+(cy+dy)*w;require(Dungeon.level.insideMap(cell),"Nine native warning cells");
+            forge2Threat.add(cell);
+            TargetedCell marker=GameScene.targetedCell(cell,6f);
+            require(marker!=null,"Native targeted-cell warning");
+            if(cell!=forgeLadder)marker.hardlight(0xC26565);
+            forge2Warnings.add(marker);
+            if(cell!=forgeLadder&&Dungeon.level.passable[cell]){
+                boolean exit=false;
+                for(int ey=-1;ey<=1;ey++)for(int ex=-1;ex<=1;ex++){
+                    int out=cell+ex+ey*w;
+                    if(!forge2Inside(out)&&Dungeon.level.insideMap(out)&&Dungeon.level.passable[out]
+                            &&!Dungeon.level.pit[out]&&Dungeon.level.adjacent(cell,out)&&Actor.findChar(out)==null)exit=true;
+                }
+                require(exit,"Each threatened passable fixture cell has at least one adjacent exit");
+            }
+        }
+        require(forge2Threat.size()==9&&!Dungeon.level.passable[forgeLadder],"Blocked anvil center and exactly nine warning cells");
+    }
+    private void forge2ClearWarning(){
+        for(TargetedCell m:forge2Warnings){
+            synchronized(TargetedCell.cells){TargetedCell.cells.remove(m.pos);}
+            m.killAndErase();
+        }
+        forge2Warnings.clear();
+    }
+    private void forge2Pose(int f,int cell,float u,float height){
+        for(StillSprite s:forge2Body)if(s!=null)s.visible=false;
+        StillSprite s=forge2Body[f];s.place(cell);
+        float fw=FORGE2_FRAMES[f][0],foot=FORGE2_FRAMES[f][2];
+        s.x+=(fw*.5f-foot)*P2_SCALE+forge2FootDX;
+        s.y+=forge2FootDY;
+        if(cell==forge2Launch&&u>=0){
+            PointF from=cellCenter(forge2Launch),to=cellCenter(forge2Stand);
+            s.x+=(to.x-from.x)*u;
+            s.y+=(to.y-from.y)*u;
+        }
+        s.y-=height;s.visible=true;forge2Rendered|=1<<f;
+    }
+    private void forge2Wave(int kind,float radius,float alpha){
+        Image v=forge2Rings[kind];v.visible=true;
+        v.scale.set(Math.max(.15f,radius)*16f/96f);
+        v.center(cellCenter(forgeLadder));v.alpha(alpha);
+    }
+    private void prepareForge2() throws Exception {
+        layOutReleases();
+        // All last-phase scraps are detached art, retained during the forge loop.
+        Pixmap scraps=embeddedPixmap(GLASS_DEBRIS);SmartTexture scrapTexture=new SmartTexture(scraps);
+        TextureFilm scrapFilm=new TextureFilm(scrapTexture,24,24);
+        Group ground=(Group)field(Game.scene(),"floorEmitters");
+        int w=Dungeon.level.width();
+        int[][] spots={{13,28},{14,30},{10,29}};
+        for(int k=0;k<3;k++){
+            int cell=spots[k][0]+spots[k][1]*w;
+            require(previewDry(cell),"Retained scrap lies on safe dry fixture cell");
+            Image img=new Image(scrapTexture);img.frame(scrapFilm.get(3*k+2));img.scale.set(16f/24f);
+            img.center(cellCenter(cell));ground.add(img);forge2Scraps[k]=img;
+        }
+        for(int k=0;k<5;k++){forge2Rings[k]=forge2RingArt(k);forge2Rings[k].visible=false;ground.add(forge2Rings[k]);}
+        forge2Stand=14+24*w;forge2Launch=releaseBoss;
+        forge2HeroStart=17+25*w;forge2HeroEscape=18+25*w;
+        require(previewDry(forge2Stand)&&previewDry(forge2Launch)&&previewDry(forge2HeroStart)&&previewDry(forge2HeroEscape),
+                "Legal distinct launch, forge-side landing, player inside, and player exit");
+        Dungeon.hero.interrupt();Dungeon.hero.pos=forge2HeroStart;
+        Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(forge2HeroStart);
+        refreshForgeTerrain();
+        forge2Map=Dungeon.level.map.clone();forge2HP=Dungeon.hero.HP;forge2Mobs=Dungeon.level.mobs.size();
+        forge2Heaps=Dungeon.level.heaps.valueList().size();
+        Pixmap strip=new Pixmap(Gdx.files.absolute(art.resolve("phase2-forge-strike-strip-784x112.png").toString()));
+        require(strip.getWidth()==784&&strip.getHeight()==112,"Seven independent bottom-anchored strike poses");
+        Pixmap ref=new Pixmap(Gdx.files.absolute(art.resolve("phase2-large-candidates-160x80.png").toString()));
+        for(int y=0;y<73;y++)for(int x=0;x<65;x++)
+            require(samePixel(strip.getPixel(23+x,39+y),ref.getPixel(80+7+x,7+y)),"Unchanged selected D-large ready frame");
+        ref.dispose();
+        for(int k=0;k<7;k++){
+            int fw=(int)FORGE2_FRAMES[k][0],fh=(int)FORGE2_FRAMES[k][1],ox=(112-fw)/2,oy=112-fh;
+            Pixmap p=new Pixmap(fw,fh,Pixmap.Format.RGBA8888);p.setBlending(Pixmap.Blending.None);
+            for(int y=0;y<fh;y++)for(int x=0;x<fw;x++)p.drawPixel(x,y,strip.getPixel(k*112+ox+x,oy+y));
+            forge2Body[k]=new StillSprite(new SmartTexture(p),fw,fh,0,P2_SCALE);
+            mobLayer.add(forge2Body[k]);forge2Body[k].visible=false;
+        }
+        strip.dispose();
+        // One constant sub-cell alignment is shared by all frames (no foot sliding).
+        // The horizontal impact hammer's flat physical face is modeled at (80,40).
+        forge2Pose(4,forge2Stand,-1,0);
+        StillSprite impact=forge2Body[4];
+        forge2HitPoint=new PointF(chargeAnvil.x+26f*40f/56f,chargeAnvil.y+6f*26f/36f);
+        forge2FootDX=forge2HitPoint.x-(impact.x+80f*P2_SCALE);
+        forge2FootDY=forge2HitPoint.y-(impact.y+40f*P2_SCALE);
+        require(Math.abs(forge2FootDX)<12f&&Math.abs(forge2FootDY)<12f,"Strike face aligns with existing anvil within one tile; no scale distortion");
+        forge2Pose(0,forge2Launch,-1,0);
+        centerX=16.5f*16f;centerY=26.7f*16f;aim(3f);
+        forge2Altitude=Camera.main.height+64f;GameScene.sortMobSprites();
+        forge2Phase=0;forge2At=System.nanoTime();forge2Capture=forge2At;forge2Shots=0;
+        forge2Warn();stage=15;nextAt=forge2At+200_000_000L;
+        System.out.println("PASS fixed anvil-centered 3x3 warning, adjacent fixture escape routes, no stage-2 approach range restriction in this visual flight");
+    }
+    private void forge2Impact(boolean neutral,long now){
+        require(forge2Actions==1&&!forge2Inside(Dungeon.hero.pos),"Neutral landing follows exactly one completed player escape action");
+        forge2Pose(4,forge2Stand,-1,0);
+        StillSprite s=forge2Body[4];
+        require(Math.abs(s.x+80f*P2_SCALE-forge2HitPoint.x)<.1f&&Math.abs(s.y+40f*P2_SCALE-forge2HitPoint.y)<.1f,
+                "Flat hammer face contacts existing anvil surface, feet anchor unchanged");
+        Splash.at(forge2HitPoint,0xFFD394,7);Camera.main.shake(neutral?2.2f:1.4f,.18f);
+        if(neutral){
+            forge2ClearWarning();
+            for(int cell:forge2Threat){
+                require(forge2Inside(cell),"Neutral particles confined to exact threatened 3x3");
+                forge2NeutralAffected.add(cell);
+                Splash.at(cell,0xC9B28E,cell==forgeLadder?5:2);
+            }
+            require(forge2NeutralAffected.equals(forge2Threat),"All nine warned cells receive the neutral impact visual once");
+            forge2RingAt=now;forge2Wave(0,.3f,1f);
+            System.out.println("PASS one actual move from adjacent marked tile outside 3x3; neutral hammer lands on anvil, precisely nine visual cells");
+        }else{
+            forge2Strikes++;forge2RingAt=now;forge2Wave(forge2Kind,.55f,1f);
+            System.out.println("FORGE strike "+FORGE2_ELEMENT[forge2Kind]+": anchored hammer impact, ring starts at anvil");
+        }
+    }
+    private void animateForge2(long now){
+        float t=(now-forge2At)/1_000_000_000f;
+        switch(forge2Phase){
+            case 0:{
+                float u=Math.min(1f,t/.42f);
+                forge2Pose(u<.23f?0:1,forge2Launch,u,forge2Altitude*u*u);
+                if(u>=1f){for(StillSprite s:forge2Body)s.visible=false;forge2Phase=1;forge2At=now;}
+                break;
+            }
+            case 1:
+                if(t>.55f&&GameScene.chronoflowCanInteract()){
+                    require(Dungeon.hero.pos==forge2HeroStart&&forge2Inside(forge2HeroStart)&&!forge2Inside(forge2HeroEscape),"One-cell escape from adjacent marked tile");
+                    GameScene.handleCell(forge2HeroEscape);forge2Moved=true;forge2Phase=2;forge2At=now;
+                }
+                break;
+            case 2:
+                if(GameScene.chronoflowCanInteract()&&Dungeon.hero.pos==forge2HeroEscape){
+                    require(forge2Moved,"A real input action took place");forge2Actions++;
+                    forge2Phase=3;forge2At=now;
+                }
+                break;
+            case 3:{
+                float u=Math.min(1f,t/.42f);
+                forge2Pose(u<.65f?1:u<.87f?3:4,forge2Stand,-1,forge2Altitude*(1-u*u));
+                if(u>=1){forge2Impact(true,now);forge2Phase=4;forge2At=now;}
+                break;
+            }
+            case 4:{
+                float q=Math.min(1f,t/.48f);
+                if(q<1)forge2Wave(0,.3f+1.1f*q,1f-q*.7f);else forge2Rings[0].visible=false;
+                if(t>.14f)forge2Pose(t<.30f?5:t<.5f?6:0,forge2Stand,-1,0);
+                if(t>.72f){forge2Kind=1;forge2Phase=5;forge2At=now;forge2RingAt=0;forge2HitIssued=false;}
+                break;
+            }
+            case 5:{
+                // Repeated forge cadence: art timing only. No combat turn/skill scheduler.
+                int f=t<.15f?0:t<.36f?1:t<.53f?2:t<.66f?3:t<.80f?4:t<.97f?5:t<1.16f?6:0;
+                forge2Pose(f,forge2Stand,-1,0);
+                if(t>=.66f&&!forge2HitIssued){forge2HitIssued=true;forge2Impact(false,now);}
+                if(forge2HitIssued){
+                    float q=(now-forge2RingAt)/1_000_000_000f/1.18f;
+                    if(q<1)forge2Wave(forge2Kind,.55f+7.7f*q,1f-.30f*q);
+                    else forge2Rings[forge2Kind].visible=false;
+                }
+                if(t>=1.91f&&forge2HitIssued){
+                    forge2Rings[forge2Kind].visible=false;forge2Kind++;forge2HitIssued=false;forge2RingAt=0;
+                    if(forge2Kind==5){
+                        require(forge2Strikes==4&&forge2Actions==1&&(forge2Rendered&127)==127,"Seven pose frames and four distinct elemental rings, exact one-action approach");
+                        require(Dungeon.hero.HP==forge2HP&&Dungeon.hero.pos==forge2HeroEscape&&Dungeon.level.mobs.size()==forge2Mobs
+                                &&Dungeon.level.heaps.valueList().size()==forge2Heaps,"No combat damage, extra actor or heaps");
+                        for(int i=0;i<forge2Map.length;i++)require(Dungeon.level.map[i]==forge2Map[i],"Ring rehearsal never mutates terrain");
+                        for(Image i:forge2Scraps)require(i.visible,"All stage-one scraps retained, no premature collection");
+                        screenshot("phase2-forge-final.png");
+                        System.out.println("PASS real GameScene: one-action red anvil warning/neutral 3x3, four sequential colored visual ground rings (not final gameplay order), exact hammer-face contact on all strikes, no hero damage or terrain mutation");
+                        passed=true;Gdx.app.exit();return;
+                    }
+                    forge2At=now;
+                }
+                break;
+            }
+            default:throw new AssertionError("Unknown forge prototype phase");
+        }
+        if(now>=forge2Capture){
+            String name=forge2Phase<4?"approach":forge2Phase==4?"neutral":FORGE2_ELEMENT[Math.min(4,forge2Kind)];
+            screenshot(String.format("phase2-forge-%03d-%s.png",forge2Shots++,name));forge2Capture=now+85_000_000L;
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -2520,7 +2759,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    prepareTransformPreview();
+                    prepareForge2();
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -2557,6 +2796,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 14:
                     animatePhaseTwoTransform(System.nanoTime());
+                    break;
+                case 15:
+                    animateForge2(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
