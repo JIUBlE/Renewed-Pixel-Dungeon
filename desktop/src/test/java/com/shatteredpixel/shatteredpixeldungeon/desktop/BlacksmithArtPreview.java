@@ -74,7 +74,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private final Set<Integer> affected=new HashSet<>();
     private int[] beforeImpact;
     private int heroHP;
-    private float centerX, centerY;
+    private float centerX, centerY, flightHeight;
+    private static final int PREVIEW_ACQUISITION_RANGE=8;
     private final Set<Integer> used = new HashSet<>();
 
     private BlacksmithArtPreview(Path screenshots, Path art) {
@@ -164,6 +165,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             PointF a=worldToCamera(from),b=worldToCamera(to);
             point(new PointF(a.x+(b.x-a.x)*progress,a.y+(b.y-a.y)*progress-altitude));
             shadowOffset=.25f+altitude/scale.y;
+            visible=true;
             turnTo(from,to);
         }
     }
@@ -218,7 +220,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         int w=Dungeon.level.width(),start=Dungeon.hero.pos,x=start%w,y=start/w;
         // Test fixture: a dry rehearsal lane. Only original ordinary wall/water cells, no actors,
         // heaps, entrances, exits or other special tiles are touched.
-        for(int yy=y-5;yy<=y+5;yy++) for(int xx=x-6;xx<=x+7;xx++) {
+        for(int yy=y-9;yy<=y+9;yy++) for(int xx=x-10;xx<=x+10;xx++) {
             if(xx<1||yy<1||xx>=w-1||yy>=Dungeon.level.height()-1) continue;
             int cell=xx+yy*w,t=Dungeon.level.map[cell];
             if((t==Terrain.WALL||t==Terrain.WALL_DECO||t==Terrain.WATER)
@@ -240,11 +242,36 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         leaper=new LeapSprite(tex);
         require(Math.abs(leaper.width()-25f)<.001f && Math.abs(leaper.height()-26f)<.001f,
                 "Same approved logical bounds");
-        startCell=show(mobLayer,leaper,x-3,y,"leap preview from west");
+        mobLayer.add(leaper);
+        startCell=launchCell(start);
+        leaper.place(startCell);
         centerX=(x+.5f)*16f;
         centerY=(y+.5f)*16f;
         aim(4f);
         GameScene.sortMobSprites();
+    }
+
+    // Rehearsal range only: 8 grid cells by the engine's distance metric.
+    // Prefer a horizontal departure so the longer approach is readable in the camera.
+    private int launchCell(int center) {
+        int w=Dungeon.level.width(),h=Dungeon.level.height(),cx=center%w,cy=center/w;
+        int best=-1,bestScore=Integer.MAX_VALUE;
+        for(int yy=Math.max(1,cy-PREVIEW_ACQUISITION_RANGE);yy<=Math.min(h-2,cy+PREVIEW_ACQUISITION_RANGE);yy++)
+            for(int xx=Math.max(1,cx-PREVIEW_ACQUISITION_RANGE);xx<=Math.min(w-2,cx+PREVIEW_ACQUISITION_RANGE);xx++) {
+                int c=xx+yy*w;
+                if(Dungeon.level.distance(c,center)!=PREVIEW_ACQUISITION_RANGE ||
+                   !Dungeon.level.passable[c] || Dungeon.level.pit[c] || Dungeon.level.water[c] ||
+                   !Dungeon.level.heroFOV[c] || Actor.findChar(c)!=null || Dungeon.level.heaps.get(c)!=null) continue;
+                int score=Math.abs(yy-cy)*10+(xx>cx?1:0);
+                if(score<bestScore){best=c;bestScore=score;}
+            }
+        require(best>=0,"Legal visible eight-cell launch point");
+        return best;
+    }
+
+    private void requireOffscreen() {
+        Point bottom=Camera.main.cameraToScreen(leaper.x,leaper.y+leaper.height());
+        require(!leaper.visible && bottom.y<0,"Entire leaper beyond top of screen while warning; no hovering sprite");
     }
 
     private boolean inImpact(int cell) {
@@ -255,6 +282,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private void beginScenario(boolean hit,long now) {
         hitScenario=hit;
         targetCell=Dungeon.hero.pos;
+        startCell=launchCell(targetCell);
+        require(Dungeon.level.distance(startCell,targetCell)==PREVIEW_ACQUISITION_RANGE,
+                "Player acquired from eight game-grid cells");
         beforeImpact=Dungeon.level.map.clone();
         heroHP=Dungeon.hero.HP;
         completedActions=0;
@@ -285,6 +315,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         centerX=(x+.25f)*16f; // frame boss, hero and landing center in both scenarios
         centerY=(y-1f)*16f;
         aim(3f);
+        // Camera height in logical units plus a margin: not a hard-coded short leap.
+        flightHeight=Camera.main.height+64f;
         GameScene.sortMobSprites();
         System.out.println("SCENARIO "+(hit?"inside":"escape")+" fixed landing center="+targetCell);
     }
@@ -294,7 +326,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private void capture(long now) {
         if(now>=captureAt) {
             screenshot(String.format("%s-%02d.png",hitScenario?"hit":"escape",captureFrame++));
-            captureAt=now+100_000_000L;
+            captureAt=now+75_000_000L;
         }
     }
 
@@ -332,7 +364,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             BuffIndicator.refreshHero();
             require(Dungeon.hero.paralysed>0 && Dungeon.hero.buff(Paralysis.class)!=null,
                     "Actual native paralysis applied to hero inside region");
-            CellEmitter.center(Dungeon.hero.pos).burst(Speck.factory(Speck.PARALYSIS),8);
+            // Native Paralysis freezes the sprite and exposes its UI icon; do not attach any extra body particles.
         } else {
             require(Dungeon.hero.paralysed==0 && Dungeon.hero.buff(Paralysis.class)==null,
                     "Escaped hero receives no paralysis");
@@ -355,15 +387,22 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 if(t>.23f) changePhase(1,now);
                 break;
             case 1:
-                float u=Math.min(1f,t/.43f);
+                float u=Math.min(1f,t/.38f);
                 leaper.pose(u<.5f?2:3);
-                leaper.flight(startCell,targetCell,u,54f*(1-(1-u)*(1-u)));
-                if(u>=1f) changePhase(2,now);
+                leaper.flight(startCell,targetCell,u,flightHeight*u*u);
+                if(u>=1f) {
+                    leaper.visible=false;
+                    requireOffscreen();
+                    System.out.println("PASS: entire sprite exits screen above camera before hero turns");
+                    changePhase(2,now);
+                }
                 break;
             case 2:
+                requireOffscreen();
                 if(t>.45f && GameScene.chronoflowCanInteract()) issueMove(targetCell+1,now,3);
                 break;
             case 3:
+                requireOffscreen();
                 if(GameScene.chronoflowCanInteract() && Dungeon.hero.pos==expectedHeroCell) {
                     completedActions=1;
                     require(inImpact(Dungeon.hero.pos),"After first ordinary step, hero still in footprint");
@@ -372,22 +411,24 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 }
                 break;
             case 4:
+                requireOffscreen();
                 if(t>.48f && GameScene.chronoflowCanInteract()) {
                     int next=hitScenario?targetCell+1+Dungeon.level.width():targetCell+2;
                     issueMove(next,now,5);
                 }
                 break;
             case 5:
+                requireOffscreen();
                 if(GameScene.chronoflowCanInteract() && Dungeon.hero.pos==expectedHeroCell) {
                     completedActions=2;
                     changePhase(6,now);
                 }
                 break;
             case 6:
-                if(t<.20f) break;
-                float v=Math.min(1f,(t-.20f)/.26f);
+                if(t<.12f) {requireOffscreen();break;}
+                float v=Math.min(1f,(t-.12f)/.38f);
                 leaper.pose(4);
-                leaper.flight(startCell,targetCell,1,54f*(1-v*v));
+                leaper.flight(startCell,targetCell,1,flightHeight*(1-v*v));
                 if(v>=1) land(now);
                 break;
             case 7:
