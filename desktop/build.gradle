@@ -160,3 +160,18 @@ tasks.register('renewedUiSmoke', JavaExec) {
 tasks.named('chronoflowGraphicalSmoke') {
     finalizedBy tasks.named('renewedUiSmoke')
 }
+
+
+// Test-only, disposable real-engine art preview. Not part of any shipped game.
+tasks.register('blacksmithArtPreview', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set('com.shatteredpixel.shatteredpixeldungeon.desktop.BlacksmithArtPreview')
+    systemProperty 'Specification-Version', appVersionName + '-INDEV'
+    systemProperty 'Implementation-Version', appVersionCode
+    systemProperty 'blacksmith.preview.screenshots', layout.buildDirectory.dir('blacksmith-art-preview').get().asFile.absolutePath
+    systemProperty 'blacksmith.preview.assets', file('src/test/resources/blacksmith-preview').absolutePath
+    if (osName.contains('mac')) {
+        jvmArgs '-XstartOnFirstThread'
+    }
+}

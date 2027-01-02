@@ -1,0 +1,44 @@
+name: Blacksmith real-game art preview
+
+on:
+  push:
+    branches:
+      - preview/blacksmith-art-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blacksmith-art-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Prepare software OpenGL and virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Capture real game floor-15 screenshots
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: timeout 240 xvfb-run -a -s '-screen 0 1280x800x24' sh ./gradlew --no-daemon --stacktrace :desktop:blacksmithArtPreview
+      - name: Upload real game screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blacksmith-real-floor15-preview
+          path: desktop/build/blacksmith-art-preview/*.png
+          if-no-files-found: error
+          retention-days: 14
