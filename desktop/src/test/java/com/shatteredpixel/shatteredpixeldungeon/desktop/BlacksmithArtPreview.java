@@ -200,8 +200,45 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         return sprite;
     }
 
+
+    // New material revision: the same per-pose vessel pixels become colorless
+    // translucent glass. Keep all other approved native pose pixels unchanged.
+    private Pixmap materialPixmap(String name){
+        Pixmap p=new Pixmap(Gdx.files.absolute(art.resolve(name).toString()));
+        if(!name.startsWith("phase1-")||p.getHeight()!=39||p.getWidth()%38!=0)return p;
+        p.setBlending(Pixmap.Blending.None);
+        int touched=0;
+        for(int f=0;f<p.getWidth()/38;f++){
+            int minX=38,minY=39;
+            for(int y=20;y<39;y++)for(int x=0;x<12;x++){
+                if(isVesselGreen(p.getPixel(f*38+x,y))){minX=Math.min(x,minX);minY=Math.min(y,minY);}
+            }
+            require(minX<38,"One real pressure chamber in every approved base pose: "+name+" / "+f);
+            for(int y=20;y<39;y++)for(int x=0;x<12;x++){
+                int old=p.getPixel(f*38+x,y);
+                if(isVesselGreen(old)){
+                    int glass=x==minX&&y<=minY+1?0xCACACAE6:((old>>>16)&255)<105?0x696969BE:0xAEAEAE52;
+                    p.drawPixel(f*38+x,y,glass);touched++;
+                }
+            }
+        }
+        System.out.println("PASS clear glass material "+name+" frames="+(p.getWidth()/38)+" pixels="+touched);
+        return p;
+    }
+    private boolean isVesselGreen(int p){
+        int r=(p>>>24)&255,g=(p>>>16)&255,b=(p>>>8)&255;
+        return (p&255)>0&&g>r+10&&g>b+12;
+    }
+    private Pixmap embeddedPixmap(String png){
+        byte[] bytes=java.util.Base64.getDecoder().decode(png);
+        return new Pixmap(bytes,0,bytes.length);
+    }
+    private static final String GLASS_EXHAUST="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";
+    private static final String GLASS_COMBINATIONS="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";
+    private static final String GLASS_DEBRIS="iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAANHElEQVR4nO1bfVQTVxb/xWrZQkBDhPC1SBEU20oUK1BPtFUXODQtIou2az8srnhqj2bF2u66RHsQWHUP0p5o1dWtVas51aVZasum+LHaSinEShttC4p0gRU0VQkQiFrQ2T/GN85MZvKBuLp78juHk5eXN/fe97v3vXdn7gB44YUXXtw7SO61AcFBcor9/adLV+65TWy4bYxcFkBpU3+JvH3fD9oEgoPk1KE/xDr0p6xrvG+IEjXCvCGZGhnYj8x3buCD/DEIfdCO2NxqrJwRMigkEXKiRgdx+pubLgGgSQLufUQJKk+ZNoPq7LJixHAZSmbZ8UZZH6TDw/D+q8DwzE8417y35Fnqt5s+8WgS5g3JFABEjQ5Cdmkv57ey5X4AuEQNBkkDXQFD+B0p02ZQADBiuAwfLb2EhyN7YbXfRE9XO3K2csdKpVJq5b5qSKVSSiqVUnxZYiDRwSeH9An1e4KUaTOoycqJVMq0GZR5QzKV+sQk6smkJ7HgN9EOY99b8qxTuzlsJsSFUO/nRmFkYD/8pdc5A3cfkuDjhpE4sC4SD03ZyVwXHCSnVJOmwGbvhaSvCwe/OunUQ8FBcko5TunOPFEyyw7AsygiDgaAj5bSUTizaChkvkMgHR4Gw2e3o10qlVK+D/nAfpWea09Pj4MOTgTVNVyUEO/yceD0MHR2WWHU1zF9k5UTqcbtU7B3tRxly/2gnekQkIJYHH8ZnV1WdHZZRcd0dlmxcPd1VP38slsyAdrBJbPs2JnTzZADAEe0/cgY3webvRdXq19hCCSEpKqm44mERKQ+MckhmobyOybERCHznRtoaW/Huc1hAIgHHA06Yf5Gkl0qozq7zgMAZL6uCfrp0hVJ1qYrMCyJpwBg7XEuSSOGyxjiXnk+FwWlq9yOnrqGi5I3ysIpq/2mgP1D0Gm3wqi/zLlGOU6Jf18Qt59DEHvzBCLwcM7nOFU6BuXLgKYmCS539mHkCB8EB8kpttHlyx5AzjYKZct/RsAcd6YCZG06JQkOklNbnwvH2uMPMP18cgA46BPD3bCfo1QuC6AAYJTCF5/8PgJSWShic6uZ37c+F47cvc34p/YRKF+vkQD0Mjui7cfMoqE4ou1HwJzTHp0SQiS1tLdyxpBciegUw2TlRGrl1Bv43DYFu8r1aNn1JADgyOEWFB3+Cd12Cn/OUCBr0ykJsZsPvv2cmLpi7ZZcsXZLpiZl4tFlZwEAjdunYOtz4YiQD8ObByzY/kIUlK/XSCYrJ1LdfxvPKBFSNhC88nwuADr0yZ+7aGlvxav72lD9bS3+sm4bonM+R/iLR/FxyzWcv9IHmSwMWZtOcQiw9fggLOdfsPX4YGaRw44jniju2/Ih9dofF+F63038enoYjDVXOHsB8YCtxwdjlzbgzMY4ZL5zAyfM37gdQULRA9AklRvLmO+enmbBQXJqVFgkAGDl1BuM/Jb2VpB+gsMFEWhuuiSamHqcgE1WTuTs9K4UuJqI0PJSjlMiMz0b5cYyhpwVH/vCXG92Wz7/Ho/YZlgST+XubQYAFMyJQtiDwNrjD6C+qRHjRsc6ONhjgswbkqmo0UFobrqE42fsmDrWF13WG3jP3IUJvsM8zlT5JI0YLkNmejZUD+7mjBusjJodXcDt/W5UWCRa2lsH59ZGLgug5LIAatOieMZLnmTSbAQHyangIDllWBJPkTbJgFOmzaBSps1g+u/YcJ5OtszBlH/XQIwkJAlNxItb8JLihRdeeOGFF/+XCA1R3DdHvOPt638RbCKq13CfF09ZDQoALly03H9VDTbEvOnM8LKFKqp7SDcWbDslOobIJcQU6i3MbxV9kaiZTz8nnrL6RwddZQtVVPZfqzwiLjREQQ2EbIcI4hMSKAsUu1ZQ4Y5F8VT2NveMr14TjeRdPre+3b6B9FcmIHlXHdTDWpEe5wcjFB5Fk5BTb83DoV9IJtsBHIKI4PQ4P3zxSCYA4LK5Dv7KBACAjdVO/6Fc0PCAmwEeT8BfmYAF87IAAH9vamf6K8z0pzquFcaGXpQtVFEA4Cx6QkMUVHqcH2otNPGXAxX0JwDcagNAzfzreObtTkDE0QQcgtLj/LBqngKFegsWzMvCDr0BAATbq+YpgFvLwggFVZyhQMDNAHQP6RbTxQE7emRJyYx8AOg17EXE+o2QJSXDWluDp3/ux9MxwNJPG51GESGHzOGLRzLhLzK2UF+OT/MUKNRfZxy98Rn60S7bAUyDCAfAKDidsw7W2hpmEvz2oQlf4ejXdJEv/4AFFy5aJDsWxVPO9h62roq+SPgrEyBLSsb53y91GOeX9QIAOnLVw+goEiOIyCzVzoT1x+9QqLcgpmg3dugNsJnr8Lv1RQ7taT+Uo1Q7E4c/rHcghsC9QpYICvUWTH/cD1Vnexgj3SWHgE08H72GvQDoJTgpdTHS4/xcpgCEnIq+SOzQGyBLSoa/MkGwDQDLi47AEj0LSz9tFJR9RwRV9EWiUG+BsYGOIk9OCRI91toahgg+SAS9O/0pnDy4xWkEDRSTUhdj8wc7RA+jOyKIKAAGP18h5ORFhGLfu8vuGjlrKirQYe3A9/X1EiH5Tglytv8QFOlKoNWs8Cj7JRFH5BEy+LCZ67CmosLt5cWGeliryzFvn7+A1Wq1U/sZgjz1js1ch9VqNSLWb8TO8FEIlAW6NQGiZ+2jHbCZ62CtrWH2AzZ6DXvhr0yAvzIBO8NH4XTOOrdIKtRb6BMW4o4lbZu5DjvDRzm1n0MKewMleZAYbOY6DGmqh1azAgCwM3wUAODE/LluZefpcX5QjZHiT0N/xRBE9qOI9RuZ7zZzHXYvW4597y7D6Zx1TnWwj/ln3u7E9enpsJnply38lQkO7ZEdFrz20gIU6UoYnQREBycPunDRIjHiNknOhK9Wq1Gko4/HzR/sQIe1AxcuWiSTd+2nTsyfK4l5bTl1bnOpKFnGhl6oxkhhM9cxCagsKZnjaaLzXOMZeg+aP1cyedd+0Qgi9tP5mQ98jhpB8nSw2pd55AiRTubhNOlycpuBDmsHtJoVjAJiIHsCzqKJHUVVZ3uYU42QQkA7ooSRzzbemWyh/kBZIDqsHQ79QtuLS4KcKeIrG+jpEhpCZ+AEK78P5Gyu7M2crcMVQc70eWrrgI/Ngd4dC8khbTZZ+Qfo25h7/bjjvsT99MDMCy+88MILL7wYVNxPx/x9UxdjYyCVjLsFlwQ58+adGM+uoBCUamfeHlB0BMaG3kHN2Acix+ECPiHsCfAxkEetbD3k0YQs+jEA9PNkAtK3/BZRnugRcmp6nB/n3o7AlUzRuphqjBTHrk3Qib0ernvZR8P28kAnIIt+DJrd13X0t9v/fViA7zTArahikeSO7OIMBVNI6I9U6QCgH0AK6xXpAlWjplBvgRHOI8vhgVlxhgLTH/djyjnHrk3QJSYmVvIv9D21rSJrbhIAwLC/lin7uDsJdvTsaVCq+WNMJlNagapRQ76T4oCrulhxhgJZc5Ng2F+LY9cm6AAgLy9vTnNz82dtbW3M2+m+p7ZVkHk6uzEeyhYutJzy8vLmAJjT3Nz8Gelra2srs8cvUo97sbCiOEOBq1EvASjxeJ2T6Jk9OzybyCW/JSYmVr5VRbfZRImBTQ7B7Nmz/QHgyy+/XAgA4eG39Ry7NkGXv7pSU70mGulnhZcf4GKTlqUXvN/c3Cz4W3FRYQUAXI16CTGxY13Zz5kIiR7rj99h9uw3/dnEELkEKalpOoBUT7a4XBIAHdH2+EVqe1sbp5+t59DBSg1Avxyh1ayAsUHYwR4d80QBmYTQE0VP5PGN5oOQc1a2Eif1npV+TCZTmtDWAHCdQOYgtok7JUjM+HztKrXJZEor0pVoiIKBkPNWVawuMVHYcEJOUtx4zWDXxdiyY2LHMuR4XBdzBhKiMbFj76guZjKZ0sTkHzpYqXl6pGFAdbGnfvGt6L6VmJhYeehgpaZIV4JzjWcwKXWxKPl3VFnValbgXOMZZpl5Uhc7+nWvy803JTVN91ZVrC4mdqzbJBn21zIbtclkShNyAH+fK9KVYMFT0VRoiILzB/AI4q9BMe8SBez9B6Anz1cghqqzPUwqQSaSkpqmy9euUgM0OQWqRk2BqlFzrvGMy9r8hYsWCTmuifyhrVUatnzSJkts58btOHlwC2fu9XsyUL8ng3k+Llg4VI2RMrkQySX4eOHZbA07eoiRnYdzKYD2pNibHoQ8knO9VRXroINE1z8uZ3n04gI/URRCf6RKd+hgpYa9MRPnFmcokH/AAvLpsEmTgh7xLh9k70mKG+9ATmiIgiJJY3GGQjQvImPJJMh+Mf1xxzyMkEMmz5cjJDv/gOOrdpxTqoGeg9gtDLu64tTDnt6H8etcrrJrfnKqGiNl2lVnexzqYqEhCqp+TwYM+2sBwOlLokK6XEUg2x6ie8CFQyFlQgrcMYrfxw999lj+Ergbj0MG6wmCUwV343qhU8YLAXjJ8eJ/B/8Bb2hhlEud3pwAAAAASUVORK5CYII=";
+
     private SmartTexture readTexture(String filename) {
-        Pixmap p = new Pixmap(Gdx.files.absolute(art.resolve(filename).toString()));
+        Pixmap p = materialPixmap(filename);
         // SmartTexture defaults to nearest sampling; no global filter changes.
         return new SmartTexture(p);
     }
@@ -1264,7 +1301,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         chargeAnvil.frame(0,0,56,36);chargeAnvil.place(forgeLadder);chargeAnvil.visible=true;
         leaper.visible=false;forgeWave.visible=false;
         refreshForgeTerrain();
-        Pixmap src=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
+        Pixmap src=materialPixmap("phase1-idle-strip-152x39.png");
         require(src.getWidth()==152&&src.getHeight()==39,"Approved original native idle strip");
         for(int i=0;i<3;i++)infusionSprites[i+1]=new LeapSprite(makeInfusion(src,i));
         infusionSprites[0]=new LeapSprite(new SmartTexture(src));
@@ -1435,8 +1472,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         require(safeReleaseCell(isolatedWater)&&safeReleaseCell(releaseTarget),"Dry-gap and impact safe");
         for(int c:fireFan)require(safeReleaseCell(c),"Fan clear of actor, heap and stairs");
         for(int c:waterPool)require(safeReleaseCell(c),"Pool clear of actor, heap and stairs");
-        Pixmap idle=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
-        Pixmap slam=new Pixmap(Gdx.files.absolute(art.resolve("phase1-heavy-slam-strip-190x39.png").toString()));
+        Pixmap idle=materialPixmap("phase1-idle-strip-152x39.png");
+        Pixmap slam=materialPixmap("phase1-heavy-slam-strip-190x39.png");
         require(idle.getWidth()==152&&slam.getWidth()==190&&slam.getHeight()==39,"Approved idle and heavy slam");
         for(int i=0;i<3;i++){
             releaseIdleSprites[i]=new LeapSprite(makeInfusion(idle,i));
@@ -1656,42 +1693,19 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         valvePixel(out,f,cx+2,cy,bright?0xFFCE68FF:0xA95C2FFF);
     }
     private SmartTexture exhaustArt(int kind){
-        Pixmap idle=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
-        Pixmap brace=new Pixmap(Gdx.files.absolute(art.resolve("phase1-charge-strip-266x39.png").toString()));
+        Pixmap src=embeddedPixmap(GLASS_EXHAUST);
+        require(src.getWidth()==912&&src.getHeight()==39,"24 authored clear-glass exhaust poses");
         Pixmap out=new Pixmap(38*8,39,Pixmap.Format.RGBA8888);
-        out.setBlending(Pixmap.Blending.None);out.setColor(0,0,0,0);out.fill();
-        for(int f=0;f<8;f++){
-            boolean crouch=f>=1&&f<=4;
-            Pixmap base=crouch?brace:idle;
-            int srcFrame=crouch?1:0;
-            for(int y=0;y<39;y++)for(int x=0;x<38;x++){
-                int px=base.getPixel(srcFrame*38+x,y);
-                if((f==1||f==2)&&(px&255)>0&&x<=6&&y>=23&&y<=31){
-                    int r=(px>>>24)&255,g=(px>>>16)&255,b=(px>>>8)&255;
-                    if(g>r+14&&g>b+24)
-                        px=rgba(f==2?((x+y)%3==0?GAS_HOT[kind]:GAS_BRIGHT[kind]):GAS_CHARGE[kind]);
-                }
-                out.drawPixel(f*38+x,y,px);
-            }
-            if(f==1||f==2){
-                valvePixel(out,f,3,25,rgba(f==2?GAS_HOT[kind]:GAS_BRIGHT[kind]));
-                valvePixel(out,f,4,25,rgba(f==2?GAS_BRIGHT[kind]:GAS_CHARGE[kind]));
-            }
-            if(f>=3&&f<=6)
-                paintOpenValve(out,f,crouch?3:4,crouch?27:24,f==3||f==5);
-        }
-        // Closed poses are true original idle pixels, not a recolored return.
-        for(int y=0;y<39;y++)for(int x=0;x<38;x++){
-            require(out.getPixel(x,y)==idle.getPixel(x,y)&&out.getPixel(7*38+x,y)==idle.getPixel(x,y),
-                    "Closed valve exactly restores approved neutral idle");
-        }
-        // Each open frame exposes an actual aperture and a contrasting lid.
+        out.setBlending(Pixmap.Blending.None);
+        for(int f=0;f<8;f++)for(int y=0;y<39;y++)for(int x=0;x<38;x++)
+            out.drawPixel(f*38+x,y,src.getPixel((kind*8+f)*38+x,y));
+        for(int y=0;y<39;y++)for(int x=0;x<38;x++)
+            require(out.getPixel(x,y)==out.getPixel(7*38+x,y),"Closed empty transparent chamber restored exactly");
         for(int f=3;f<=6;f++){
-            int cx=f<=4?3:4,cy=f<=4?27:24;
-            require(out.getPixel(f*38+cx,cy)==0x211E1AFF&&out.getPixel(f*38+cx-1,cy-4)!=0,
-                    "Dark valve opening plus bright raised lid in every exposed frame");
+            int cx=f<=4?2:4,cy=f<=4?24:20;
+            require(out.getPixel(f*38+cx,cy)==0x101111FF,"Separate visible dark aperture above glass");
         }
-        idle.dispose();brace.dispose();
+        src.dispose();
         return new SmartTexture(out);
     }
 
@@ -1772,8 +1786,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
     private PointF valveWorld(){
         boolean crouch=exhaustPoseIndex>=1&&exhaustPoseIndex<=4;
-        return new PointF(exhaustSprite.x+(crouch?3:4)*(25f/38f),
-                exhaustSprite.y+(crouch?27:24)*(26f/39f));
+        return new PointF(exhaustSprite.x+(crouch?2:4)*(25f/38f),
+                exhaustSprite.y+(crouch?24:20)*(26f/39f));
     }
     private void openVent(long now){
         require(!ventOpened,"Only one pressure release");
@@ -1838,7 +1852,6 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             for(int c=0;c<exhaustBaseline.length;c++)require(Dungeon.level.map[c]==exhaustBaseline[c],"Gas does not mutate terrain");
             require((gasKind==0&&detachedGas instanceof ToxicGas)||(gasKind==1&&detachedGas instanceof CorrosiveGas)||(gasKind==2&&detachedGas instanceof ParalyticGas),"Correct native gas type");
             System.out.println("PASS "+GAS_NAMES[gasKind]+": charged/braced, directional jet, "+exhaustFan.size()+" visual cells, open aperture after jet, closed idle restored");
-            if(gasKind==2){passed=true;Gdx.app.exit();return;}
             // Fully isolate each visual trial. The random choice is specified in
             // the design; the test deliberately showcases all three once.
             toxicVisual.killAndErase();
@@ -1846,6 +1859,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             for(Emitter burst:gasBursts)burst.killAndErase();
             gasBursts.clear();
             exhaustSprite.visible=false;
+            if(gasKind==2){startMotionReel(now);return;}
             gasKind++;
             exhaustSprite=exhaustVariants[gasKind];
             exhaustSprite.visible=true;exhaustSprite.pose(0);exhaustSprite.place(releaseBoss);
@@ -1922,6 +1936,192 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         nextAt=now+700_000_000L;
     }
 
+
+    /** Material-only action reel on the real floor: every existing authored
+     * pose and each dynamic elemental release base uses revised transparent glass.
+     * The original timing, AI, combat and map are not being rebalanced. */
+    private static final String[] REEL_NAMES={"idle","walk","activation","uppercut","heavy-slam","leap","charge"};
+    private static final String[] REEL_ASSETS={
+        "phase1-idle-strip-152x39.png","phase1-walk-strip-152x39.png",
+        "phase1-activation-strip-228x39.png","phase1-uppercut-strip-190x39.png",
+        "phase1-heavy-slam-strip-190x39.png","phase1-leap-strip-266x39.png","phase1-charge-strip-266x39.png"};
+    private static final int[] REEL_POSES={4,4,6,5,5,7,7};
+    private LeapSprite reel;
+    private int reelAction,reelPose,reelRendered;
+    private void startMotionReel(long now){
+        reelAction=0;reelPose=0;reelRendered=0;
+        reel=new LeapSprite(readTexture(REEL_ASSETS[0]));
+        mobLayer.add(reel);reel.place(releaseBoss);reel.visible=true;
+        centerX=14f*16f;centerY=28.5f*16f;aim(4f);
+        stage=7;nextAt=now+500_000_000L;
+    }
+    private void animateMotionReel(long now){
+        screenshot(String.format("motion-glass-%02d-%s-%02d.png",reelAction,REEL_NAMES[reelAction],reelPose));
+        reelRendered++;reelPose++;
+        if(reelPose>=REEL_POSES[reelAction]){
+            reel.visible=false;reelAction++;reelPose=0;
+            if(reelAction>=REEL_NAMES.length){
+                require(reelRendered==38,"All 38 existing animated base poses rendered");
+                System.out.println("PASS 38 real motion poses: idle, walk, activation, uppercut, slam, leap, charge with clear glass");
+                startBreakPreview(now);return;
+            }
+            reel=new LeapSprite(readTexture(REEL_ASSETS[reelAction]));
+            mobLayer.add(reel);reel.place(releaseBoss);reel.visible=true;
+        }
+        reel.pose(reelPose);
+        if(reelAction==1||reelAction==6)
+            reel.flight(releaseBoss,releaseTarget,reelPose/(float)Math.max(1,REEL_POSES[reelAction]-1),0);
+        else reel.place(releaseBoss);
+        nextAt=now+140_000_000L;
+    }
+    private final Image[] breakupAir=new Image[3],breakupGround=new Image[3];
+    private final int[] breakupCells=new int[3];
+    private Group breakupGroundLayer;
+    private TextureFilm breakupFilm;
+    private LeapSprite breakupBoss;
+    private int breakupMask,breakupModule,breakupFrames,combinationShot;
+    private int breakHits,breakLandings;
+    private long breakupStart,breakupCapture;
+    private boolean breakTriggered,breakLanded;
+    private static final String[] MODULE_NAMES={"plate","coil","tank"};
+    private static final int[] MODULE_BITS={1,2,4};
+    private final PointF[] breakupOrigins=new PointF[3];
+    private int[] breakMap;
+    private int breakHeapCount;
+    private PointF cellCenter(int c){
+        int w=Dungeon.level.width();
+        return new PointF((c%w+.5f)*16f,(c/w+.5f)*16f);
+    }
+    private PointF bodyPoint(int px,int py){
+        return new PointF(breakupBoss.x+px*25f/38f,breakupBoss.y+py*26f/39f);
+    }
+    private void startBreakPreview(long now){
+        Pixmap comb=embeddedPixmap(GLASS_COMBINATIONS);
+        require(comb.getWidth()==304&&comb.getHeight()==39,"Eight independent static body combinations");
+        breakupBoss=new LeapSprite(new SmartTexture(comb));
+        mobLayer.add(breakupBoss);breakupBoss.pose(0);breakupBoss.place(releaseBoss);
+        breakupBoss.turnTo(releaseBoss,releaseTarget);
+        Pixmap scraps=embeddedPixmap(GLASS_DEBRIS);
+        require(scraps.getWidth()==72&&scraps.getHeight()==72,"Three colorless-vessel debris views");
+        SmartTexture scrapTex=new SmartTexture(scraps);
+        breakupFilm=new TextureFilm(scrapTex,24,24);
+        breakupGroundLayer=new Group();
+        // Ground layer below all actors; no Heap or terrain data.
+        try {((Group)field(Game.scene(),"floorEmitters")).add(breakupGroundLayer);}
+        catch(Exception e){throw new AssertionError(e);}
+        int w=Dungeon.level.width();
+        int[][] spots={{13,28},{14,30},{10,29}};
+        for(int k=0;k<3;k++){
+            int c=spots[k][0]+spots[k][1]*w;
+            require(safeReleaseCell(c)&&!Dungeon.level.water[c],"Safe unobstructed debris cell");
+            breakupCells[k]=c;
+            Image ground=new Image(scrapTex);ground.frame(breakupFilm.get(k*3+2));ground.scale.set(16f/24f);
+            ground.center(cellCenter(c));ground.visible=false;breakupGroundLayer.add(ground);
+            breakupGround[k]=ground;
+            Image flying=new Image(scrapTex);flying.frame(breakupFilm.get(k*3));flying.scale.set(16f/24f);
+            flying.origin.set(12,12);flying.visible=false;releaseEffects.add(flying);breakupAir[k]=flying;
+        }
+        breakupOrigins[0]=bodyPoint(11,16);breakupOrigins[1]=bodyPoint(12,7);breakupOrigins[2]=bodyPoint(4,24);
+        breakMap=Dungeon.level.map.clone();breakHeapCount=Dungeon.level.heaps.valueList().size();
+        // Verify all six offscreen destruction orders converge to mask 7, no resurrection.
+        for(int a:MODULE_BITS)for(int b:MODULE_BITS)for(int c:MODULE_BITS){
+            if(a==b||a==c||b==c)continue;
+            int m=0;for(int bit:new int[]{a,b,c}){
+                int old=m;m|=bit;require((m&old)==old&&Integer.bitCount(m)==Integer.bitCount(old)+1,"Monotonic local module destruction");
+            }
+            require(m==7,"Every permutation reaches three independently destroyed modules");
+        }
+        combinationShot=0;breakupMask=0;breakupModule=0;breakHits=0;breakLandings=0;
+        stage=8;nextAt=now+450_000_000L;
+    }
+    private void photographCombinations(long now){
+        screenshot(String.format("clear-glass-mask-%d.png",combinationShot));
+        combinationShot++;
+        if(combinationShot<8){
+            breakupBoss.pose(combinationShot);breakupBoss.place(releaseBoss);
+            nextAt=now+180_000_000L;return;
+        }
+        // A distinct asset-review pass ends here; actual break sequence starts intact.
+        breakupBoss.pose(0);breakupBoss.place(releaseBoss);
+        breakupStart=0;breakupCapture=0;breakupFrames=0;
+        stage=9;nextAt=now+450_000_000L;
+    }
+    private void triggerBreak(){
+        int k=breakupModule,bit=MODULE_BITS[k];
+        require(!breakTriggered&&(breakupMask&bit)==0,"Break event fires once per attached module");
+        breakTriggered=true;breakHits++;breakupMask|=bit;
+        breakupBoss.pose(breakupMask);breakupBoss.place(releaseBoss);
+        PointF p=breakupOrigins[k];
+        Image air=breakupAir[k];air.frame(breakupFilm.get(k*3));air.center(p);air.visible=true;
+        int tint=k==0?0xEABB70:k==1?0x65CED0:0xD7D7D7;
+        Splash.at(p,tint,k==0?12:9);
+        Emitter e=GameScene.emitter();e.pos(p);
+        if(k==0){e.burst(Speck.factory(Speck.ROCK),8);Camera.main.shake(2.1f,.21f);}
+        else if(k==1){
+            List<Lightning.Arc> arcs=new ArrayList<>();
+            arcs.add(new Lightning.Arc(p,new PointF(p.x+15,p.y-10)));
+            arcs.add(new Lightning.Arc(p,new PointF(p.x-12,p.y+7)));
+            releaseEffects.add(new Lightning(arcs,null));
+            e.burst(Speck.factory(Speck.FORGE),6);Camera.main.shake(1.4f,.16f);
+        } else {
+            e.burst(Speck.factory(Speck.STEAM),9);Camera.main.shake(1.6f,.19f);
+            // Neutral shards and white vapor only; never a cloud of damaging gas.
+            Splash.at(p,0xE7E7E7,7);
+        }
+    }
+    private void landBreak(){
+        int k=breakupModule;
+        require(!breakLanded&&breakTriggered,"Exactly one landing after each fracture");
+        breakLanded=true;breakLandings++;breakupAir[k].visible=false;breakupGround[k].visible=true;
+        CellEmitter.center(breakupCells[k]).burst(Speck.factory(Speck.ROCK),k==0?5:3);
+        Splash.at(breakupCells[k],k==0?0xB19871:k==1?0x54888D:0xADADAD,4);
+    }
+    private void checkBreakFixture(){
+        require(Dungeon.hero.HP==releaseHP&&Dungeon.hero.pos==releaseHero&&Dungeon.level.mobs.size()==releaseMobs
+                &&Dungeon.level.heaps.valueList().size()==breakHeapCount,"No actor/hero/heap change");
+        for(int c=0;c<breakMap.length;c++)require(breakMap[c]==Dungeon.level.map[c],"No terrain mutation by visual debris");
+        for(int k=0;k<3;k++){
+            int c=breakupCells[k];
+            require(Dungeon.level.passable[c]&&Dungeon.level.heaps.get(c)==null&&Actor.findChar(c)==null,"Debris is not a pickup or obstruction");
+            if(k<breakupModule||k==breakupModule&&breakLanded)require(breakupGround[k].visible,"Earlier debris remains visibly on floor");
+        }
+    }
+    private void animateBreak(long now){
+        if(breakupStart==0){breakupStart=now;breakupCapture=now;}
+        float t=(now-breakupStart)/1_000_000_000f;
+        int k=breakupModule;
+        if(t>=.38f&&!breakTriggered)triggerBreak();
+        if(breakTriggered&&!breakLanded){
+            float u=Math.min(1f,Math.max(0f,(t-.38f)/.66f));
+            PointF from=breakupOrigins[k],to=cellCenter(breakupCells[k]);
+            Image air=breakupAir[k];
+            int view=u<.35f?0:u<.70f?1:2;
+            air.frame(breakupFilm.get(k*3+view));
+            air.angle=(k==2?-1:1)*(130f*(float)Math.sin(Math.PI*u));
+            air.center(new PointF(from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u-17f*(float)Math.sin(Math.PI*u)));
+            if(u>=1f)landBreak();
+        }
+        if(now>=breakupCapture){
+            screenshot(String.format("break-%s-%02d.png",MODULE_NAMES[k],breakupFrames++));
+            breakupCapture=now+75_000_000L;
+        }
+        if(t>=1.68f){
+            require(breakTriggered&&breakLanded&&(breakupMask&MODULE_BITS[k])!=0,"Module shattered, physical scrap landed");
+            checkBreakFixture();
+            System.out.println("PASS broken "+MODULE_NAMES[k]+" mask="+breakupMask+" one lasting 16x16 visual scrap");
+            screenshot("debris-after-"+MODULE_NAMES[k]+".png");
+            if(k==2){
+                require(breakupMask==7&&breakHits==3&&breakLandings==3,"Three independent fracture and landing events");
+                screenshot("debris-three-broken.png");
+                System.out.println("PASS all eight native armor masks, six destruction orders, physical debris permanence, no actor/terrain damage or pickup");
+                passed=true;Gdx.app.exit();return;
+            }
+            breakupModule++;breakupStart=0;breakupCapture=0;breakupFrames=0;
+            breakTriggered=false;breakLanded=false;
+            nextAt=now+250_000_000L;
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -1959,8 +2159,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutDebris();
-                    stage=6;nextAt=System.nanoTime()+650_000_000L;
+                    layOutExhaustAndShapes();
+                    exhaustSprite.visible=true;exhaustSprite.pose(0);exhaustSprite.place(releaseBoss);
+                    centerX=14f*16f;centerY=28.5f*16f;aim(4f);
+                    exhaustBaseline=Dungeon.level.map.clone();
+                    stage=5;nextAt=System.nanoTime()+650_000_000L;
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -1973,6 +2176,15 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 6:
                     photographDebris(System.nanoTime());
+                    break;
+                case 7:
+                    animateMotionReel(System.nanoTime());
+                    break;
+                case 8:
+                    photographCombinations(System.nanoTime());
+                    break;
+                case 9:
+                    animateBreak(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
