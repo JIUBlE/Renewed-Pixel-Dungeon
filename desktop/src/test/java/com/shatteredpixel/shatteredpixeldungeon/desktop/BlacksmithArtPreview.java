@@ -52,8 +52,12 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private final long deadline = System.nanoTime() + 150_000_000_000L;
     private long nextAt;
     private int stage;
-    private IdleSprite idlePreview;
-    private int idleFrames;
+    private ActivationSprite activation;
+    private WalkSprite walker;
+    private Group mobLayer;
+    private int motionCell, walkCell;
+    private int activationFrames, walkFrames;
+    private boolean walkingBack;
     private float centerX, centerY;
     private final Set<Integer> used = new HashSet<>();
 
@@ -129,14 +133,35 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
 
     /** Real MovieClip animation; an unlinked stand-in only. */
-    private static final class IdleSprite extends MobSprite {
-        IdleSprite(Object tex) {
+    private static final class ActivationSprite extends MobSprite {
+        private final Animation activation;
+        ActivationSprite(Object tex) {
             texture(tex);
-            TextureFilm film = new TextureFilm(texture, 38, 39);
+            TextureFilm film = new TextureFilm(texture,38,39);
             scale.set(25f/38f,26f/39f);
             renderShadow=true;
-            idle=new Animation(3,true).frames(film,0,1,2,3);
+            activation=new Animation(6,false).frames(film,0,0,1,2,2,3,4,5,5);
+            frame(film.get(0));
+            paused=true;
+        }
+        void start() { paused=false; play(activation,true); }
+        int index() { return curFrame; }
+        boolean ended() { return finished; }
+    }
+
+    private static final class WalkSprite extends MobSprite {
+        WalkSprite(Object tex) {
+            texture(tex);
+            TextureFilm film = new TextureFilm(texture,38,39);
+            scale.set(25f/38f,26f/39f);
+            renderShadow=true;
+            idle=new Animation(1,true).frames(film,4);
+            run=new Animation(5,true).frames(film,0,1,2,3);
             play(idle);
+        }
+        void begin(int from,int to) {
+            play(run,true);
+            move(from,to);
         }
         int index() { return curFrame; }
     }
@@ -175,12 +200,13 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         throw new AssertionError("No visible dry floor near "+targetX+","+targetY);
     }
 
-    private void show(Group worldMobLayer, MobSprite sprite, int x, int y, String label) {
+    private int show(Group worldMobLayer, MobSprite sprite, int x, int y, String label) {
         int cell = safeCell(x,y);
         worldMobLayer.add(sprite);
         sprite.place(cell);
         System.out.println("art preview position: " + label + " cell=" + cell +
                 " logical=" + sprite.width() + "x" + sprite.height());
+        return cell;
     }
 
     private void layOut() throws Exception {
@@ -206,24 +232,28 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Dungeon.hero.viewDistance = 14;
         Dungeon.observe();
         GameScene.updateFog();
-        Group layer = (Group)field(Game.scene(), "mobs");
+        mobLayer = (Group)field(Game.scene(), "mobs");
         SmartTexture approved = readTexture("armor-damage-leaning-152x39.png");
-        SmartTexture idleAtlas = readTexture("phase1-idle-strip-152x39.png");
-        require(approved.width==152 && approved.height==39 && idleAtlas.width==152 && idleAtlas.height==39,
-                "Both atlases contain exactly four 38x39 frames");
-        idlePreview = new IdleSprite(idleAtlas);
-        require(Math.abs(idlePreview.width()-25f)<.001f && Math.abs(idlePreview.height()-26f)<.001f,
-                "Animated sprite keeps approved 25x26 logical bounds");
-        require(idlePreview.looping(), "Idle uses real looped MovieClip");
-        show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-5,y-2,"original blacksmith");
-        show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x+5,y-2,"DM-300");
-        show(layer, armor(approved,38,39,0), x-3,y+1,"approved still");
-        show(layer, idlePreview, x+1,y+1,"animated idle");
+        SmartTexture act = readTexture("phase1-activation-strip-228x39.png");
+        SmartTexture walk = readTexture("walk-preview-strip-190x39.png");
+        require(approved.width==152 && approved.height==39 && act.width==228 && act.height==39
+                && walk.width==190 && walk.height==39, "Native 38x39 frame grids");
+        activation = new ActivationSprite(act);
+        walker = new WalkSprite(walk);
+        require(Math.abs(activation.width()-25f)<.001f && Math.abs(activation.height()-26f)<.001f
+                && Math.abs(walker.width()-25f)<.001f && Math.abs(walker.height()-26f)<.001f,
+                "Both motions keep approved logical size");
+        show(mobLayer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-5,y-2,"original blacksmith");
+        show(mobLayer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x+5,y-2,"DM-300");
+        show(mobLayer, armor(approved,38,39,0), x-3,y+1,"approved still");
+        motionCell=show(mobLayer, activation, x+1,y+1,"activation preview");
+        walkCell=safeCell(x+2,y+1);
+        require(walkCell==motionCell+1, "Clear adjacent dry floor for a one-tile motion");
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
         centerY=(y+.5f)*16f;
-        aim(3f);
-        System.out.println("PASS: floor 15 actual GameScene, approved idle sprite looping.");
+        aim(4f);
+        System.out.println("PASS: actual floor-15 GameScene, both motion atlases.");
     }
 
     private void aim(float zoom) {
@@ -267,27 +297,63 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("01-idle-floor15-zoom3.png");
-                    aim(4f);
-                    advance(4);
+                    screenshot("01-activation-start.png");
+                    activation.start();
+                    stage=4;
+                    nextAt=0;
                     break;
                 case 4:
-                    screenshot("02-idle-floor15-zoom4.png");
-                    advance(5);
+                    if(activationFrames<9 && activation.index()==activationFrames) {
+                        screenshot("activation-"+activationFrames+".png");
+                        activationFrames++;
+                    }
+                    if(activation.ended() && activationFrames==9) {
+                        System.out.println("PASS: actual one-shot MovieClip completed all 9 display frames.");
+                        activation.killAndErase();
+                        mobLayer.add(walker);
+                        walker.place(motionCell);
+                        GameScene.sortMobSprites();
+                        // Deliberately slow, preview-only timing, not a gameplay speed decision.
+                        MobSprite.setMoveInterval(.8f);
+                        advance(5);
+                    }
                     break;
                 case 5:
-                    // Capture actual MovieClip frames in order, after real drawing.
-                    // No manually assigned source frames or synthetic game background.
-                    if(idleFrames<4) {
-                        if(idlePreview.index()==idleFrames) {
-                            screenshot("idle-cycle-"+idleFrames+".png");
-                            idleFrames++;
-                        }
-                    } else if(idlePreview.index()==0) {
-                        System.out.println("PASS: all four real animation frames observed in order; loop returned to frame 0.");
-                        passed=true;
-                        Gdx.app.exit();
+                    screenshot("02-walk-rest.png");
+                    walker.begin(motionCell,walkCell);
+                    stage=6;
+                    nextAt=0;
+                    break;
+                case 6:
+                    if(walkFrames<4 && walker.index()==walkFrames) {
+                        screenshot("walk-"+(walkingBack?"left":"right")+"-"+walkFrames+".png");
+                        walkFrames++;
                     }
+                    if(!walker.isMoving && walkFrames==4) {
+                        int target=walkingBack?motionCell:walkCell;
+                        require(Math.abs(walker.x-walker.worldToCamera(target).x)<.01f,
+                                "Real movement reached intended tile");
+                        walker.idle();
+                        if(!walkingBack) {
+                            walkingBack=true;
+                            walkFrames=0;
+                            advance(7);
+                        } else {
+                            advance(8);
+                        }
+                    }
+                    break;
+                case 7:
+                    screenshot("walk-right-end.png");
+                    walker.begin(walkCell,motionCell);
+                    stage=6;
+                    nextAt=0;
+                    break;
+                case 8:
+                    screenshot("03-walk-end.png");
+                    System.out.println("PASS: animated right and left one-tile CharSprite.move, reached both endpoints.");
+                    passed=true;
+                    Gdx.app.exit();
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
