@@ -144,7 +144,7 @@ public class ItemSpriteSheet {
 		assignItemRect(GOLD,        15, 13);
 		assignItemRect(ENERGY,      16, 16);
 
-		assignItemRect(DEWDROP,     10,  9);
+		assignItemRect(DEWDROP,     10,  10);
 		assignItemRect(PETAL,        8,  8);
 		assignItemRect(SANDBAG,     10, 10);
 		assignItemRect(SPIRIT_ARROW,11, 11);
@@ -550,8 +550,8 @@ public class ItemSpriteSheet {
 	static{
 		assignItemRect(RAT_SKULL,       16, 11);
 		assignItemRect(PARCHMENT_SCRAP, 10, 14);
-		assignItemRect(PETRIFIED_SEED,   9,  9);
-		assignItemRect(EXOTIC_CRYSTALS, 15, 13);
+		assignItemRect(PETRIFIED_SEED,   10,  10);
+		assignItemRect(EXOTIC_CRYSTALS, 14, 13);
 		assignItemRect(MOSSY_CLUMP,     12, 11);
 		assignItemRect(SUNDIAL,         16, 12);
 		assignItemRect(CLOVER,          11, 15);
@@ -702,9 +702,6 @@ public class ItemSpriteSheet {
 		for (int i = BREWS; i < BREWS+16; i++)
 			assignItemRect(i, 12, 14);
 
-		assignItemRect(BREW_INFERNAL,   11, 13);
-		assignItemRect(BREW_BLIZZARD,   11, 13);
-		assignItemRect(BREW_UNSTABLE,   11, 13);
 		assignItemRect(BREW_AQUA,        9, 11);
 	}
 	
@@ -726,17 +723,17 @@ public class ItemSpriteSheet {
 	public static final int SUMMON_ELE_CHAOS= SPELLS+14;
 
 	static{
-		assignItemRect(WILD_ENERGY,     6, 15);
-		assignItemRect(PHASE_SHIFT,     12, 10);
-		assignItemRect(TELE_GRAB,       10, 10);
+		assignItemRect(WILD_ENERGY,     12, 11);
+		assignItemRect(PHASE_SHIFT,     12, 11);
+		assignItemRect(TELE_GRAB,       12, 11);
 		assignItemRect(UNSTABLE_SPELL,  12, 13);
 
-		assignItemRect(CURSE_INFUSE,    10, 16);
-		assignItemRect(MAGIC_INFUSE,    10, 14);
-		assignItemRect(ALCHEMIZE,       12, 12);
-		assignItemRect(RECYCLE,         12, 13);
+		assignItemRect(CURSE_INFUSE,    10, 15);
+		assignItemRect(MAGIC_INFUSE,    10, 15);
+		assignItemRect(ALCHEMIZE,       10, 15);
+		assignItemRect(RECYCLE,         10, 15);
 
-		assignItemRect(RECLAIM_TRAP,    14, 11);
+		assignItemRect(RECLAIM_TRAP,    8, 16);
 		assignItemRect(RETURN_BEACON,    8, 16);
 		assignItemRect(SUMMON_ELE,       8, 16);
 		assignItemRect(SUMMON_ELE_FIRE,  8, 16);

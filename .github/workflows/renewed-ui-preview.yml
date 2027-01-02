@@ -2,7 +2,13 @@ name: Renewed offline search UI preview and interaction contract
 on:
   push:
     branches: [feature/content-plan-v2]
-    paths: ['seed-search/ui/**', '.github/workflows/renewed-ui-preview.yml']
+    paths:
+      - 'seed-search/ui/**'
+      - 'core/src/main/assets/sprites/items.png'
+      - 'core/src/main/assets/custom/items_custom.png'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/sprites/ItemSpriteSheet.java'
+      - 'tools/legacy-art/**'
+      - '.github/workflows/renewed-ui-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,10 +98,12 @@ jobs:
         run: |
           set -euo pipefail
           node --check seed-search/ui/search.js
+          python3 tools/legacy-art/verify.py
           mkdir -p dist-frontend/sprites dist-frontend/custom
           cp -r seed-search/ui/. dist-frontend/
           cp core/src/main/assets/sprites/items.png dist-frontend/sprites/
           cp core/src/main/assets/custom/items_custom.png dist-frontend/custom/
+          cmp core/src/main/assets/sprites/items.png dist-frontend/sprites/items.png
           printf '%s\n' 'Renewed Seed Search / 革新寻种' 'Offline Android WebView frontend. Open index.html to view the layout. Real search uses the native Rust engine integrated into the game; a standalone browser cannot execute searches.' 'Source: https://github.com/JIUBlE/Renewed-Pixel-Dungeon/tree/feature/content-plan-v2/seed-search/ui' > dist-frontend/README.txt
           for f in index.html theme.css search.js assets/gate.png assets/watch.png sprites/items.png custom/items_custom.png; do
             test -s "dist-frontend/$f"

@@ -5,6 +5,10 @@ on:
     paths:
       - 'seed-search/**'
       - 'android/**'
+      - 'core/src/main/assets/sprites/items.png'
+      - 'core/src/main/assets/custom/items_custom.png'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/sprites/ItemSpriteSheet.java'
+      - 'tools/legacy-art/**'
       - 'SPD-classes/src/main/java/com/watabou/utils/PlatformSupport.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/RenewedSeedSearch.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/utils/DungeonSeed.java'
@@ -44,6 +48,8 @@ jobs:
           java -Djava.library.path="$PWD/seed-search/target/native-linux" -cp "$RUNNER_TEMP/jni-classes" com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch "$WATCH_SLOT" "$REGULAR" "$ALL" "$MINE"
       - name: Check offline frontend JavaScript
         run: node --check seed-search/ui/search.js
+      - name: Verify classic item atlas and Java sprite bounds
+        run: python3 tools/legacy-art/verify.py
       - name: Compile actual game UI
         run: sh ./gradlew --no-daemon --stacktrace :core:compileJava
       - uses: actions/upload-artifact@v4
@@ -87,6 +93,7 @@ jobs:
           for ASSET in index.html search.js theme.css assets/gate.png assets/watch.png sprites/items.png custom/items_custom.png; do
             grep -Fx "assets/$ASSET" "$RUNNER_TEMP/entries"
           done
+          unzip -p "$APK" assets/sprites/items.png | cmp core/src/main/assets/sprites/items.png -
           mkdir -p dist
           cp "$APK" dist/Renewed-Pixel-Dungeon-R5-SeedSearch-INDEV.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
