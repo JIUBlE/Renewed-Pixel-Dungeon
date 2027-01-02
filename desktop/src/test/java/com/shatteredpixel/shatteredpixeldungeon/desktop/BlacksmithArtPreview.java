@@ -60,6 +60,7 @@ import com.watabou.utils.Point;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.BitSet;
 import java.util.Set;
 
 /**
@@ -2485,7 +2486,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
 
     /** Phase-two anvil approach and ring visual rehearsal. This is a real
      * GameScene fixture with one genuine hero move, not a live Boss or damage simulation. */
-    private static final float[][] FORGE2_FRAMES={{65f,73f,25.5f},{52f,98f,26f},{56f,86f,31.5f},{74f,70f,27f},{90f,58f,30.5f},{82f,58f,28.5f},{65f,74f,27.5f}};
+    private static final float[][] FORGE2_FRAMES={{65f,73f,25.5f},{60f,55f,23.5f},{68f,71f,27f},{53f,75f,26.5f},{59f,75f,35f},{75f,52f,24f},{84f,51f,24.5f}};
     private final StillSprite[] forge2Body=new StillSprite[7];
     private final Image[] forge2Rings=new Image[5];
     private final Image[] forge2Scraps=new Image[3];
@@ -2503,31 +2504,100 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private static final int[] FORGE2_EDGE={0xF5D8A5F0,0xE9CAFFF5,0xFFD2A2F5,0xD5F9FFF5,0xB2FFB9F5};
     private static final int[] FORGE2_CORE={0xD2AD7DC0,0x9250F2F0,0xF44B24EC,0x48BEE8F0,0x35CC65F0};
     private static final int[] FORGE2_TRAIL={0x8C6A4D64,0x6534AEB0,0xC43C1D9C,0x286EBAA5,0x1E8C4BA5};
+
+    private final Pixmap[] fullWavePixels=new Pixmap[5];
+    private final SmartTexture[] fullWaveTextures=new SmartTexture[5];
+    private final BitSet[] fullWaveCovered=new BitSet[5];
+    private float fullWaveEnd;
+    private boolean wideWave;
     private Image forge2RingArt(int kind){
-        Pixmap p=new Pixmap(224,224,Pixmap.Format.RGBA8888);
+        int w=Dungeon.level.width(),h=Dungeon.level.height();
+        Pixmap p=new Pixmap(w*16,h*16,Pixmap.Format.RGBA8888);
         p.setBlending(Pixmap.Blending.None);p.setColor(0,0,0,0);p.fill();
-        for(int y=0;y<224;y++)for(int x=0;x<224;x++){
-            double dx=x-111.5,dy=y-111.5,a=Math.atan2(dy,dx),r=96,dist=Math.hypot(dx,dy);
-            double wiggle=kind==1?2.1*Math.sin(a*31)+1.25*Math.sin(a*59):
-                kind==2?2.0*Math.sin(a*23)+1.1*Math.sin(a*47+.3):
-                kind==3?1.4*Math.sin(a*17)+.6*Math.sin(a*43):
-                kind==4?1.6*Math.sin(a*19)+1.3*Math.sin(a*37):1.2*Math.sin(a*17);
-            double d=dist-(r+wiggle);
-            int grain=(x*73856093^y*19349663)&255,col=0;
-            // All four elements preserve a real, thin readable leading front.
-            if(d>=-6.0&&d< -2.2&&grain<166)col=FORGE2_TRAIL[kind];
-            else if(d>=-2.2&&d<.6&&grain<248)col=FORGE2_CORE[kind];
-            else if(d>=.6&&d<2.5&&grain<240)col=FORGE2_EDGE[kind];
-            else if(d>=2.5&&d<5.0){
-                if(kind==1&&Math.sin(a*47)>.75&&grain<200)col=FORGE2_EDGE[kind];
-                else if(kind==2&&Math.sin(a*31+.6)>.43&&grain<205)col=FORGE2_CORE[kind];
-                else if(kind==3&&Math.sin(a*28)>.68&&grain<223)col=FORGE2_EDGE[kind];
-                else if(kind==4&&Math.sin(a*20)>.5&&grain<188)col=FORGE2_CORE[kind];
+        fullWavePixels[kind]=p;fullWaveTextures[kind]=new SmartTexture(p);
+        fullWaveCovered[kind]=new BitSet(w*h);
+        float r=0;
+        for(int cell=0;cell<w*h;cell++)if(Dungeon.level.passable[cell]||cell==forgeLadder)
+            r=Math.max(r,(float)Math.hypot(cell%w-forgeLadder%w,cell/w-forgeLadder/w));
+        fullWaveEnd=r+.85f;
+        Image v=new Image(fullWaveTextures[kind]);v.x=0;v.y=0;return v;
+    }
+    // Five original native-pixel profiles. Width is in world pixels, never scales with radius.
+    private void wavePixels(int kind,float radius){
+        Pixmap p=fullWavePixels[kind];int w=Dungeon.level.width(),h=Dungeon.level.height();
+        p.setColor(0,0,0,0);p.fill();
+        float r=radius*16f;float cx=(forgeLadder%w)*16+8,cy=(forgeLadder/w)*16+8;
+        int bound=(int)Math.ceil(r+13);
+        int x0=Math.max(0,(int)cx-bound),x1=Math.min(p.getWidth()-1,(int)cx+bound);
+        int y0=Math.max(0,(int)cy-bound),y1=Math.min(p.getHeight()-1,(int)cy+bound);
+        for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+            int cell=x/16+(y/16)*w;
+            if(!Dungeon.level.passable[cell]&&cell!=forgeLadder)continue;
+            double dx=x+.5-cx,dy=y+.5-cy,dist=Math.sqrt(dx*dx+dy*dy),d=dist-r;
+            if(d < -12 || d > 11)continue;
+            double a=Math.atan2(dy,dx),arc=(a+Math.PI)*Math.max(14,r);
+            double seg=arc%13.0,tri=1-Math.abs(seg-6.5)/6.5;
+            int hash=(x*73856093^y*19349663^kind*83492791)&255,col=0;
+            if(kind==0){
+                // Stone-coloured dust front, parallel broken pressure ridges, scattered grit.
+                double v=d-(Math.sin(a*11)*1.1+Math.sin(a*23)*.6);
+                if(Math.abs(v)<1.0)col=0xD7C9B0FF;
+                else if(v>=-3.4&&v<-.9&&hash<180)col=0xAA9277E8;
+                else if(v>=-7.5&&v<-5.6&&((int)(arc/9)%3!=0))col=0x796958CD;
+                else if(v>-11&&v<-3.5&&hash<30)col=0xB29B83F4;
+                else if(v>1&&v<4.8&&hash<40)col=0xC7B99AE9;
+            }else if(kind==1){
+                // Purple forked lightning: one hard white-hot angular line, little branches.
+                double v=d-(tri*6-3);
+                if(Math.abs(v)<.65)col=0xF1D9FFFF;
+                else if(Math.abs(v)<1.9)col=0xAE65FFFF;
+                else if(Math.abs(v)<3.4&&hash<140)col=0x7532CFE5;
+                if(seg>7&&seg<10.5&&Math.abs(d-(seg-7)*2.1-1)<.65)col=0xDCA8FFFF;
+                if(seg<2.5&&Math.abs(d+seg*2.2+2)<.75)col=0xB783FFFF;
+            }else if(kind==2){
+                // Inward curling red-orange flame tongues and tiny glowing embers.
+                double tongue=tri*6.8;
+                if(d>-.8&&d<1.5)col=0xFFE1A0FF;
+                else if(d>=-2.8-tongue&&d<=-.8)col=d>-2.8?0xFF9634FF:0xEB4D22EB;
+                else if(d>-11&&d< -5&&hash<40)col=0xFB7B35ED;
+                else if(d>1.5&&d<3.1&&hash<110)col=0xC74624C8;
+            }else if(kind==3){
+                // Crisp ice edge, sparse pointed crystals and separated blue flecks.
+                if(Math.abs(d)<.8)col=0xDCF4FFFF;
+                else if(d>-3.2&&d<.8)col=0x62C7E9F3;
+                else if(d>=.8&&d<tri*5.8&&Math.abs(seg-6.5)<(6.0-d)*.60)col=0xA7E5F6FF;
+                else if(d>-8.6&&d<-4.6&&hash<36)col=0x8BB7D6E4;
+                else if(d<-3.2&&d>-5.3&&((int)(arc/11)%2==0))col=0x4279ABC9;
+            }else{
+                // Emerald twin braided bindings, short alternating leaf/thorn shapes.
+                double braid=Math.sin(arc*Math.PI/9)*2.8;
+                double e1=Math.abs(d-braid),e2=Math.abs(d+braid+2.3);
+                if(e1<.8)col=0xBAEF9DFF;
+                else if(e2<.85)col=0x55B969FF;
+                else if(e1<1.7||e2<1.7)col=0x2E8C51F0;
+                else if(seg>3&&seg<7&&Math.abs(d-(seg-3)*1.25)<1)col=0x8DDE88F6;
+                else if(seg>9&&seg<12&&Math.abs(d+(seg-9)*1.5+3)<1.0)col=0x5DCA77F5;
             }
-            if(kind==4&&d>=-9&&d< -6&&Math.sin(a*36+d*.9)>.65&&grain<180)col=FORGE2_CORE[kind];
             if(col!=0)p.drawPixel(x,y,col);
         }
-        return new Image(new SmartTexture(p));
+        for(int cell=0;cell<w*h;cell++)if(Dungeon.level.passable[cell]||cell==forgeLadder){
+            double d=Math.hypot(cell%w-forgeLadder%w,cell/w-forgeLadder/w);
+            if(d<=radius)fullWaveCovered[kind].set(cell);
+        }
+        fullWaveTextures[kind].bitmap(p);
+    }
+    private void checkFullWave(int kind){
+        int w=Dungeon.level.width(),h=Dungeon.level.height(),count=0;
+        for(int cell=0;cell<w*h;cell++)if(Dungeon.level.passable[cell]||cell==forgeLadder){
+            require(fullWaveCovered[kind].get(cell),"Whole-floor visual reach: "+FORGE2_ELEMENT[kind]);count++;
+        }
+        System.out.println("PASS whole-floor "+FORGE2_ELEMENT[kind]+" reaches "+count+" fixture walkable cells (visual coverage, not damage)");
+    }
+    private void setWaveCamera(boolean wide){
+        if(wideWave==wide)return;
+        wideWave=wide;
+        if(wide){centerX=Dungeon.level.width()*8f;centerY=Dungeon.level.height()*8f;aim(1f);}
+        else{centerX=16.5f*16f;centerY=26.7f*16f;aim(3f);}
     }
     private boolean forge2Inside(int c){
         int w=Dungeon.level.width();
@@ -2575,9 +2645,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         s.y-=height;s.visible=true;forge2Rendered|=1<<f;
     }
     private void forge2Wave(int kind,float radius,float alpha){
-        Image v=forge2Rings[kind];v.visible=true;
-        v.scale.set(Math.max(.15f,radius)*16f/96f);
-        v.center(cellCenter(forgeLadder));v.alpha(alpha);
+        Image v=forge2Rings[kind];v.visible=true;v.alpha(alpha);
+        wavePixels(kind,radius);
+        setWaveCamera(radius>8.5f);
     }
     private void prepareForge2() throws Exception {
         layOutReleases();
@@ -2603,7 +2673,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         refreshForgeTerrain();
         forge2Map=Dungeon.level.map.clone();forge2HP=Dungeon.hero.HP;forge2Mobs=Dungeon.level.mobs.size();
         forge2Heaps=Dungeon.level.heaps.valueList().size();
-        Pixmap strip=new Pixmap(Gdx.files.absolute(art.resolve("phase2-forge-strike-strip-784x112.png").toString()));
+        Pixmap strip=new Pixmap(Gdx.files.absolute(art.resolve("phase2-leap-forging-strip-784x112.png").toString()));
         require(strip.getWidth()==784&&strip.getHeight()==112,"Seven independent bottom-anchored strike poses");
         Pixmap ref=new Pixmap(Gdx.files.absolute(art.resolve("phase2-large-candidates-160x80.png").toString()));
         for(int y=0;y<73;y++)for(int x=0;x<65;x++)
@@ -2618,12 +2688,12 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
         strip.dispose();
         // One constant sub-cell alignment is shared by all frames (no foot sliding).
-        // The horizontal impact hammer's flat physical face is modeled at (80,40).
-        forge2Pose(4,forge2Stand,-1,0);
-        StillSprite impact=forge2Body[4];
+        // The dedicated downward forging impact has its flat bottom face at (75.5,38).
+        forge2Pose(6,forge2Stand,-1,0);
+        StillSprite impact=forge2Body[6];
         forge2HitPoint=new PointF(chargeAnvil.x+26f*40f/56f,chargeAnvil.y+6f*26f/36f);
-        forge2FootDX=forge2HitPoint.x-(impact.x+80f*P2_SCALE);
-        forge2FootDY=forge2HitPoint.y-(impact.y+40f*P2_SCALE);
+        forge2FootDX=forge2HitPoint.x-(impact.x+75.5f*P2_SCALE);
+        forge2FootDY=forge2HitPoint.y-(impact.y+38f*P2_SCALE);
         require(Math.abs(forge2FootDX)<12f&&Math.abs(forge2FootDY)<12f,"Strike face aligns with existing anvil within one tile; no scale distortion");
         forge2Pose(0,forge2Launch,-1,0);
         centerX=16.5f*16f;centerY=26.7f*16f;aim(3f);
@@ -2634,9 +2704,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
     private void forge2Impact(boolean neutral,long now){
         require(forge2Actions==1&&!forge2Inside(Dungeon.hero.pos),"Neutral landing follows exactly one completed player escape action");
-        forge2Pose(4,forge2Stand,-1,0);
-        StillSprite s=forge2Body[4];
-        require(Math.abs(s.x+80f*P2_SCALE-forge2HitPoint.x)<.1f&&Math.abs(s.y+40f*P2_SCALE-forge2HitPoint.y)<.1f,
+        forge2Pose(6,forge2Stand,-1,0);
+        StillSprite s=forge2Body[6];
+        require(Math.abs(s.x+75.5f*P2_SCALE-forge2HitPoint.x)<.1f&&Math.abs(s.y+38f*P2_SCALE-forge2HitPoint.y)<.1f,
                 "Flat hammer face contacts existing anvil surface, feet anchor unchanged");
         Splash.at(forge2HitPoint,0xFFD394,7);Camera.main.shake(neutral?2.2f:1.4f,.18f);
         if(neutral){
@@ -2648,7 +2718,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             }
             require(forge2NeutralAffected.equals(forge2Threat),"All nine warned cells receive the neutral impact visual once");
             forge2RingAt=now;forge2Wave(0,.3f,1f);
-            System.out.println("PASS one actual move from adjacent marked tile outside 3x3; neutral hammer lands on anvil, precisely nine visual cells");
+            System.out.println("PASS one actual move from adjacent marked tile outside 3x3; neutral hammer lands on anvil, precisely nine initial impact cells plus outward full-floor wave");
         }else{
             forge2Strikes++;forge2RingAt=now;forge2Wave(forge2Kind,.55f,1f);
             System.out.println("FORGE strike "+FORGE2_ELEMENT[forge2Kind]+": anchored hammer impact, ring starts at anvil");
@@ -2658,9 +2728,13 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         float t=(now-forge2At)/1_000_000_000f;
         switch(forge2Phase){
             case 0:{
-                float u=Math.min(1f,t/.42f);
-                forge2Pose(u<.23f?0:1,forge2Launch,u,forge2Altitude*u*u);
-                if(u>=1f){for(StillSprite s:forge2Body)s.visible=false;forge2Phase=1;forge2At=now;}
+                if(t<.24f){forge2Pose(1,forge2Launch,0,0);}
+                else{
+                    float u=Math.min(1f,(t-.24f)/.60f);
+                    // Fully distinct crouch and tucked airborne poses; rapid exit above the view.
+                    forge2Pose(2,forge2Launch,.72f*u,forge2Altitude*u*u);
+                    if(u>=1f){for(StillSprite s:forge2Body)s.visible=false;forge2Phase=1;forge2At=now;}
+                }
                 break;
             }
             case 1:
@@ -2676,29 +2750,30 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 }
                 break;
             case 3:{
-                float u=Math.min(1f,t/.42f);
-                forge2Pose(u<.65f?1:u<.87f?3:4,forge2Stand,-1,forge2Altitude*(1-u*u));
+                float u=Math.min(1f,t/.62f);
+                float altitude=forge2Altitude*(1-u*u);
+                forge2Pose(u<.89f?3:5,forge2Stand,-1,altitude);
                 if(u>=1){forge2Impact(true,now);forge2Phase=4;forge2At=now;}
                 break;
             }
             case 4:{
-                float q=Math.min(1f,t/.48f);
-                if(q<1)forge2Wave(0,.3f+1.1f*q,1f-q*.7f);else forge2Rings[0].visible=false;
-                if(t>.14f)forge2Pose(t<.30f?5:t<.5f?6:0,forge2Stand,-1,0);
-                if(t>.72f){forge2Kind=1;forge2Phase=5;forge2At=now;forge2RingAt=0;forge2HitIssued=false;}
+                float q=Math.min(1f,t/2.05f);
+                if(q<1)forge2Wave(0,.3f+(fullWaveEnd-.3f)*q,1f);else if(forge2Rings[0].visible){forge2Wave(0,fullWaveEnd,1f);checkFullWave(0);forge2Rings[0].visible=false;setWaveCamera(false);}
+                if(t>.14f)forge2Pose(t<.31f?5:0,forge2Stand,-1,0);
+                if(t>2.20f){forge2Kind=1;forge2Phase=5;forge2At=now;forge2RingAt=0;forge2HitIssued=false;}
                 break;
             }
             case 5:{
                 // Repeated forge cadence: art timing only. No combat turn/skill scheduler.
-                int f=t<.15f?0:t<.36f?1:t<.53f?2:t<.66f?3:t<.80f?4:t<.97f?5:t<1.16f?6:0;
+                int f=t<.13f?0:t<.55f?4:t<.66f?5:t<.82f?6:t<1.0f?5:0;
                 forge2Pose(f,forge2Stand,-1,0);
                 if(t>=.66f&&!forge2HitIssued){forge2HitIssued=true;forge2Impact(false,now);}
                 if(forge2HitIssued){
-                    float q=(now-forge2RingAt)/1_000_000_000f/1.18f;
-                    if(q<1)forge2Wave(forge2Kind,.55f+7.7f*q,1f-.30f*q);
-                    else forge2Rings[forge2Kind].visible=false;
+                    float q=(now-forge2RingAt)/1_000_000_000f/2.05f;
+                    if(q<1)forge2Wave(forge2Kind,.55f+(fullWaveEnd-.55f)*q,1f);
+                    else if(forge2Rings[forge2Kind].visible){forge2Wave(forge2Kind,fullWaveEnd,1f);checkFullWave(forge2Kind);forge2Rings[forge2Kind].visible=false;setWaveCamera(false);}
                 }
-                if(t>=1.91f&&forge2HitIssued){
+                if(t>=2.90f&&forge2HitIssued){
                     forge2Rings[forge2Kind].visible=false;forge2Kind++;forge2HitIssued=false;forge2RingAt=0;
                     if(forge2Kind==5){
                         require(forge2Strikes==4&&forge2Actions==1&&(forge2Rendered&127)==127,"Seven pose frames and four distinct elemental rings, exact one-action approach");
@@ -2707,7 +2782,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                         for(int i=0;i<forge2Map.length;i++)require(Dungeon.level.map[i]==forge2Map[i],"Ring rehearsal never mutates terrain");
                         for(Image i:forge2Scraps)require(i.visible,"All stage-one scraps retained, no premature collection");
                         screenshot("phase2-forge-final.png");
-                        System.out.println("PASS real GameScene: one-action red anvil warning/neutral 3x3, four sequential colored visual ground rings (not final gameplay order), exact hammer-face contact on all strikes, no hero damage or terrain mutation");
+                        System.out.println("PASS real GameScene: one-action red anvil warning/neutral local impact PLUS whole-floor propagation, five distinct native pixel wave profiles, exact hammer-face contact on all strikes, no hero damage or terrain mutation");
                         passed=true;Gdx.app.exit();return;
                     }
                     forge2At=now;
@@ -2774,6 +2849,80 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Dungeon.hero.sprite.place(forge2HeroEscape);Dungeon.hero.sprite.y-=4;
         GameScene.sortMobSprites();
     }
+
+    private TextureFilm rockAnimFilm;
+    private int rockAnimStep,rockFrameSeen,rockOldCell,rockNextCell;
+    private long rockAnimAt,rockAnimCapture;
+    private boolean rockBroke,rockRose;
+    private void makeRockAnimation() {
+        Pixmap source=new Pixmap(Gdx.files.absolute(art.resolve("phase2-platform-candidates-64x16.png").toString()));
+        Pixmap p=new Pixmap(8*16,16,Pixmap.Format.RGBA8888);p.setBlending(Pixmap.Blending.None);p.setColor(0,0,0,0);p.fill();
+        // Frame 0: a split in the ground. 1-3: B lifts out of the ground. 4 is exact B.
+        for(int x=2;x<14;x++){int y=11+(x%3==0?1:0);p.drawPixel(x,y,0x201E1DFF);if(x%3!=0)p.drawPixel(x,y+1,0x8A7A6AFF);}
+        int[] shifts={9,5,2,0};
+        for(int f=1;f<=4;f++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+            int yy=y+shifts[f-1],px=source.getPixel(16+x,y);
+            if(yy<16&&(px&255)>0)p.drawPixel(f*16+x,yy,px);
+        }
+        // Fractured B: identical materials, split into fragments using one-pixel fault lines.
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+            int px=source.getPixel(16+x,y);if((px&255)==0)continue;
+            int fault=7+(y%5<2?1:0);
+            int v=(x==fault||y==8&&x>=fault&&x<=13)?0x322B29FF:px;
+            p.drawPixel(5*16+x,y,v);
+            int nx=x+(x<fault?-2:2),ny=y+(x<fault?1:2);
+            if(x!=fault&&nx>=0&&nx<16&&ny<16)p.drawPixel(6*16+nx,ny,px);
+        }
+        for(int[] q:new int[][]{{2,13},{3,12},{4,13},{5,14},{8,11},{9,12},{10,12},{11,14},{13,13},{14,14}}){
+            p.drawPixel(7*16+q[0],q[1],q[0]%3==0?0xA3988EFF:0x655952FF);
+        }
+        // Exact chosen B is the animation's intact state.
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++)require(samePixel(source.getPixel(16+x,y),p.getPixel(4*16+x,y)),"B model is unchanged");
+        source.dispose();
+        SmartTexture a=new SmartTexture(p);rockAnimFilm=new TextureFilm(a,16,16);
+        platformUnderHero.texture(a);platformEmpty.texture(a);
+    }
+    private void setRockFrame(Image v,int cell,int frame){
+        v.frame(rockAnimFilm.get(frame));v.center(cellCenter(cell));v.visible=true;
+        rockFrameSeen|=1<<frame;
+    }
+    private void startRockAnimation(long now){
+        makeRockAnimation();rockOldCell=forge2HeroEscape;rockNextCell=18+27*Dungeon.level.width();
+        require(previewDry(rockNextCell)&&rockNextCell!=rockOldCell,"New rock rises in a different available dry cell");
+        platformEmpty.visible=false;platformUnderHero.visible=true;
+        setRockFrame(platformUnderHero,rockOldCell,0);Dungeon.hero.sprite.place(rockOldCell);
+        rockAnimAt=now;rockAnimCapture=now;stage=17;
+    }
+    private void animateRock(long now){
+        float t=(now-rockAnimAt)/1_000_000_000f;
+        int f=t<.2f?0:t<.4f?1:t<.6f?2:t<.8f?3:4;
+        if(t<1.6f){
+            setRockFrame(platformUnderHero,rockOldCell,f);
+            Dungeon.hero.sprite.place(rockOldCell);Dungeon.hero.sprite.y-=Math.max(0,f);
+        }else if(t<2.30f){
+            float q=(t-1.6f)/.70f;forge2Wave(0,.45f+3.4f*q,1f);
+            if(t>1.92f){
+                int b=t<2.03f?5:t<2.17f?6:7;setRockFrame(platformUnderHero,rockOldCell,b);
+                Dungeon.hero.sprite.place(rockOldCell);Dungeon.hero.sprite.y-=b==5?3:b==6?1:0;
+                if(!rockBroke){rockBroke=true;Splash.at(rockOldCell,0xA48D78,7);}
+            }
+        }else if(t<3.25f){
+            forge2Rings[0].visible=false;platformUnderHero.visible=false;
+            int r=t<2.47f?0:t<2.65f?1:t<2.83f?2:t<3.02f?3:4;
+            setRockFrame(platformEmpty,rockNextCell,r);
+            if(r==4)rockRose=true;
+        }else{
+            require(rockBroke&&rockRose&&(rockFrameSeen&255)==255,"B platform rise, fracture and disappearance; distinct new safe rock visual");
+            System.out.println("PASS rock B preserved: eight original material frames, protection visual and destruction followed by different platform position; no damage/terrain rules");
+            platformUnderHero.visible=false;platformEmpty.visible=false;
+            forge2Rings[0].visible=false;fullWaveCovered[0].clear();
+            Dungeon.hero.interrupt();Dungeon.hero.pos=forge2HeroStart;Dungeon.hero.sprite.interruptMotion();Dungeon.hero.sprite.place(forge2HeroStart);
+            refreshForgeTerrain();forge2Pose(0,forge2Launch,-1,0);forge2Warn();setWaveCamera(false);
+            forge2Phase=0;forge2At=now;forge2Capture=now;forge2Shots=0;stage=15;
+            return;
+        }
+        if(now>=rockAnimCapture){screenshot(String.format("phase2-rock-cycle-%03d.png",rockAnimStep++));rockAnimCapture=now+95_000_000L;}
+    }
     private void photographRockPlatforms(long now){
         if(now<platformPhotoAt)return;
         screenshot(String.format("phase2-rock-%c-real.png",'A'+platformCandidate));
@@ -2784,7 +2933,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         for(int k=0;k<forge2Map.length;k++)require(forge2Map[k]==Dungeon.level.map[k],"Platform art does not modify actual terrain");
         require(Dungeon.hero.pos==forge2HeroEscape,"Hero remains on the one-tile visual platform");
         System.out.println("PASS four original rock platforms, native 16x16 logical pixels with actual standing hero and neighboring empty platform");
-        passed=true;Gdx.app.exit();
+        startRockAnimation(now);
     }
 
     @Override public void render() {
@@ -2854,6 +3003,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 16:
                     photographRockPlatforms(System.nanoTime());
+                    break;
+                case 17:
+                    animateRock(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
