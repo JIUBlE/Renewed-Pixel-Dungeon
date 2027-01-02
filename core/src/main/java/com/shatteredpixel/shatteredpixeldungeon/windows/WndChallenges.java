@@ -67,7 +67,7 @@ public class WndChallenges extends Window {
 		boxes = new ArrayList<>();
 
 		float pos = TTL_HEIGHT;
-		boolean showTest = DeviceCompat.isDebug() && (editable || (checked & Challenges.TEST_MODE) != 0);
+		boolean showTest = DeviceCompat.isDebug() && !editable && (checked & Challenges.TEST_MODE) != 0;
 		int rowHeight = showTest && PixelScene.landscape() ? 12 : BTN_HEIGHT;
 		for (int i=0; i < Challenges.NAME_IDS.length; i++) {
 

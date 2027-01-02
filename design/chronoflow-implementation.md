@@ -16,9 +16,9 @@ heal/teleport action and no fake playback of an unimplemented rewind.
 - English and simplified Chinese localization seeds.
 - Standalone test command: `sh tools/chronoflow-tests/run.sh`.
 
-The initial external charge conversion is 4 percentage points per unit of
-ArtifactRecharge (following the rose's rate). Natural gain is nominally
-100/600 per standard tick, subject to the usual regeneration and recharge
+The original conversion of 4 percentage points per unit of ArtifactRecharge
+has been reduced to 4/3 in INDEV; natural gain is now nominally
+100/1800 per standard tick, subject to the usual regeneration and recharge
 multiplier. Actual balance must be validated in the game. The fragment rule
 uses the fixed two-of-four regional schedule plus a rose-inspired gradual
 catch-up of ceil(unfilled prior scheduled slots / 3); global cap ten. The

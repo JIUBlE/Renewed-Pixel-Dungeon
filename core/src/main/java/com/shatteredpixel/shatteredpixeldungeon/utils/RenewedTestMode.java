@@ -6,6 +6,9 @@ package com.shatteredpixel.shatteredpixeldungeon.utils;
 
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -25,6 +28,49 @@ public final class RenewedTestMode {
 
     public static String local(String zh, String en) {
         return WndRenewedSeedSearch.local(zh, en);
+    }
+
+    private static volatile int launchSlot = -1;
+
+    public static boolean launching() {
+        return DeviceCompat.isDebug() && launchSlot > 0 && GamesInProgress.curSlot == launchSlot;
+    }
+
+    public static void clearLaunch() { launchSlot = -1; }
+
+    public static boolean consumeLaunch() {
+        boolean pending = launching();
+        clearLaunch();
+        return pending;
+    }
+
+    public static int emptySlot() {
+        for (int i = 1; i <= GamesInProgress.MAX_SLOTS; i++) {
+            if (!GamesInProgress.gameExists(i) && GamesInProgress.check(i) == null) return i;
+        }
+        return -1;
+    }
+
+    public static boolean isTestSave(GamesInProgress.Info info) {
+        return info != null && (info.challenges & Challenges.TEST_MODE) != 0
+                && !info.daily && !info.dailyReplay && !DungeonSeed.isRenewedSearchSeed(info.customSeed);
+    }
+
+    public static boolean startTestRun(HeroClass heroClass) {
+        if (!DeviceCompat.isDebug() || heroClass == null) return false;
+        int slot = emptySlot();
+        if (slot < 0) return false;
+        GamesInProgress.curSlot = slot;
+        GamesInProgress.selectedClass = heroClass;
+        GamesInProgress.randomizedClass = false;
+        launchSlot = slot;
+        Dungeon.hero = null;
+        Dungeon.daily = Dungeon.dailyReplay = false;
+        Dungeon.initSeed();
+        ActionIndicator.clearAction();
+        InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+        Game.switchScene(InterlevelScene.class);
+        return true;
     }
 
     public static boolean active() {

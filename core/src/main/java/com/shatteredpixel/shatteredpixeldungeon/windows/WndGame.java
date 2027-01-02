@@ -128,7 +128,7 @@ public class WndGame extends Window {
 			}
 		});
 		curBtn.icon(Icons.get(Icons.DISPLAY));
-		if (SPDSettings.intro()) curBtn.enable(false);
+		if (SPDSettings.intro() && !RenewedTestMode.active()) curBtn.enable(false);
 
 		resize( WIDTH, pos );
 	}

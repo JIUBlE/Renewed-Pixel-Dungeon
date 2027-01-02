@@ -116,6 +116,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Toast;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndGame;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHero;
@@ -731,7 +732,7 @@ public class GameScene extends PixelScene {
 		}
 
 		//Tutorial
-		if (!chronoflowRebuilding && SPDSettings.intro()){
+		if (!chronoflowRebuilding && !RenewedTestMode.active() && SPDSettings.intro()){
 
 			if (Document.ADVENTURERS_GUIDE.isPageFound(Document.GUIDE_INTRO)){
 				GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_INTRO);
@@ -750,7 +751,7 @@ public class GameScene extends PixelScene {
 			if (inventory != null) inventory.visible = inventory.active = false;
 		}
 
-		if (!chronoflowRebuilding && !SPDSettings.intro() &&
+		if (!chronoflowRebuilding && !RenewedTestMode.active() && !SPDSettings.intro() &&
 				Rankings.INSTANCE.totalNumber > 0 &&
 				!Document.ADVENTURERS_GUIDE.isPageRead(Document.GUIDE_DIEING)){
 			GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_DIEING);
@@ -1493,7 +1494,7 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void endIntro(){
-		if (scene != null){
+		if (scene != null && !RenewedTestMode.active()){
 			SPDSettings.intro(false);
 			scene.add(new Tweener(scene, 2f){
 				@Override

@@ -12,7 +12,8 @@ public final class ChronoflowRules {
     public static final int FULL_CHARGE = 100;
     public static final int INTERRUPTION_COST = 50;
     public static final int SUCCESS_COST = 100;
-    public static final int NATURAL_FULL_CHARGE_TURNS = 600;
+    public static final int NATURAL_FULL_CHARGE_TURNS = 1800;
+    public static final double EXTERNAL_CHARGE_POINTS_PER_UNIT = 4d / 3d;
     public static final int BLESSED_REWIND_LIMIT = 15;
     public static final int FALL_GRACE_TURNS = 1;
     public static final int CURSE_REWIND_TURNS = 8;

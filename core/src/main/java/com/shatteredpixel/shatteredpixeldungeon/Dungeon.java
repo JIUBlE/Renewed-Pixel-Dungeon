@@ -88,6 +88,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndResurrect;
 import com.watabou.noosa.Game;
 import com.watabou.utils.BArray;
@@ -240,7 +241,7 @@ public class Dungeon {
 			DateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
 			format.setTimeZone(TimeZone.getTimeZone("UTC"));
 			customSeedText = format.format(new Date(SPDSettings.lastDaily()));
-		} else if (!SPDSettings.customSeed().isEmpty()){
+		} else if (!RenewedTestMode.launching() && !SPDSettings.customSeed().isEmpty()){
 			customSeedText = SPDSettings.customSeed();
 			seed = DungeonSeed.convertFromText(customSeedText);
 		} else {
@@ -258,7 +259,7 @@ public class Dungeon {
 		generationVersion = !daily && DungeonSeed.isRenewedSearchSeed(customSeedText)
                 ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
                 : com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.VERSION;
-		challenges = SPDSettings.challenges();
+		challenges = RenewedTestMode.consumeLaunch() ? Challenges.TEST_MODE : SPDSettings.challenges();
 		// Test-mode is restricted to ordinary INDEV runs, never daily or R5.
 		if (!DeviceCompat.isDebug() || daily || dailyReplay || generationVersion == com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION)
 			challenges &= Challenges.MAX_VALUE;

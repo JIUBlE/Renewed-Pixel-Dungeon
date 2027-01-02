@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -36,6 +37,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedSeedSearch;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestCenter;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
@@ -60,6 +63,9 @@ public class TitleScene extends PixelScene {
 
     @Override public void create() {
         super.create();
+        RenewedTestMode.clearLaunch();
+        if ((SPDSettings.challenges() & Challenges.TEST_MODE) != 0)
+            SPDSettings.challenges(SPDSettings.challenges() & Challenges.MAX_VALUE);
         Music.INSTANCE.playTracks(new String[]{Assets.Music.THEME_1, Assets.Music.THEME_2},
                 new float[]{1, 1}, false);
         uiCamera.visible = false;
@@ -72,8 +78,8 @@ public class TitleScene extends PixelScene {
 
         RenewedTitleBanner title = new RenewedTitleBanner(landscape(), (int)w);
         add(title);
-        float topRegion = Math.max(title.height()+6, h * (landscape() ? .44f : .45f));
-        title.setPos(insets.left + (w-title.width())/2, insets.top + (topRegion-title.height())/2);
+        float topRegion = Math.max(title.height()+8, h * (landscape() ? .33f : .36f));
+        title.setPos(insets.left + (w-title.width())/2, insets.top + Math.max(3, Math.min(13, (topRegion-title.height())/2)));
         align(title);
 
         StyledButton play = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(this, "enter")) {
@@ -122,19 +128,37 @@ public class TitleScene extends PixelScene {
         StyledButton about = button(Messages.get(this,"about"), Icons.INFO,
                 () -> ShatteredPixelDungeon.switchScene(AboutScene.class));
 
-        // Four pairs on a phone; two rows on landscape, instead of the crowded nine-button menu.
-        StyledButton[] buttons = {play, search, ranks, journal, changes, news, settings, about};
-        int cols = landscape() ? 4 : 2, rows = buttons.length/cols;
-        float areaW = Math.min(w-8, landscape() ? 304 : 164);
+        // INDEV separates the two entry points. Ordinary builds have no test button.
+        StyledButton test = null;
+        if (DeviceCompat.isDebug()) {
+            test = button(RenewedTestMode.local("测试中心", "Test lab"), Icons.CHALLENGE_COLOR, WndRenewedTestCenter::open);
+            test.textColor(0x7EDFC1);
+        }
+        StyledButton[] secondary = test == null
+                ? new StyledButton[]{play, search, ranks, journal, changes, news, settings, about}
+                : new StyledButton[]{search, ranks, journal, changes, news, settings, about};
+        int cols = landscape() ? 4 : 2;
+        int rows = (secondary.length + cols - 1)/cols + (test != null ? 1 : 0);
+        float areaW = Math.min(w-8, landscape() ? 340 : 190);
         float left = insets.left + (w-areaW)/2;
-        float region = Math.max(1, h-topRegion-17);
-        float bh = Math.min(22, Math.max(16, (region-(rows+1)*3)/rows));
-        float gap = Math.max(2, Math.min(8, (region-rows*bh)/(rows+1)));
-        float startY = insets.top+topRegion+Math.max(0,(region-rows*bh-(rows-1)*gap)/2);
+        float region = Math.max(1, h-topRegion-14);
+        float bh = Math.min(24, Math.max(16, (region-(rows+1)*2)/rows));
+        float gap = Math.max(2, Math.min(7, (region-rows*bh)/(rows+1)));
+        float startY = insets.top+topRegion+Math.max(2, Math.min(8,(region-rows*bh-(rows-1)*gap)/2));
+        if (test != null) {
+            float primaryW = (areaW-3)/2;
+            play.setRect(left,startY,primaryW,bh);
+            test.setRect(left+primaryW+3,startY,primaryW,bh);
+            align(play);
+            align(test);
+            startY += bh+gap;
+        }
         float bw = (areaW-(cols-1)*3)/cols;
-        for (int i=0; i<buttons.length; i++) {
-            buttons[i].setRect(left+(i%cols)*(bw+3), startY+(i/cols)*(bh+gap), bw, bh);
-            align(buttons[i]);
+        for (int i=0; i<secondary.length; i++) {
+            int rowCount=Math.min(cols,secondary.length-(i/cols)*cols);
+            float rowLeft=left+(areaW-(rowCount*bw+(rowCount-1)*3))/2;
+            secondary[i].setRect(rowLeft+(i%cols)*(bw+3),startY+(i/cols)*(bh+gap),bw,bh);
+            align(secondary[i]);
         }
 
         BitmapText version = new BitmapText("v" + Game.version, pixelFont);

@@ -41,6 +41,10 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndGame;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestCenter;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestTools;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
@@ -67,7 +71,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
     private boolean portraitRequested;
     private int checks;
     private long nextAt;
-    private final long deadline = System.nanoTime() + 55_000_000_000L;
+    private final long deadline = System.nanoTime() + 90_000_000_000L;
     private final Path screenshots;
     private double beforeGold;
     private int gold, rankCount, previousUses;
@@ -195,7 +199,11 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
         }
         check(alphaIdentical && changed>100,"every original alpha pixel unchanged; visible RGB recoloured");
         for (Gizmo g:children(Game.scene())) if(g instanceof StyledButton && g.visible) buttons.add((StyledButton)g);
-        check(buttons.size()==8,"exactly eight visible main menu buttons");
+        check(buttons.size()==9,"exactly nine visible INDEV main menu buttons");
+        check(logo.width() >= Camera.main.width*(landscape?.55f:.62f),"enlarged title occupies screen width");
+        float firstRow=Float.MAX_VALUE;
+        for (StyledButton b:buttons) firstRow=Math.min(firstRow,b.top());
+        check(firstRow-banner.bottom()<Camera.main.height*.15f,"compact title-to-menu gap");
         for (int i=0;i<buttons.size();i++) {
             StyledButton a=buttons.get(i);
             check(a.left()>=0 && a.top()>=0 && a.right()<=Camera.main.width+.01f
@@ -242,57 +250,30 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     if(!(Game.scene() instanceof TitleScene) || !PixelScene.landscape()) return;
                     inspectTitle(true);
                     check(DeviceCompat.isDebug(),"build is INDEV");
-                    click(button(Game.scene(),Messages.get(TitleScene.class,"enter")));
+                    SPDSettings.customSeed("TEST-PRESET");
+                    click(button(Game.scene(),t("测试中心","Test lab")));
                     advanceTo(2);
                     break;
-                case 2:
-                    if(!(Game.scene() instanceof HeroSelectScene)) return;
-                    for(Gizmo g:children(Game.scene())) {
-                        if(g instanceof StyledButton && g.getClass().getSimpleName().equals("HeroBtn")
-                                && field(g,"cl")==HeroClass.WARRIOR) {click((Component)g); break;}
-                    }
-                    check(GamesInProgress.selectedClass==HeroClass.WARRIOR,"actual hero button selects warrior");
+                case 2: {
+                    WndRenewedTestCenter center=find(Game.scene(),WndRenewedTestCenter.class);
+                    screenshot("renewed-03-test-center.png");
+                    click(button(center,t("新建测试局","New test run")));
                     advanceTo(3);
                     break;
+                }
                 case 3: {
-                    Component pane=(Component)field(Game.scene(),"optionsPane");
-                    if(!pane.visible) {
-                        click((Component)field(Game.scene(),"btnOptions"));
-                        nextAt=System.nanoTime()+500_000_000L;
-                        break;
-                    }
-                    check(pane.active,"game options actually opened");
-                    StyledButton challenge=(StyledButton)field(pane,"challengeButton");
-                    check(challenge.visible && challenge.isActive(),"actual challenge button visible and active");
-                    screenshot("renewed-03a-game-options.png");
-                    click(challenge);
-                    advanceTo(4);
-                    break;
-                }
-                case 4: {
-                    WndChallenges w=find(Game.scene(),WndChallenges.class);
-                    CheckBox toggle=(CheckBox)field(w,"testMode");
-                    check(toggle!=null && !toggle.checked(),"test checkbox visible and defaults off");
-                    click(toggle);
-                    check(toggle.checked(),"native challenge checkbox toggled by pointer");
-                    screenshot("renewed-03-test-opt-in.png");
-                    w.onBackPressed();
-                    check((SPDSettings.challenges()&Challenges.TEST_MODE)!=0,"UI saved explicit test selection");
-                    advanceTo(5);
-                    break;
-                }
-                case 5:
-                    click((Component)field(Game.scene(),"btnOptions"));
-                    advanceTo(6);
-                    break;
-                case 6:
-                    click((Component)field(Game.scene(),"startBtn"));
+                    WndRenewedTestCenter heroes=find(Game.scene(),WndRenewedTestCenter.class);
+                    screenshot("renewed-03a-test-heroes.png");
+                    click(button(heroes,Messages.titleCase(HeroClass.WARRIOR.title())));
                     advanceTo(7);
                     break;
+                }
                 case 7:
                     check(RenewedTestMode.active() && RenewedTestMode.ready() && Challenges.activeChallenges()==0,
                             "actual new run has opt-in test bit; no extra challenge score");
                     check((SPDSettings.challenges()&Challenges.TEST_MODE)==0,"next run default immediately cleared");
+                    check(Dungeon.customSeedText.isEmpty() && SPDSettings.customSeed().equals("TEST-PRESET"),"test run ignores and preserves ordinary seed preferences");
+                    SPDSettings.customSeed("");
                     rankCount=Rankings.INSTANCE.totalNumber;
                     victoryBefore=Badges.isUnlocked(Badges.Badge.VICTORY);
                     previouslySeen=Catalog.isSeen(Dagger.class);
@@ -310,7 +291,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     break;
                 }
                 case 9: {
-                    WndOptions tools=find(Game.scene(),WndOptions.class);
+                    WndRenewedTestTools.Dashboard tools=find(Game.scene(),WndRenewedTestTools.Dashboard.class);
                     screenshot("renewed-05-test-tools.png");
                     click(button(tools,t("角色状态","Hero state")));
                     advanceTo(10);
@@ -331,7 +312,7 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     advanceTo(13);
                     break;
                 case 13:
-                    click(button(find(Game.scene(),WndOptions.class),t("生成物品","Create items")));
+                    click(button(find(Game.scene(),WndRenewedTestTools.Dashboard.class),t("生成物品","Create items")));
                     advanceTo(14);
                     break;
                 case 14:
@@ -367,6 +348,29 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     check(!RenewedTestMode.goToFloor(5) && !RenewedTestMode.placeMob(new Rat()),
                             "sealed floor cannot be bypassed by test tools");
                     Dungeon.level.unseal();
+                    GameScene.show(new WndBag(Dungeon.hero.belongings.backpack));
+                    advanceTo(30);
+                    break;
+                }
+                case 30: {
+                    WndBag window=find(Game.scene(),WndBag.class);
+                    Component testTab=null;
+                    for (Object tab : (List<?>)field(window,"tabs")) {
+                        if (field(tab,"bag") instanceof RenewedTestBackpack) testTab=(Component)tab;
+                    }
+                    check(testTab!=null,"native test backpack tab appears in normal inventory window");
+                    click(testTab);
+                    advanceTo(31);
+                    break;
+                }
+                case 31: {
+                    WndBag window=find(Game.scene(),WndBag.class);
+                    Object selected=field(window,"selected");
+                    check(field(selected,"bag") instanceof RenewedTestBackpack,"pointer opens actual test backpack tab");
+                    check(((RenewedTestBackpack)field(selected,"bag")).items.size()==6,"six reusable test tools");
+                    check(Dungeon.hero.belongings.getBags().stream().noneMatch(bag->bag instanceof RenewedTestBackpack),"virtual test bag never enters save inventory");
+                    screenshot("renewed-06a-test-backpack.png");
+                    window.hide();
                     advanceTo(18);
                     break;
                 }
@@ -441,6 +445,12 @@ public final class RenewedUiSmoke extends ShatteredPixelDungeon {
                     for(Gizmo g:children(menu)) if(g instanceof StyledButton)
                         check(!((StyledButton)g).text().equals(t("测试工具","Test tools")),"ordinary menu has no test button");
                     screenshot("renewed-09-normal-menu.png");
+                    menu.hide();
+                    WndBag bag=new WndBag(Dungeon.hero.belongings.backpack);
+                    GameScene.show(bag);
+                    for (Object tab : (List<?>)field(bag,"tabs"))
+                        check(!(field(tab,"bag") instanceof RenewedTestBackpack),"ordinary inventory has no test backpack");
+                    bag.hide();
                     System.out.println("PASS: "+checks+" Renewed title and test-mode UI checks");
                     passed=true;
                     Gdx.app.exit();

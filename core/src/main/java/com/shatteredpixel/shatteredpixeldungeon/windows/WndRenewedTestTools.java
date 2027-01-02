@@ -5,6 +5,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.watabou.noosa.Image;
+import java.util.function.IntFunction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -40,22 +46,33 @@ public final class WndRenewedTestTools {
     }
 
     public static void open() {
-        if (!available()) return;
-        GameScene.show(new WndOptions(t("革新测试工具", "Renewed test tools"),
-                t("仅限测试存档；普通游玩不受影响。", "Test saves only; normal play is unaffected."),
-                t("角色状态", "Hero state"), t("生成物品", "Create items"),
-                t("生成普通怪物", "Spawn normal mobs"), t("跳转主地牢楼层", "Jump to main floor")) {
-            @Override protected void onSelect(int index) {
-                if (!available()) return;
-                if (index == 0) heroTools();
-                if (index == 1) itemCategories();
-                if (index == 2) mobs();
-                if (index == 3) floors();
-            }
-        });
+        if (!RenewedTestMode.active() || Dungeon.hero == null || !Dungeon.hero.isAlive()) return;
+        GameScene.show(new Dashboard());
     }
 
-    private static void heroTools() {
+    public static void openBackpack() {
+        if (RenewedTestMode.active() && Dungeon.hero != null && Dungeon.hero.isAlive())
+            GameScene.show(new WndBag(new RenewedTestBackpack()));
+    }
+
+    public static final class Dashboard extends WndRenewedTestPanel {
+        Dashboard() {
+            super(t("革新测试工具","Renewed test tools"),t("测试局 · 不影响正常进度","Test run · no normal progress"));
+            full(t("测试背包","Test backpack"),Icons.get(Icons.BACKPACK_LRG),WndRenewedTestTools::openBackpack).textColor(TEST_COLOR);
+            pair(t("角色状态","Hero state"),Icons.get(Icons.STATS),WndRenewedTestTools::heroTools,
+                    t("生成物品","Create items"),Icons.get(Icons.CATALOG),WndRenewedTestTools::itemCategories);
+            pair(t("生成普通怪物","Spawn normal mobs"),Icons.get(Icons.TARGET),WndRenewedTestTools::mobs,
+                    t("跳转楼层","Jump floor"),Icons.get(Icons.STAIRS),WndRenewedTestTools::floors);
+            pair(t("恢复状态","Restore"),Icons.get(Icons.WELL_HEALTH),WndRenewedTestTools::restore,
+                    t("金币 +1000","Gold +1000"),Icons.get(Icons.GOLD),()->{if(available()) result(RenewedTestMode.addGold());});
+            finish();
+        }
+    }
+
+    public static void restore() { if (available()) result(RenewedTestMode.healAndFeed()); }
+
+    public static void heroTools() {
+        if (!available()) return;
         GameScene.show(new WndOptions(t("角色状态", "Hero state"), "",
                 t("恢复生命与饥饿", "Restore HP and hunger"),
                 t("生命降至 1", "Set HP to 1"),
@@ -88,12 +105,14 @@ public final class WndRenewedTestTools {
         {Generator.Category.FOOD, Generator.Category.TRINKET}
     };
 
-    private static void itemCategories() {
+    public static void itemCategories() {
+        if (!available()) return;
         String[] names = {t("近战武器", "Melee"), t("护甲", "Armor"),
                 t("投掷武器", "Missiles"), t("法杖与戒指", "Wands & rings"),
                 t("神器", "Artifacts"), t("消耗品", "Consumables"),
                 t("食物与饰物", "Food & trinkets")};
-        paged(t("物品类别", "Item category"), names, 0, index -> chooseItem(index), WndRenewedTestTools::open);
+        Icons[] icons={Icons.TARGET,Icons.STATS,Icons.ARROW,Icons.WAND_HOLSTER,Icons.TALENT,Icons.SCROLL_COLOR,Icons.BACKPACK_LRG};
+        paged(t("物品类别", "Item category"), names, 0, index -> chooseItem(index), WndRenewedTestTools::open, i->Icons.get(icons[i]));
     }
 
     private static void chooseItem(int group) {
@@ -106,9 +125,11 @@ public final class WndRenewedTestTools {
         }
         ArrayList<Class<?>> items = new ArrayList<>(types);
         String[] names = new String[items.size()];
+        int[] sprites = new int[items.size()];
         for (int i=0; i<items.size(); i++) {
             Item item = (Item) Reflection.newInstance(items.get(i));
             names[i] = item == null ? items.get(i).getSimpleName() : item.trueName();
+            sprites[i] = item == null ? 0 : item.image();
         }
         paged(t("选择物品", "Choose item"), names, 0, index -> {
             if (!available()) return;
@@ -137,10 +158,11 @@ public final class WndRenewedTestTools {
                     }
                 });
             }
-        }, WndRenewedTestTools::itemCategories);
+        }, WndRenewedTestTools::itemCategories, i->new ItemSprite(sprites[i],null));
     }
 
-    private static void mobs() {
+    public static void mobs() {
+        if (!available()) return;
         // Native boss classes have arena-specific assumptions; use real boss floors, never fake spawns.
         Class<?>[] types = {Rat.class, Gnoll.class, Crab.class, Skeleton.class,
                 Thief.class, Bat.class, Brute.class, Monk.class, Succubus.class};
@@ -154,7 +176,8 @@ public final class WndRenewedTestTools {
         }, WndRenewedTestTools::open);
     }
 
-    private static void floors() {
+    public static void floors() {
+        if (!available()) return;
         String[] names = new String[25];
         for (int i=0; i<25; i++) names[i] = t("楼层 ", "Floor ") + (i+1)
                 + ((i+1)%5 == 0 ? " · Boss" : "");
@@ -166,6 +189,10 @@ public final class WndRenewedTestTools {
     private static final int PAGE_SIZE = 4;
 
     private static void paged(String title, String[] values, int page, IntConsumer select, Runnable back) {
+        paged(title, values, page, select, back, null);
+    }
+
+    private static void paged(String title, String[] values, int page, IntConsumer select, Runnable back, IntFunction<Image> icons) {
         int from = page*PAGE_SIZE;
         int to = Math.min(values.length, from+PAGE_SIZE);
         ArrayList<String> choices = new ArrayList<>();
@@ -176,12 +203,14 @@ public final class WndRenewedTestTools {
         choices.add(t("返回", "Back"));
         GameScene.show(new WndOptions(title, "",
                 choices.toArray(new String[0])) {
+            @Override protected boolean hasIcon(int index) { return icons != null && index < firstNav; }
+            @Override protected Image getIcon(int index) { return icons.apply(from+index); }
             @Override protected void onSelect(int i) {
                 if (!available()) return;
                 if (i < firstNav) { select.accept(from+i); return; }
                 int nav = i - firstNav;
-                if (page > 0 && nav-- == 0) { paged(title, values, page-1, select, back); return; }
-                if (to < values.length && nav == 0) { paged(title, values, page+1, select, back); return; }
+                if (page > 0 && nav-- == 0) { paged(title, values, page-1, select, back, icons); return; }
+                if (to < values.length && nav == 0) { paged(title, values, page+1, select, back, icons); return; }
                 back.run();
             }
         });

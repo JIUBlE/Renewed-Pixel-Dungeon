@@ -18,7 +18,7 @@ public final class RenewedTitleBanner extends Component {
     private final Image logo;
 
     public RenewedTitleBanner(boolean landscape, int availableWidth) {
-        int w = Math.min(availableWidth, landscape ? 260 : 174);
+        int w = Math.max(1, Math.min(availableWidth - 6, landscape ? 416 : 236));
         SmartTexture fire = warmFire(landscape);
         leftFlame = new Fireball(false, fire);
         rightFlame = new Fireball(true, fire);
@@ -31,7 +31,7 @@ public final class RenewedTitleBanner extends Component {
         logo = new Image(landscape ? "interfaces/renewed-title-landscape.png"
                 : "interfaces/renewed-title-portrait.png");
         float clearWidth = Math.max(48, w - 2 * (leftFlame.width()-15));
-        logo.scale.set(Math.min(1f, clearWidth/logo.width()));
+        logo.scale.set(Math.min(2f, clearWidth/logo.width()));
         add(logo);
         setSize(w, Math.max(leftFlame.height()+2, logo.height()+8));
     }

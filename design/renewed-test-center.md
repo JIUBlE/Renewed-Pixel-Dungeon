@@ -1,0 +1,6 @@
+# INDEV test center and backpack
+
+- Reference: [Transformation Pixel Dungeon](https://github.com/dongyusangyu/transformation-pixel-dungeon-master) for the idea of grouping reusable testing tools in a test backpack. Renewed implements its own virtual inventory tab and native UI controls; no files, exclusive graphics or implementation code from the reference mod are included. Preserve original/upstream GPL notices.
+- Main menu Test lab appears only in INDEV. Starting a test run selects an empty save slot without overwriting another game, isolates the persisted test flag from normal settings, and chooses a random normal-generation seed independent of custom/daily/R5 settings. Continue shows only compatible test saves.
+- Test controls: native backpack tab and existing pause menu, reusable hero/item/mob/floor controls. It is a UI-only bag; no fake item classes or tools are written into saves, quickslots, world drops or normal inventory selectors. Test flag survives reload. Actual generated game items persist in the test save.
+- Test runs never update rankings, global achievements, catalog and guide progress. No sealed boss floors or time mechanics are bypassed. Normal runs do not expose test tools. Same package and fixed INDEV signature; version name remains 1.0.0.

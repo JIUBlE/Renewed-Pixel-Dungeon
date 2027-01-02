@@ -30,7 +30,6 @@ public class ChronoflowPocketWatch extends Artifact {
     private static final String FRAGMENTS_GENERATED = "chronoflow_fragments_generated";
     // Same first-pass external recharge strength as the rose: 4 points per
     // unit from ArtifactRecharge, which owns the duration/call timing.
-    private static final float EXTERNAL_CHARGE_POINTS = 4f;
 
     private boolean blessed;
     private int fragmentsGenerated;
@@ -244,7 +243,7 @@ public class ChronoflowPocketWatch extends Artifact {
         if (target == null || cursed || ChronoflowManual.rewinding() || !isEquipped(target)
                 || target.buff(MagicImmune.class) != null) return;
         if (!Float.isFinite(amount) || amount <= 0f) return;
-        addCharge(EXTERNAL_CHARGE_POINTS * amount);
+        addCharge(ChronoflowRules.EXTERNAL_CHARGE_POINTS_PER_UNIT * amount);
     }
 
     private void addCharge(double amount) {

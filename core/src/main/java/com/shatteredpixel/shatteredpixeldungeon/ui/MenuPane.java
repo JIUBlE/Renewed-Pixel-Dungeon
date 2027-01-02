@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -81,8 +82,8 @@ public class MenuPane extends Component {
 		versionOverflowBG = new NinePatch(bg.texture, 1, 22, 6, 8, 3, 0, 2, 0);
 		add(versionOverflowBG);
 
-		version = new BitmapText( "v" + Game.version , PixelScene.pixelFont);
-		version.hardlight( 0xCACFC2 );
+		version = new BitmapText(RenewedTestMode.active() ? "TEST" : "v" + Game.version, PixelScene.pixelFont);
+		version.hardlight(RenewedTestMode.active() ? 0x7EDFC1 : 0xCACFC2);
 		add(version);
 
 		depthIcon = Icons.get(Dungeon.level.feeling);

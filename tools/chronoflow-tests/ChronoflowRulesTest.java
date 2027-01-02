@@ -48,11 +48,13 @@ public final class ChronoflowRulesTest {
         check(!ChronoflowRules.fallGraceActive(20, 99, 22.1), "late gate cannot extend grace indefinitely");
         check(!ChronoflowRules.fallGraceActive(Double.NaN, 20, 20), "no landing cannot rewind upstairs");
         double charge = 0;
-        for (int i = 0; i < 600; i++) {
+        for (int i = 0; i < 1800; i++) {
             charge = ChronoflowRules.chargeAfter(charge, ChronoflowRules.naturalChargeGain(1,true,false,false,false,false));
         }
-        close(charge,100,"600 turns charge once");
-        close(ChronoflowRules.naturalChargeGain(300,true,false,false,false,false),50,"half region");
+        close(charge,100,"1800 turns charge once");
+        close(ChronoflowRules.naturalChargeGain(900,true,false,false,false,false),50,"half charge");
+        close(ChronoflowRules.naturalChargeGain(600,true,false,false,false,false),100d/3,"old full charge time yields one third");
+        close(ChronoflowRules.EXTERNAL_CHARGE_POINTS_PER_UNIT*3,4,"external charge reduced to one third");
         close(ChronoflowRules.naturalChargeGain(20,true,false,true,false,false),0,"record pauses recharge");
         close(ChronoflowRules.naturalChargeGain(20,true,false,false,true,false),0,"rewind pauses recharge");
         close(ChronoflowRules.naturalChargeGain(20,false,false,false,false,false),0,"unequipped");

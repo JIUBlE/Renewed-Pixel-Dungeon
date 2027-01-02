@@ -27,6 +27,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.RenewedTestBackpack;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
@@ -97,7 +100,8 @@ public class WndBag extends WndTabbed {
 		INSTANCE = this;
 		
 		this.selector = selector;
-		
+		if (bag instanceof RenewedTestBackpack && (selector != null || !RenewedTestMode.active()))
+			bag = Dungeon.hero.belongings.backpack;
 		lastBag = bag;
 
 		slotWidth = PixelScene.landscape() ? SLOT_WIDTH_L : SLOT_WIDTH_P;
@@ -128,7 +132,10 @@ public class WndBag extends WndTabbed {
 		resize( windowWidth, windowHeight );
 
 		int i = 1;
-		for (Bag b : Dungeon.hero.belongings.getBags()) {
+		ArrayList<Bag> bags = Dungeon.hero.belongings.getBags();
+		if (selector == null && RenewedTestMode.active() && Dungeon.hero.isAlive())
+			bags.add(bag instanceof RenewedTestBackpack ? bag : new RenewedTestBackpack());
+		for (Bag b : bags) {
 			if (b != null) {
 				BagTab tab = new BagTab( b, i++ );
 				add( tab );
@@ -241,6 +248,11 @@ public class WndBag extends WndTabbed {
 	}
 	
 	protected void placeItems( Bag container ) {
+		if (container instanceof RenewedTestBackpack) {
+			for (Item item : container.items) placeItem(item);
+			while (count < container.capacity()) placeItem(null);
+			return;
+		}
 		
 		// Equipped items
 		Belongings stuff = Dungeon.hero.belongings;
@@ -287,6 +299,13 @@ public class WndBag extends WndTabbed {
 		InventorySlot slot = new InventorySlot( item ){
 			@Override
 			protected void onClick() {
+				if (lastBag instanceof RenewedTestBackpack) {
+					if (item instanceof RenewedTestBackpack.Tool && RenewedTestMode.active()) {
+						hide();
+						((RenewedTestBackpack.Tool)item).activate();
+					}
+					return;
+				}
 				if (lastBag != item && !lastBag.contains(item) && !item.isEquipped(Dungeon.hero)){
 
 					hide();
@@ -307,6 +326,7 @@ public class WndBag extends WndTabbed {
 
 			@Override
 			protected void onRightClick() {
+				if (lastBag instanceof RenewedTestBackpack) { onClick(); return; }
 				if (lastBag != item && !lastBag.contains(item) && !item.isEquipped(Dungeon.hero)){
 
 					hide();
@@ -337,6 +357,13 @@ public class WndBag extends WndTabbed {
 
 			@Override
 			protected boolean onLongClick() {
+				if (lastBag instanceof RenewedTestBackpack) {
+					if (item instanceof RenewedTestBackpack.Tool && RenewedTestMode.active()) {
+						Game.scene().addToFront(new WndInfoItem(item));
+						return true;
+					}
+					return false;
+				}
 				if (selector == null && item.defaultAction() != null) {
 					hide();
 					QuickSlotButton.set( item );
@@ -406,7 +433,9 @@ public class WndBag extends WndTabbed {
 	}
 	
 	private Image icon( Bag bag ) {
-		if (bag instanceof VelvetPouch) {
+		if (bag instanceof RenewedTestBackpack) {
+			return Icons.get(Icons.CHALLENGE_COLOR);
+		} else if (bag instanceof VelvetPouch) {
 			return Icons.get( Icons.SEED_POUCH );
 		} else if (bag instanceof ScrollHolder) {
 			return Icons.get( Icons.SCROLL_HOLDER );
@@ -433,6 +462,7 @@ public class WndBag extends WndTabbed {
 
 		@Override
 		public GameAction keyAction() {
+			if (index > 5) return super.keyAction();
 			switch (index){
 				case 1: default:
 					return SPDAction.BAG_1;
