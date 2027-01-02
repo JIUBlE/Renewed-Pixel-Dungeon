@@ -2,9 +2,10 @@
 
 ## 目标与参考
 
-将“这一层有哪些内容”与“这些内容放在哪里”分开，最终允许革新寻种 在没有可渲染地图、房间实例和怪物实例的情况下查种。游戏与查种器以同一内容规则版本为准。
+先确定楼层内容，再计算各物品的落点。寻种工具可以复用同一版本的内容规则，无需创建可渲染地图、房间或怪物实例。
 
-参考实际源码与我们的既有查种器：
+生成规则参考以下实现。
+
 - [蜕变地牢 0.3.2fix1 对应源码](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/91a78b3a70791d66ba56f0a96ab85f5596ef3892)
 - [ContentPlan](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/blob/91a78b3a70791d66ba56f0a96ab85f5596ef3892/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ContentPlan.java): 初始职业/挑战/种子快照，房间、自然物品、任务、商店等内容清单和按层推进的状态。
 - [ContentBuild](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/blob/91a78b3a70791d66ba56f0a96ab85f5596ef3892/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/items/ContentBuild.java): 消费内容方案、预留神器、物化和核验。
@@ -43,4 +44,4 @@
 
 下一步重导真实革新词典与图集，并建立 game + generation version 的协议门禁；Rust 引擎的批量、剪枝、并行和缓存策略复用。新游戏 UI 逐步使用同一岩灰/青绿/金色像素主题，优先标题页、对话框和查种入口，避免一次性重绘所有 gameplay HUD 或物品图标。
 
-革新寻种作为本游戏的独立 Rust 子工程维护于 seed-search/（实验分支），不依赖其他社区项目。主题使用本游戏获批的石门与怀表资源。真实搜索在完成全部掉落规则和 Java/Rust 一致性验收前保持关闭。
+[革新寻种](../seed-search/README.md) 是实验分支中的 Rust 子项目。界面使用本游戏的石门和怀表图像。游戏中的可用查询范围受 Java 与 Rust 一致性测试覆盖范围限制。

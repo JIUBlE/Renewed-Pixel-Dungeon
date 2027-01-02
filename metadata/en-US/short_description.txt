@@ -1,1 +1,1 @@
-A roguelike dungeon crawler RPG that's simple to get into but hard to master!
+Explore a turn-based dungeon and rewind time with the Chronoflow Pocket Watch.
