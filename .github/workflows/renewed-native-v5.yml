@@ -11,6 +11,7 @@ on:
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/windows/WndRenewedSeedSearch.java'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/scenes/**'
       - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/Dungeon.java'
+      - 'core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/**'
       - '.github/workflows/renewed-native-v5.yml'
   workflow_dispatch:
 permissions:
