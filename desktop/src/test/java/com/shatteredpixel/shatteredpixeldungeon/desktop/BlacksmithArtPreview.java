@@ -16,6 +16,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
+import com.watabou.noosa.particles.Emitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
 
@@ -1578,6 +1580,234 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+
+    /** Water silhouette comparison and high-pressure exhaust: art-only fixtures
+     * on the real post-opening floor 15. No production module state or gas damage. */
+    private final List<List<Integer>> shapeOptions=new ArrayList<>();
+    private final List<Integer> exhaustFan=new ArrayList<>();
+    private int shapeIndex=0,exhaustFrame=0,exhaustCursor=0,exhaustSeen=0,exhaustPoseIndex=0;
+    private int[] shapeBaseline,exhaustBaseline;
+    private long shapeAt,exhaustStart,exhaustCapture,pressurePuffAt;
+    private LeapSprite exhaustSprite;
+    private ToxicGas detachedToxic;
+    private BlobEmitter toxicVisual;
+    private Emitter pressureJet;
+    private boolean ventOpened,ventStopped,valveDetail;
+    private int valveOpenSamples;
+    private final Emitter.Factory directedVent=new Emitter.Factory(){
+        @Override public void emit(Emitter emitter,int index,float x,float y){
+            Speck p=(Speck)emitter.recycle(Speck.class);
+            p.reset(index,x,y,Speck.JET);
+            p.hardlight(index%3==0?0xDDE4CB:0x93C85D);
+            p.speed.set(95+(index%5)*9,-13+(index%7)*4);
+            p.acc.set(-70,0);
+        }
+    };
+
+    private void valvePixel(Pixmap out,int f,int x,int y,int rgba){
+        if(x>=0&&x<38&&y>=0&&y<39)out.drawPixel(f*38+x,y,rgba);
+    }
+    private void paintOpenValve(Pixmap out,int f,int cx,int cy,boolean bright){
+        // Original green tank's cap is now flipped up-left, exposing a larger
+        // dark valve aperture with a warm metal rim. Native 38x39 canvas stays.
+        int edge=bright?0xFFE394FF:0xC88C42FF;
+        int bronze=bright?0xC88331FF:0x874C27FF;
+        int rimShadow=0x483123FF, hole=0x211E1AFF;
+        for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=3;dx++){
+            int rr=dx*dx+dy*dy;
+            if(rr>12)continue;
+            int c=rr>=9?rimShadow:rr>=4?(dy<1?edge:bronze):hole;
+            valvePixel(out,f,cx+dx,cy+dy,c);
+        }
+        // Hinge and raised three-pixel brass lid profile visibly displaced.
+        valvePixel(out,f,cx-3,cy-4,0x493222FF);
+        valvePixel(out,f,cx-2,cy-4,bronze);
+        valvePixel(out,f,cx-1,cy-4,edge);
+        valvePixel(out,f,cx-3,cy-3,bronze);
+        valvePixel(out,f,cx-2,cy-3,edge);
+        valvePixel(out,f,cx-1,cy-3,0x705334FF);
+        // Hot pressure pin on the rim, dark center stays legible as an opening.
+        valvePixel(out,f,cx+2,cy-1,bright?0xFFF0C5FF:0xF0B05BFF);
+        valvePixel(out,f,cx+2,cy,bright?0xFFCE68FF:0xA95C2FFF);
+    }
+    private SmartTexture exhaustArt(){
+        Pixmap idle=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
+        Pixmap brace=new Pixmap(Gdx.files.absolute(art.resolve("phase1-charge-strip-266x39.png").toString()));
+        Pixmap out=new Pixmap(38*8,39,Pixmap.Format.RGBA8888);
+        out.setBlending(Pixmap.Blending.None);out.setColor(0,0,0,0);out.fill();
+        for(int f=0;f<8;f++){
+            boolean crouch=f>=1&&f<=4;
+            Pixmap base=crouch?brace:idle;
+            int srcFrame=crouch?1:0;
+            for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+                int px=base.getPixel(srcFrame*38+x,y);
+                if((f==1||f==2)&&(px&255)>0&&x<=6&&y>=23&&y<=31){
+                    int r=(px>>>24)&255,g=(px>>>16)&255,b=(px>>>8)&255;
+                    if(g>r+14&&g>b+24)
+                        px=f==2?((x+y)%3==0?0xFFFBB1FF:0xD2EE62FF):0xA1C644FF;
+                }
+                out.drawPixel(f*38+x,y,px);
+            }
+            if(f==1||f==2){
+                valvePixel(out,f,3,25,f==2?0xFFDB83FF:0xEC7F3DFF);
+                valvePixel(out,f,4,25,f==2?0xFFC34BFF:0x83502CFF);
+            }
+            if(f>=3&&f<=6)
+                paintOpenValve(out,f,crouch?3:4,crouch?27:24,f==3||f==5);
+        }
+        // Closed poses are true original idle pixels, not a recolored return.
+        for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+            require(out.getPixel(x,y)==idle.getPixel(x,y)&&out.getPixel(7*38+x,y)==idle.getPixel(x,y),
+                    "Closed valve exactly restores approved neutral idle");
+        }
+        // Each open frame exposes an actual aperture and a contrasting lid.
+        for(int f=3;f<=6;f++){
+            int cx=f<=4?3:4,cy=f<=4?27:24;
+            require(out.getPixel(f*38+cx,cy)==0x211E1AFF&&out.getPixel(f*38+cx-1,cy-4)!=0,
+                    "Dark valve opening plus bright raised lid in every exposed frame");
+        }
+        idle.dispose();brace.dispose();
+        return new SmartTexture(out);
+    }
+
+    private void layOutExhaustAndShapes() throws Exception {
+        // Reuse the approved open-arena release fixture and its native dry test region.
+        layOutReleases();
+        shapeBaseline=Dungeon.level.map.clone();
+        shapeOptions.add(new ArrayList<>(waterPool));
+        List<Integer> longStrip=new ArrayList<>(),wideStrip=new ArrayList<>();
+        // Equal 21-cell examples isolate the silhouette trade-off, not balance.
+        for(int dx=0;dx<=6;dx++)for(int dy=-1;dy<=1;dy++)longStrip.add(releaseCell(dx,dy));
+        for(int dx=0;dx<=2;dx++)for(int dy=-3;dy<=3;dy++)wideStrip.add(releaseCell(dx,dy));
+        shapeOptions.add(longStrip);shapeOptions.add(wideStrip);
+        for(List<Integer> shape:shapeOptions){
+            require(shape.size()==21,"All comparison shapes have equal example area");
+            for(int c:shape)require(safeReleaseCell(c),"Pool shape on safe unoccupied rehearsal floor");
+        }
+        for(int dx=0;dx<=4;dx++){
+            int half=dx==0?0:Math.min(2,(dx+1)/2);
+            for(int dy=-half;dy<=half;dy++)exhaustFan.add(releaseCell(dx,dy));
+        }
+        for(int c:exhaustFan)require(safeReleaseCell(c),"Forward toxic plume avoids actual actors/heaps");
+        exhaustSprite=new LeapSprite(exhaustArt());
+        mobLayer.add(exhaustSprite);exhaustSprite.place(releaseBoss);exhaustSprite.visible=false;
+        require(Math.abs(exhaustSprite.width()-25f)<.001f&&Math.abs(exhaustSprite.height()-26f)<.001f,
+                "Exhaust poses retain original native model dimensions");
+        GameScene.sortMobSprites();
+        shapeIndex=0;shapeAt=0;
+    }
+    private void restorePoolShape(){
+        for(int i=0;i<shapeBaseline.length;i++){
+            if(Dungeon.level.map[i]!=shapeBaseline[i])Level.set(i,shapeBaseline[i]);
+        }
+        refreshForgeTerrain();
+    }
+    private void animatePoolShapes(long now) {
+        if(shapeIndex>=3){
+            restorePoolShape();
+            releaseIdleSprites[2].visible=false;
+            exhaustSprite.visible=true;exhaustSprite.pose(0);exhaustSprite.place(releaseBoss);
+            centerX=14f*16f;centerY=28.5f*16f;aim(4f);
+            exhaustBaseline=Dungeon.level.map.clone();
+            exhaustStart=0;exhaustCapture=0;exhaustFrame=0;
+            stage=5;nextAt=now+250_000_000L;
+            return;
+        }
+        if(shapeAt==0){
+            restorePoolShape();
+            for(int c:shapeOptions.get(shapeIndex))waterAtRelease(c);
+            refreshForgeTerrain();
+            releaseIdleSprites[2].pose(12);
+            releaseIdleSprites[2].flight(releaseBoss,releaseTarget,0,0);
+            releaseIdleSprites[2].visible=true;
+            shapeAt=now;
+            return;
+        }
+        if(now-shapeAt>420_000_000L){
+            int count=0;
+            Set<Integer> shape=new HashSet<>(shapeOptions.get(shapeIndex));
+            for(int c:shape)if(Dungeon.level.water[c])count++;
+            require(count==21,"Exactly 21 native water cells in current footprint");
+            for(int c=0;c<shapeBaseline.length;c++)if(!shape.contains(c))
+                require(Dungeon.level.map[c]==shapeBaseline[c],"No other changes in water candidate");
+            String[] names={"round","long","wide"};
+            screenshot("water-shape-"+names[shapeIndex]+".png");
+            System.out.println("PASS pool "+names[shapeIndex]+": "+count+" equal-area native water tiles");
+            shapeIndex++;shapeAt=0;
+        }
+    }
+    private void exhaustPose(int f){
+        exhaustPoseIndex=f;
+        exhaustSprite.pose(f);exhaustSprite.place(releaseBoss);exhaustSprite.turnTo(releaseBoss,releaseTarget);
+        exhaustSprite.visible=true;exhaustSeen|=1<<f;
+    }
+    private PointF valveWorld(){
+        boolean crouch=exhaustPoseIndex>=1&&exhaustPoseIndex<=4;
+        return new PointF(exhaustSprite.x+(crouch?3:4)*(25f/38f),
+                exhaustSprite.y+(crouch?27:24)*(26f/39f));
+    }
+    private void openVent(long now){
+        require(!ventOpened,"Only one pressure release");
+        ventOpened=true;
+        // The high-speed jet starts at the rendered side tank. Drawing the jet on
+        // the ground layer keeps the vulnerable valve silhouette readable.
+        pressureJet=GameScene.floorEmitter();
+        pressureJet.pos(valveWorld());pressureJet.pour(directedVent,.026f);
+        detachedToxic=new ToxicGas();
+        detachedToxic.seed(Dungeon.level,releaseTarget,4);
+        toxicVisual=new BlobEmitter(detachedToxic);releaseEffects.add(toxicVisual);
+        Camera.main.shake(1.3f,.17f);
+        Splash.at(valveWorld(),0xF9CA78,5);
+        System.out.println("PASS opened physical side valve and forward native toxic jet initiated");
+    }
+    private void animateExhaust(long now){
+        if(exhaustStart==0){exhaustStart=now;exhaustCapture=now;pressurePuffAt=now;}
+        float t=(now-exhaustStart)/1_000_000_000f;
+        if(t<.52f)exhaustPose(0);
+        else if(t<.78f)exhaustPose(1);
+        else if(t<1.02f)exhaustPose(2);
+        else if(t<1.48f)exhaustPose(3);
+        else if(t<1.82f)exhaustPose(4);
+        else if(t<3.28f)exhaustPose((int)((t-1.82f)/.27f)%2==0?5:6);
+        else exhaustPose(7);
+        if(t>=.52f&&t<1.02f&&now>=pressurePuffAt){
+            Emitter steam=GameScene.emitter();steam.pos(valveWorld());
+            steam.burst(Speck.factory(Speck.STEAM),2);
+            pressurePuffAt=now+145_000_000L;
+        }
+        if(t>=1.02f&&!ventOpened)openVent(now);
+        if(ventOpened){
+            if(!ventStopped){
+                pressureJet.pos(valveWorld());
+                if(t>=1.74f){pressureJet.on=false;ventStopped=true;}
+            }
+            int n=(int)Math.floor(Math.min(1f,Math.max(0f,(t-1.02f)/.65f))*exhaustFan.size());
+            while(exhaustCursor<n){
+                int c=exhaustFan.get(exhaustCursor++);
+                if(c!=releaseTarget)detachedToxic.seed(Dungeon.level,c,4);
+                CellEmitter.center(c).burst(Speck.factory(Speck.TOXIC),exhaustCursor%2==0?3:2);
+            }
+            if(ventStopped&&exhaustPoseIndex>=5&&exhaustPoseIndex<=6)valveOpenSamples++;
+        }
+        if(!valveDetail&&t>=2.38f&&t<3.1f){
+            screenshot("exhaust-valve-open.png");valveDetail=true;
+        }
+        if(now>=exhaustCapture){
+            screenshot(String.format("exhaust-%02d.png",exhaustFrame++));exhaustCapture=now+75_000_000L;
+        }
+        if(t>3.95f){
+            require(exhaustSeen==255&&ventOpened&&ventStopped&&valveOpenSamples>3&&valveDetail,
+                    "All eight poses, directed spray ended while physically open valve remained visibly exposed");
+            for(int c:exhaustFan)require(detachedToxic.cur[c]>0,"Detached native toxic cloud on forward preview tiles");
+            require(detachedToxic.cur[releaseHero]==0&&Dungeon.hero.HP==releaseHP
+                    &&Dungeon.hero.pos==releaseHero&&Dungeon.level.mobs.size()==releaseMobs,
+                    "Hero not in visual plume; no actual actor damage or new mob");
+            for(int c=0;c<exhaustBaseline.length;c++)require(Dungeon.level.map[c]==exhaustBaseline[c],"Gas does not mutate terrain");
+            System.out.println("PASS charged/braced, directional native jet, "+exhaustFan.size()+" toxic visual cells, open aperture after jet, closed idle restored");
+            passed=true;Gdx.app.exit();
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -1615,14 +1845,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutReleases();
-                    stage=3;nextAt=System.nanoTime()+800_000_000L;
+                    layOutExhaustAndShapes();
+                    stage=3;nextAt=System.nanoTime()+650_000_000L;
                     break;
                 case 3:
-                    animateReleases(System.nanoTime());
+                    animatePoolShapes(System.nanoTime());
                     break;
                 case 4:
                     animateRoutes(System.nanoTime());
+                    break;
+                case 5:
+                    animateExhaust(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
