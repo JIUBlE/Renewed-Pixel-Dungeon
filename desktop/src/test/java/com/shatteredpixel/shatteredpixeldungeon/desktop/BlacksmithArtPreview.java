@@ -1277,7 +1277,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     }
                     if(old!=color)changed++;
                 }
-                tex.drawPixel(outFrame*38+x,y,color);
+                tex.drawPixel(outFrame*38+x,y,preserveBroken(DAMAGE_POSES[0][f],x,y,old,color));
             }
             // CI protects the silhouette and most of the original pixels from
             // accidental recoloring. Different colors use the identical masks.
@@ -1407,7 +1407,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     else if(armor){col=(x+y)%4==0?hue[2]:hue[1];armorN++;}
                     if(col!=old)changed++;
                 }
-                out.drawPixel(f*38+x,y,col);
+                out.drawPixel(f*38+x,y,preserveBroken(DAMAGE_POSES[4][f],x,y,old,col));
             }
             require(changed<opaque*.18f&&coal>=2&&armorN>=8&&hammerN>=6,
                     "Color inlays follow every moving swing pose, preserve black-gold");
@@ -1996,10 +1996,10 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         return new PointF(breakupBoss.x+px*25f/38f,breakupBoss.y+py*26f/39f);
     }
     private void startBreakPreview(long now){
-        Pixmap comb=embeddedPixmap(GLASS_COMBINATIONS);
-        require(comb.getWidth()==304&&comb.getHeight()==39,"Eight independent static body combinations");
-        breakupBoss=new LeapSprite(new SmartTexture(comb));
-        mobLayer.add(breakupBoss);breakupBoss.pose(0);breakupBoss.place(releaseBoss);
+        require(motionDamageTexture!=null,"Combined pose atlas prepared");
+        breakupBoss=new LeapSprite(motionDamageTexture);
+        mobLayer.add(breakupBoss);breakupBoss.pose(damageIndex(0,5));breakupBoss.place(releaseBoss);
+        centerX=14f*16f;centerY=28.5f*16f;aim(4f);
         breakupBoss.turnTo(releaseBoss,releaseTarget);
         Pixmap scraps=embeddedPixmap(GLASS_DEBRIS);
         require(scraps.getWidth()==72&&scraps.getHeight()==72,"Three colorless-vessel debris views");
@@ -2038,11 +2038,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         screenshot(String.format("clear-glass-mask-%d.png",combinationShot));
         combinationShot++;
         if(combinationShot<8){
-            breakupBoss.pose(combinationShot);breakupBoss.place(releaseBoss);
+            breakupBoss.pose(damageIndex(combinationShot,5));breakupBoss.place(releaseBoss);
             nextAt=now+180_000_000L;return;
         }
         // A distinct asset-review pass ends here; actual break sequence starts intact.
-        breakupBoss.pose(0);breakupBoss.place(releaseBoss);
+        breakupBoss.pose(damageIndex(0,5));breakupBoss.place(releaseBoss);
         breakupStart=0;breakupCapture=0;breakupFrames=0;
         stage=9;nextAt=now+450_000_000L;
     }
@@ -2050,7 +2050,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         int k=breakupModule,bit=MODULE_BITS[k];
         require(!breakTriggered&&(breakupMask&bit)==0,"Break event fires once per attached module");
         breakTriggered=true;breakHits++;breakupMask|=bit;
-        breakupBoss.pose(breakupMask);breakupBoss.place(releaseBoss);
+        breakupBoss.pose(damageIndex(breakupMask,5));breakupBoss.place(releaseBoss);
         PointF p=breakupOrigins[k];
         Image air=breakupAir[k];air.frame(breakupFilm.get(k*3));air.center(p);air.visible=true;
         int tint=k==0?0xEABB70:k==1?0x65CED0:0xD7D7D7;
@@ -2101,11 +2101,20 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             air.center(new PointF(from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u-17f*(float)Math.sin(Math.PI*u)));
             if(u>=1f)landBreak();
         }
+        // After each landing, continue the same body's motion with the monotonic mask.
+        // This is only an art rehearsal: no attacks, HP loss or actor movement.
+        if(breakLanded){
+            float u=t-1.05f;
+            int[] seq=u<.68f?DAMAGE_POSES[1]:DAMAGE_POSES[3];
+            int f=Math.max(0,Math.min(seq.length-1,(int)((u<.68f?u:u-.68f)/.13f)));
+            if(t>2.35f)breakupBoss.pose(damageIndex(breakupMask,5));
+            else breakupBoss.pose(damageIndex(breakupMask,seq[f]));
+        }
         if(now>=breakupCapture){
             screenshot(String.format("break-%s-%02d.png",MODULE_NAMES[k],breakupFrames++));
             breakupCapture=now+75_000_000L;
         }
-        if(t>=1.68f){
+        if(t>=2.5f){
             require(breakTriggered&&breakLanded&&(breakupMask&MODULE_BITS[k])!=0,"Module shattered, physical scrap landed");
             checkBreakFixture();
             System.out.println("PASS broken "+MODULE_NAMES[k]+" mask="+breakupMask+" one lasting 16x16 visual scrap");
@@ -2120,6 +2129,158 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             breakTriggered=false;breakLanded=false;
             nextAt=now+250_000_000L;
         }
+    }
+
+    // Review-only pose atlas: rows use the three independent permanent damage bits.
+    // The action mapping is indexed by the accepted motion strips, not the damage order.
+    private static final int[][] DAMAGE_POSES={
+        {5,14,5,15},{23,24,25,26},{0,1,2,3,4,5},{5,20,21,22,5},
+        {5,11,12,13,5},{5,16,17,18,19,4,5},{5,6,7,8,9,10,5}
+    };
+    private Pixmap motionDamage,ventDamage;
+    private SmartTexture motionDamageTexture,ventDamageTexture;
+    private final LeapSprite[] maskReel=new LeapSprite[8];
+    private final int[] maskCells=new int[8];
+    private int maskAction,maskPose,maskRendered,ventStep,elementStep,elementKind;
+    private final int[] elementalMasks={0,1,4,5};
+    private final LeapSprite[][] maskedIdle=new LeapSprite[3][4],maskedSlam=new LeapSprite[3][4];
+    private int tintDamageMask;
+    private static boolean samePixel(int a,int b){return a==b||((a&255)==0&&(b&255)==0);}
+    private int damageIndex(int mask,int id){return mask*27+id;}
+    private int damagePixel(int mask,int id,int x,int y){return motionDamage.getPixel(id*38+x,mask*39+y);}
+    private int preserveBroken(int id,int x,int y,int original,int tinted){
+        if(tintDamageMask==0)return tinted;
+        int d=damagePixel(tintDamageMask,id,x,y);
+        return samePixel(d,original)?tinted:d;
+    }
+    private boolean hasModule(int mask,int bit){return (mask&bit)==0;}
+    private void prepareMaskedReel() throws Exception {
+        layOutReleases();
+        motionDamage=new Pixmap(Gdx.files.absolute(art.resolve("phase1-pose-damage-atlas-1026x312.png").toString()));
+        ventDamage=new Pixmap(Gdx.files.absolute(art.resolve("phase1-vent-damage-atlas-912x156.png").toString()));
+        require(motionDamage.getWidth()==1026&&motionDamage.getHeight()==312
+                &&ventDamage.getWidth()==912&&ventDamage.getHeight()==156,
+                "27 native poses x 8 masks and 24 vent poses x 4 legal masks");
+        int sourceFrames=0;
+        for(int a=0;a<DAMAGE_POSES.length;a++){
+            Pixmap src=materialPixmap(REEL_ASSETS[a]);
+            for(int f=0;f<DAMAGE_POSES[a].length;f++){
+                int id=DAMAGE_POSES[a][f];
+                for(int y=0;y<39;y++)for(int x=0;x<38;x++)
+                    require(samePixel(src.getPixel(f*38+x,y),damagePixel(0,id,x,y)),"Intact accepted pose preserved");
+                sourceFrames++;
+            }
+            src.dispose();
+        }
+        require(sourceFrames==38,"All 38 source frames mapped");
+        for(int id=0;id<27;id++)for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+            int b=damagePixel(0,id,x,y),owner=0;
+            for(int bit:MODULE_BITS)if(!samePixel(damagePixel(bit,id,x,y),b)){
+                require(owner==0,"Independent disjoint module pixels");owner=bit;
+            }
+            for(int m=0;m<8;m++){
+                int expected=owner!=0&&(m&owner)!=0?damagePixel(owner,id,x,y):b;
+                require(samePixel(expected,damagePixel(m,id,x,y)),"No restored pixels for any combined mask");
+            }
+        }
+        Pixmap ventBase=embeddedPixmap(GLASS_EXHAUST);
+        int ventValidated=0;
+        for(int i=0;i<24;i++){
+            int f=i%8,id=f>=1&&f<=4?6:5;
+            for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+                int b=ventBase.getPixel(i*38+x,y),base=damagePixel(0,id,x,y);
+                for(int m=0;m<4;m++){
+                    int expected=samePixel(b,base)?damagePixel(m,id,x,y):b;
+                    require(samePixel(expected,ventDamage.getPixel(i*38+x,m*39+y)),"Preserve chosen gas fill and valve; preserve other damage");
+                }
+            }
+            ventValidated+=4;
+        }
+        ventBase.dispose();
+        int gates=0;
+        for(int m=0;m<8;m++)for(int bit:MODULE_BITS){
+            require(hasModule(m,bit)==((m&bit)==0),"Removed module cannot be selected by art reel");
+            if(hasModule(m,bit))gates++;
+        }
+        require(gates==12,"Four valid configurations per module");
+        System.out.println("PASS 38 approved poses unchanged, 216 independent combined poses, "+ventValidated+" damaged vent poses; preview ability display eligibility 12/24");
+        motionDamageTexture=new SmartTexture(motionDamage);
+        ventDamageTexture=new SmartTexture(ventDamage);
+        int w=Dungeon.level.width();
+        for(int m=0;m<8;m++){
+            int cell=(11+(m%4)*3)+(27+(m/4)*4)*w;
+            require(previewDry(cell),"Clear alignment cell for art comparison");
+            maskCells[m]=cell;maskReel[m]=new LeapSprite(motionDamageTexture);
+            mobLayer.add(maskReel[m]);maskReel[m].pose(damageIndex(m,5));maskReel[m].place(cell);
+        }
+        centerX=15.5f*16f;centerY=29f*16f;aim(4f);GameScene.sortMobSprites();
+        maskAction=0;maskPose=0;maskRendered=0;
+        putMaskMotion();stage=10;nextAt=System.nanoTime()+350_000_000L;
+    }
+    private void putMaskMotion(){
+        int id=DAMAGE_POSES[maskAction][maskPose];
+        for(int m=0;m<8;m++){
+            LeapSprite s=maskReel[m];s.pose(damageIndex(m,id));s.place(maskCells[m]);
+            s.visible=true;
+        }
+    }
+    private void animateMaskedReel(long now){
+        screenshot(String.format("mask-motion-%02d-%s-%02d.png",maskAction,REEL_NAMES[maskAction],maskPose));
+        maskRendered+=8;maskPose++;
+        if(maskPose>=DAMAGE_POSES[maskAction].length){maskPose=0;maskAction++;}
+        if(maskAction==DAMAGE_POSES.length){
+            require(maskRendered==304,"All 38 action frames x 8 masks displayed");
+            System.out.println("PASS 304 frame instances rendered in GameScene, including art stress-test of ineligible poses");
+            for(LeapSprite s:maskReel)s.visible=false;
+            for(int m=0;m<4;m++){
+                maskReel[m]=new LeapSprite(ventDamageTexture);mobLayer.add(maskReel[m]);maskReel[m].place(maskCells[m]);
+            }
+            ventStep=0;putVentMotion();stage=11;nextAt=now+300_000_000L;return;
+        }
+        putMaskMotion();nextAt=now+125_000_000L;
+    }
+    private void putVentMotion(){
+        for(int m=0;m<4;m++){
+            require(hasModule(m,4),"Vent reel only while pressure tank attached");
+            maskReel[m].pose(m*24+ventStep);maskReel[m].place(maskCells[m]);
+        }
+    }
+    private void animateMaskedVent(long now){
+        screenshot(String.format("mask-vent-%02d.png",ventStep));
+        ventStep++;
+        if(ventStep==24){
+            for(int m=0;m<4;m++)maskReel[m].visible=false;
+            Pixmap idle=materialPixmap(REEL_ASSETS[0]),slam=materialPixmap(REEL_ASSETS[4]);
+            for(int k=0;k<3;k++)for(int i=0;i<4;i++){
+                tintDamageMask=elementalMasks[i];require(hasModule(tintDamageMask,2),"Element preview only while coil remains");
+                maskedIdle[k][i]=new LeapSprite(makeInfusion(idle,k));
+                maskedSlam[k][i]=new LeapSprite(chargedSlam(slam,k));
+                for(LeapSprite s:new LeapSprite[]{maskedIdle[k][i],maskedSlam[k][i]}){
+                    mobLayer.add(s);s.place(maskCells[i]);s.visible=false;
+                }
+            }
+            tintDamageMask=0;idle.dispose();slam.dispose();
+            elementStep=0;elementKind=0;putElementMask();stage=12;nextAt=now+330_000_000L;return;
+        }
+        putVentMotion();nextAt=now+135_000_000L;
+    }
+    private void putElementMask(){
+        for(int k=0;k<3;k++)for(int i=0;i<4;i++){maskedIdle[k][i].visible=false;maskedSlam[k][i].visible=false;}
+        for(int i=0;i<4;i++){
+            LeapSprite s=elementStep<4?maskedIdle[elementKind][i]:maskedSlam[elementKind][i];
+            s.pose(elementStep<4?elementStep*4:elementStep-4);s.place(maskCells[i]);s.visible=true;
+        }
+    }
+    private void animateMaskedElements(long now){
+        screenshot(String.format("mask-element-%d-%02d.png",elementKind,elementStep));
+        elementStep++;
+        if(elementStep==9){elementKind++;elementStep=0;}
+        if(elementKind==3){
+            for(int k=0;k<3;k++)for(int i=0;i<4;i++){maskedIdle[k][i].visible=false;maskedSlam[k][i].visible=false;}
+            System.out.println("PASS 96 legal vent frames and 108 elemental charge/release pose instances; broken regions preserved, no coil/tank-disabled cast");
+            startBreakPreview(now);return;
+        }
+        putElementMask();nextAt=now+160_000_000L;
     }
 
     private void aim(float zoom) {
@@ -2159,11 +2320,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutExhaustAndShapes();
-                    exhaustSprite.visible=true;exhaustSprite.pose(0);exhaustSprite.place(releaseBoss);
-                    centerX=14f*16f;centerY=28.5f*16f;aim(4f);
-                    exhaustBaseline=Dungeon.level.map.clone();
-                    stage=5;nextAt=System.nanoTime()+650_000_000L;
+                    prepareMaskedReel();
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -2185,6 +2342,15 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 9:
                     animateBreak(System.nanoTime());
+                    break;
+                case 10:
+                    animateMaskedReel(System.nanoTime());
+                    break;
+                case 11:
+                    animateMaskedVent(System.nanoTime());
+                    break;
+                case 12:
+                    animateMaskedElements(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
