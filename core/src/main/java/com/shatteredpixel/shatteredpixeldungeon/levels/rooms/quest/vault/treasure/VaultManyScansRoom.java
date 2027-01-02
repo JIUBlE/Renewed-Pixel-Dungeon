@@ -73,10 +73,10 @@ public class VaultManyScansRoom extends VaultTreasureRoom {
 		}
 
 		Painter.set(level, c, Terrain.PEDESTAL);
-		Item treasureItem = ((VaultLevel)level).createEquipment(3);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,3);
 		level.drop(treasureItem, c.x + w*c.y).type = Heap.Type.CHEST;
 
-		treasureItem = ((VaultLevel)level).createConsumabe(3);
+		treasureItem = ((VaultLevel)level).fixedConsumable(this,3);
 		level.drop(treasureItem, c.x + w*c.y + PathFinder.NEIGHBOURS8[Random.Int(PathFinder.NEIGHBOURS8.length)]);
 		level.drop(new DwarfToken(), c.x + w*c.y + PathFinder.NEIGHBOURS8[Random.Int(PathFinder.NEIGHBOURS8.length)]);
 
@@ -85,3 +85,4 @@ public class VaultManyScansRoom extends VaultTreasureRoom {
 	}
 
 }
+

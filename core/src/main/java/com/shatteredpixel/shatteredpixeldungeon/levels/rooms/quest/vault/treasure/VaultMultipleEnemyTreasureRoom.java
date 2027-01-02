@@ -99,7 +99,7 @@ public class VaultMultipleEnemyTreasureRoom extends VaultTreasureRoom {
 
 		Painter.set(level, treasurePos, Terrain.PEDESTAL);
 
-		Item treasureItem = ((VaultLevel)level).createEquipment(3);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,3);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
 		int i;
@@ -107,7 +107,7 @@ public class VaultMultipleEnemyTreasureRoom extends VaultTreasureRoom {
 			i = PathFinder.NEIGHBOURS8[Random.Int(PathFinder.NEIGHBOURS8.length)];
 		} while (level.map[treasurePos+i] == Terrain.WALL);
 
-		treasureItem = ((VaultLevel)level).createConsumabe(3);
+		treasureItem = ((VaultLevel)level).fixedConsumable(this,3);
 		level.drop(treasureItem, treasurePos+i);
 
 	}
@@ -119,3 +119,4 @@ public class VaultMultipleEnemyTreasureRoom extends VaultTreasureRoom {
 	}
 
 }
+

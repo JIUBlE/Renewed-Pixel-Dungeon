@@ -66,7 +66,7 @@ public class VaultFlamesTreasureRoom extends VaultTreasureRoom {
 		Painter.set(level, treasurePositions[treasureIdx], Terrain.PEDESTAL);
 		Painter.set(level, treasurePositions[treasureIdx+1], Terrain.PEDESTAL);
 
-		Item treasureItem = ((VaultLevel)level).createEquipment(2);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,2);
 		level.drop(treasureItem, treasurePositions[treasureIdx]).type = Heap.Type.CHEST;
 
 		for (int x = left + 2; x <= right - 2; x++){
@@ -114,3 +114,4 @@ public class VaultFlamesTreasureRoom extends VaultTreasureRoom {
 	}
 
 }
+

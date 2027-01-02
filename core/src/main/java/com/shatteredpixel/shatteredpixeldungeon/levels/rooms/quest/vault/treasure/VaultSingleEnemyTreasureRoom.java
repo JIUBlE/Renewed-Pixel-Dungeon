@@ -62,7 +62,7 @@ public class VaultSingleEnemyTreasureRoom extends VaultTreasureRoom {
 			enemy.pos -= level.width();
 		}
 
-		Item treasureItem = ((VaultLevel)level).createEquipment(2);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,2);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
 		int i;
@@ -70,7 +70,7 @@ public class VaultSingleEnemyTreasureRoom extends VaultTreasureRoom {
 			i = PathFinder.NEIGHBOURS4[Random.Int(PathFinder.NEIGHBOURS4.length)];
 		} while (level.map[treasurePos+i] == Terrain.WALL || treasurePos+i == enemy.pos);
 
-		treasureItem = ((VaultLevel)level).createConsumabe(2);
+		treasureItem = ((VaultLevel)level).fixedConsumable(this,2);
 		level.drop(treasureItem, treasurePos+i);
 
 		entrance().set(Door.Type.REGULAR);
@@ -88,3 +88,4 @@ public class VaultSingleEnemyTreasureRoom extends VaultTreasureRoom {
 		return (Math.abs(c.x - p.x) <= 2 || Math.abs(c.y - p.y) <= 2) && super.canConnect(p);
 	}
 }
+

@@ -34,7 +34,7 @@ fn run() -> Result<(), String> {
         let seed=args[1].parse::<u64>().map_err(|_|"invalid seed")?;
         if seed>=renewed_seed_search::natural::source::world::TOTAL_SEEDS{return Err("invalid seed".into())}
         let m=renewed_seed_search::natural::source::side::vault_base(seed)?;
-        println!("VAULT_BASE seed={seed} depth={} branch=1 scope=guaranteed-initial-supplies",m.depth);
+        println!("VAULT_BASE seed={seed} depth={} branch=1 scope=guaranteed-room-rewards",m.depth);
         for item in m.items{println!("{} +{} cursed={} quantity={}",item.name,item.level,item.cursed,item.quantity);}
         return Ok(())
     }

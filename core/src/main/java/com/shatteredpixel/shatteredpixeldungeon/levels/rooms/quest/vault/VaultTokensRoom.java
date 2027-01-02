@@ -119,11 +119,11 @@ public class VaultTokensRoom extends VaultLongRoom {
 		level.mobs.add(mirror);
 
 		if (Random.Int(2) == 0) {
-			level.drop(((VaultLevel) level).createEquipment(3), c.x - 2 + c.y * level.width());
-			level.drop(((VaultLevel) level).createConsumabe(3), c.x + 2 + c.y * level.width());
+			level.drop(((VaultLevel) level).fixedEquipment(this,3), c.x - 2 + c.y * level.width());
+			level.drop(((VaultLevel) level).fixedConsumable(this,3), c.x + 2 + c.y * level.width());
 		} else {
-			level.drop(((VaultLevel) level).createEquipment(3), c.x + 2 + c.y * level.width());
-			level.drop(((VaultLevel) level).createConsumabe(3), c.x - 2 + c.y * level.width());
+			level.drop(((VaultLevel) level).fixedEquipment(this,3), c.x + 2 + c.y * level.width());
+			level.drop(((VaultLevel) level).fixedConsumable(this,3), c.x - 2 + c.y * level.width());
 		}
 
 		Mob enemy;
@@ -240,3 +240,4 @@ public class VaultTokensRoom extends VaultLongRoom {
 		}
 	}
 }
+

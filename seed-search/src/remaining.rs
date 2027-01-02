@@ -185,7 +185,7 @@ impl RunState{
 
 
 // Equipment classes, leveled formula and all rolls from the experimental v5 game.
-fn good_except(rng:&mut Rng,armor:bool,old:&str)->&'static str{
+pub(super) fn good_except(rng:&mut Rng,armor:bool,old:&str)->&'static str{
     let kind=weighted(&[50.,40.,10.],rng);
     let list=if armor{[ARMOR_COMMON,ARMOR_UNCOMMON,ARMOR_RARE][kind]}else{[WEAPON_COMMON,WEAPON_UNCOMMON,WEAPON_RARE][kind]};
     let count=list.iter().filter(|&&e|e!=old).count();

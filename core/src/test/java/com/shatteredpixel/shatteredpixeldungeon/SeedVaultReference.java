@@ -21,7 +21,7 @@ public final class SeedVaultReference {
     }
     private static Map<String,Integer> counts(Iterable<Item> items){
         Map<String,Integer> result=new HashMap<>();
-        for(Item i:items)result.merge(i.getClass().getName()+"|"+i.level()+"|"+i.cursed,i.quantity(),Integer::sum);
+        for(Item i:items)result.merge(SeedNaturalReference.fields(i),i.quantity(),Integer::sum);
         return result;
     }
     private static void run(Path output,Path scratch,int count,int physical)throws Exception{
@@ -46,7 +46,7 @@ public final class SeedVaultReference {
                 }
                 if(d>19)throw new AssertionError("missing Imp "+seed);
                 Dungeon.depth=d;Dungeon.branch=1;
-                List<Item> planned=new VaultLevel().auditInitialContent();
+                List<Item> planned=new VaultLevel().auditGuaranteedContent();
                 out.write(seed+"\t"+d+"\t"+SeedSourceReference.items(planned)+"\n");
                 if(seed<physical){
                     Map<String,Integer> expected=counts(planned);
@@ -54,12 +54,12 @@ public final class SeedVaultReference {
                     for(Heap heap:level.heaps.valueList())items.addAll(heap.items);
                     Map<String,Integer> obtained=counts(items);
                     for(Map.Entry<String,Integer> e:expected.entrySet())
-                        if(obtained.getOrDefault(e.getKey(),0)<e.getValue())throw new AssertionError("missing Vault initial "+seed+" "+e);
+                        if(obtained.getOrDefault(e.getKey(),0)<e.getValue())throw new AssertionError("missing Vault guaranteed reward "+seed+" "+e);
                     actual++;
                 }
             }
         }
-        System.out.println("VAULT_BASE_PHYSICAL seeds="+actual+" missing=0 scope=guaranteed-initial-supplies");
+        System.out.println("VAULT_BASE_PHYSICAL seeds="+actual+" missing=0 scope=guaranteed-room-rewards");
     }
     public static void main(String[] args)throws Exception{
         Path output=Path.of(args[0]).toAbsolutePath();int count=Integer.parseInt(args[1]),physical=Integer.parseInt(args[2]);

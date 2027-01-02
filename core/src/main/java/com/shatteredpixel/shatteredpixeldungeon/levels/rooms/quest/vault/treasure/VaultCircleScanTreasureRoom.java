@@ -150,7 +150,7 @@ public class VaultCircleScanTreasureRoom extends VaultTreasureRoom {
 		level.mobs.add(sentry);
 
 		int treasurePos = level.pointToCell(Random.element(treasure.getPoints()));
-		Item treasureItem = ((VaultLevel)level).createEquipment(1);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,1);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
 		treasureItem = ((VaultLevel) level).findT2SolveItem();
@@ -179,3 +179,4 @@ public class VaultCircleScanTreasureRoom extends VaultTreasureRoom {
 		return (Math.abs(c.x - p.x) > 1 && Math.abs(c.y - p.y) > 1) && super.canConnect(p);
 	}
 }
+

@@ -146,7 +146,7 @@ public class VaultLaserTreasureRoom extends VaultTreasureRoom {
 
 		Painter.fill(level, itemPlace.left, itemPlace.top, itemPlace.width()+1, itemPlace.height()+1, Terrain.EMPTY_SP);
 		int treasurePos = level.pointToCell(Random.element(itemPlace.getPoints()));
-		Item treasureItem = ((VaultLevel)level).createEquipment(1);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,1);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
 		treasureItem = ((VaultLevel) level).findT2SolveItem();
@@ -165,3 +165,4 @@ public class VaultLaserTreasureRoom extends VaultTreasureRoom {
 
 	}
 }
+

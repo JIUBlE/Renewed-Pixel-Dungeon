@@ -50,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame;
@@ -93,12 +94,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.generation.FloorContentPl
 import com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultAlternatingFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultEntranceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultSimpleEnemyTreasureRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultTokensRoom;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultTreasureRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.*;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
@@ -122,6 +124,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 
 public class VaultLevel extends CityLevel {
 
@@ -131,11 +134,19 @@ public class VaultLevel extends CityLevel {
 	}
 
 	private boolean renewedVault(){return Dungeon.generationVersion>=SeedContentStreams.VERSION;}
+	// One preassigned reward per fixed-purpose room. These are generation-local
+	// objects, not saved state, and are consumed only by their owner room.
+	private final IdentityHashMap<Room,Item> fixedEquipment = new IdentityHashMap<>();
+	private final IdentityHashMap<Room,Item> fixedConsumables = new IdentityHashMap<>();
+	private final ArrayList<Item> guaranteedRewards = new ArrayList<>();
 	private final int[] equipmentCycles=new int[4], consumableCycles=new int[4];
 	private void resetRenewedLoot(){
 		equipmentLoot=new Item[4][];
 		higherTierIdx=lowerTierIdx=0;
 		generatedClasses.clear();
+		fixedEquipment.clear();
+		fixedConsumables.clear();
+		guaranteedRewards.clear();
 		consumableLoot.clear();
 		mobsToSpawn.clear();
 		Arrays.fill(equipmentCycles,0);
@@ -146,15 +157,22 @@ public class VaultLevel extends CityLevel {
 	protected boolean build() {
 		if (renewedVault()) resetRenewedLoot();
 		populateInitialLoot();
-		return super.build();
+		boolean built=super.build();
+		if(renewedVault() && built && (!fixedEquipment.isEmpty() || !fixedConsumables.isEmpty()))
+			throw new IllegalStateException("Unplaced fixed Vault reward");
+		guaranteedRewards.clear();
+		return built;
 	}
 
-	/** The guaranteed floor supply plan precedes all map and combat layout. */
-	public java.util.List<Item> auditInitialContent(){
+	/** Independent audit of all guaranteed sources, before any map is built. */
+	public java.util.List<Item> auditGuaranteedContent(){
 		if(!renewedVault())throw new IllegalStateException("R5 only");
 		resetRenewedLoot();
 		populateInitialLoot();
-		return new ArrayList<>(itemsToSpawn);
+		initRooms();
+		ArrayList<Item> result=new ArrayList<>(itemsToSpawn);
+		result.addAll(guaranteedRewards);
+		return result;
 	}
 	private void populateInitialLoot(){
 		itemsToSpawn.clear();
@@ -177,9 +195,64 @@ public class VaultLevel extends CityLevel {
 
 	@Override
 	protected ArrayList<Room> initRooms() {
-		if(renewedVault())return FloorContentPlan.inStream(BranchContentPlan.vaultRoomsSeed(Dungeon.seedCurDepth()),this::selectVaultRooms);
-		return selectVaultRooms();
+		if(!renewedVault())return selectVaultRooms();
+		ArrayList<Room> rooms=FloorContentPlan.inStream(
+				BranchContentPlan.vaultRoomsSeed(Dungeon.seedCurDepth()),this::selectVaultRooms);
+		prepareGuaranteedRewards(rooms);
+		return rooms;
 	}
+	/**
+	 * Reserve fixed-tier items in source order, not paint order. The existing
+	 * shared indices, class exclusions, level and enchantment rules still
+	 * apply; later enemy-dependent rooms draw from the remaining pools.
+	 * Puzzle aid placement stays as before, including relocation by findPrizeItem.
+	 */
+	private void prepareGuaranteedRewards(ArrayList<Room> rooms){
+		for(Room room:rooms){
+			int gear=-1, consumable=-1;
+			if(room instanceof VaultAlternatingFireRoom)gear=0;
+			else if(room instanceof VaultTokensRoom){gear=3;consumable=3;}
+			else if(room instanceof VaultTreasureRoom){
+				if(room instanceof VaultFlamePathRoom || room instanceof VaultLaserTreasureRoom
+						|| room instanceof VaultCircleScanTreasureRoom)gear=1;
+				else if(room instanceof VaultSingleEnemyTreasureRoom || room instanceof VaultBookcaseTreasureRoom
+						|| room instanceof VaultFlamesTreasureRoom){
+					gear=2;
+					if(room instanceof VaultSingleEnemyTreasureRoom)consumable=2;
+				}else{gear=3;consumable=3;}
+			}
+			if(gear>=0){
+				Item item=createEquipment(gear);
+				fixedEquipment.put(room,item);
+				guaranteedRewards.add(item);
+			}
+			if(consumable>=0){
+				Item item=createConsumabe(consumable);
+				fixedConsumables.put(room,item);
+				guaranteedRewards.add(item);
+			}
+			// These aids are already placed by the corresponding room painter.
+			// List their unconditional supply here without spawning duplicates.
+			if(room instanceof VaultBookcaseTreasureRoom)guaranteedRewards.add(new PotionOfLiquidFlame());
+			if(room instanceof VaultFlamesTreasureRoom)guaranteedRewards.add(new PotionOfPurity());
+			if(room instanceof VaultManyScansRoom)guaranteedRewards.add(new PotionOfInvisibility());
+			if(room instanceof VaultHardLaserTreasureRoom)guaranteedRewards.add(new StoneOfBlink());
+		}
+		guaranteedRewards.add(new PotionOfHealing()); // createItems, entrance area
+	}
+	public Item fixedEquipment(Room room,int tier){
+		if(!renewedVault())return createEquipment(tier);
+		Item item=fixedEquipment.remove(room);
+		if(item==null)throw new IllegalStateException("Missing fixed Vault equipment: "+room.getClass().getSimpleName());
+		return item;
+	}
+	public Item fixedConsumable(Room room,int tier){
+		if(!renewedVault())return createConsumabe(tier);
+		Item item=fixedConsumables.remove(room);
+		if(item==null)throw new IllegalStateException("Missing fixed Vault consumable: "+room.getClass().getSimpleName());
+		return item;
+	}
+
 	private ArrayList<Room> selectVaultRooms(){
 		ArrayList<Room> initRooms = new ArrayList<>();
 

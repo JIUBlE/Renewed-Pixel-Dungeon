@@ -79,7 +79,7 @@ public class VaultBookcaseTreasureRoom extends VaultTreasureRoom {
 			level.drop(treasureItem, firstItem);
 		}
 
-		treasureItem = ((VaultLevel)level).createEquipment(2);
+		treasureItem = ((VaultLevel)level).fixedEquipment(this,2);
 		level.drop(treasureItem,secondItem).type = Heap.Type.CHEST;
 
 		treasureItem = ((VaultLevel)level).findT3SolveItem();
@@ -98,3 +98,4 @@ public class VaultBookcaseTreasureRoom extends VaultTreasureRoom {
 	}
 
 }
+

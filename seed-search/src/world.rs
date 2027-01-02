@@ -124,18 +124,16 @@ pub fn matches_scoped(seed:u64,target:ItemId,min_level:u8,uncursed:bool,first:u3
     if matches!(scope,SearchScope::Regular|SearchScope::AllVerified){
         if matches_in(seed,target,min_level,uncursed,first,last)?{return Ok(true)}
     }
-    if scope==SearchScope::Regular||min_level>0{return Ok(false)}
+    if scope==SearchScope::Regular{return Ok(false)}
     let predicate=|items:&[ItemRecord]|items.iter().any(|i|i.name==target.name()&&i.level>=min_level&&(!uncursed||!i.cursed));
-    if matches!(scope,SearchScope::Mining|SearchScope::AllVerified)&&target.category==FOOD&&first<=14&&last>=12{
+    if matches!(scope,SearchScope::Mining|SearchScope::AllVerified)&&min_level==0&&target.category==FOOD&&first<=14&&last>=12{
         let m=super::side::mining(seed)?;
         if first<=m.depth&&m.depth<=last&&predicate(&m.food){return Ok(true)}
     }
     if matches!(scope,SearchScope::VaultBase|SearchScope::AllVerified)&&first<=19&&last>=17&&
-        matches!(target.category,WEP_T2|MIS_T1|MIS_T2|ARMOR|POTION|SCROLL|SEED|STONE|FOOD){
+        matches!(target.category,WEP_T1..=WEP_T5|MIS_T1..=MIS_T5|ARMOR|WAND|RING|POTION|SCROLL|SEED|STONE|FOOD){
         let m=super::side::vault_base(seed)?;
         if first<=m.depth&&m.depth<=last&&predicate(&m.items){return Ok(true)}
-        // All vaults have one additional healing potion by the entrance.
-        if first<=m.depth&&m.depth<=last&&target.name()=="PotionOfHealing"{return Ok(true)}
     }
     Ok(false)
 }
@@ -248,7 +246,8 @@ mod tests{
                 let expected=items.iter().any(|i|i.name==target.name());
                 assert_eq!(matches_scoped(seed,target,0,true,depth,depth,scope).unwrap(),expected);
                 assert!(!matches_scoped(seed,target,0,true,1,4,scope).unwrap());
-                assert!(!matches_scoped(seed,target,1,true,1,24,scope).unwrap());
+                let leveled=items.iter().any(|i|i.name==target.name()&&i.level>=1);
+                assert_eq!(matches_scoped(seed,target,1,true,1,24,scope).unwrap(),leveled);
                 let regular=matches_in(seed,target,0,true,depth,depth).unwrap();
                 assert_eq!(matches_scoped(seed,target,0,true,depth,depth,SearchScope::AllVerified).unwrap(),expected||regular);
             }

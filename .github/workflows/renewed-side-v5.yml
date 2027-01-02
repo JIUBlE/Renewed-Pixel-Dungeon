@@ -1,4 +1,4 @@
-name: Renewed v5 mining and initial boss item parity
+name: Renewed v5 branch and initial boss item parity
 on:
   push:
     branches: [feature/content-plan-v2]
@@ -46,5 +46,5 @@ jobs:
           java-version: '21'
       - name: Run Vault guaranteed supply and physical sample
         run: sh ./gradlew --no-daemon --stacktrace :core:seedVaultReference
-      - name: Compare guaranteed initial supplies on 10000 seeds
+      - name: Compare guaranteed Vault room rewards on 10000 seeds
         run: RENEWED_VAULT_VECTORS="$PWD/core/build/seed-vault-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_vault_base_10000 -- --ignored --nocapture

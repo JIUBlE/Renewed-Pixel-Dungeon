@@ -99,7 +99,7 @@ public final class WndRenewedSeedSearch extends Window {
     }
     private void pickScope(){
         ShatteredPixelDungeon.scene().addToFront(new WndOptions(local("来源范围","Source scope"),
-                local("矿洞仅食物；金库仅保底物资。战斗、布局条件及库存／饰物变化不计入。","Mine food and guaranteed Vault supplies only. Combat, layout conditions and inventory/trinket changes excluded."),
+                local("矿洞食物；金库固定装备与补给。战斗、布局条件及库存／饰物变化不计入。","Mine food and guaranteed Vault gear/supplies only. Combat, layout conditions and inventory/trinket changes excluded."),
                 scopeNames()){
             @Override protected void onSelect(int value){
                 scope=value;

@@ -153,10 +153,10 @@ public class VaultHardLaserTreasureRoom extends VaultTreasureRoom {
 
 		Painter.fill(level, itemPlace.left, itemPlace.top, itemPlace.width() + 1, itemPlace.height() + 1, Terrain.EMPTY_SP);
 		int treasurePos = level.pointToCell(Random.element(itemPlace.getPoints()));
-		Item treasureItem = ((VaultLevel) level).createEquipment(3);
+		Item treasureItem = ((VaultLevel) level).fixedEquipment(this,3);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
-		treasureItem = ((VaultLevel) level).createConsumabe(3);
+		treasureItem = ((VaultLevel) level).fixedConsumable(this,3);
 		do {
 			treasurePos = level.pointToCell(Random.element(itemPlace.getPoints()));
 		} while (level.heaps.get(treasurePos) != null);
@@ -170,3 +170,4 @@ public class VaultHardLaserTreasureRoom extends VaultTreasureRoom {
 		level.addItemToSpawn(new StoneOfBlink());
 	}
 }
+

@@ -43,7 +43,7 @@ public class VaultAlternatingFireRoom extends VaultRoom {
 		Point c = center();
 		Painter.set(level, c, Terrain.PEDESTAL);
 
-		Item i = ((VaultLevel)level).createEquipment(0);
+		Item i = ((VaultLevel)level).fixedEquipment(this,0);
 		if (i != null){
 			level.drop( i, level.pointToCell(c) );
 		}
@@ -75,3 +75,4 @@ public class VaultAlternatingFireRoom extends VaultRoom {
 	}
 
 }
+

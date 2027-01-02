@@ -107,7 +107,7 @@ public class VaultFlamePathRoom extends VaultTreasureRoom {
 
 		Painter.fill(level, treasure.left, treasure.top, treasure.width()+1, treasure.height()+1, Terrain.EMPTY_SP);
 		int treasurePos = level.pointToCell(Random.element(treasure.getPoints()));
-		Item treasureItem = ((VaultLevel)level).createEquipment(1);
+		Item treasureItem = ((VaultLevel)level).fixedEquipment(this,1);
 		level.drop(treasureItem, treasurePos).type = Heap.Type.CHEST;
 
 		treasureItem = ((VaultLevel) level).findT2SolveItem();
@@ -193,3 +193,4 @@ public class VaultFlamePathRoom extends VaultTreasureRoom {
 		return (Math.abs(c.x - p.x) > 1 && Math.abs(c.y - p.y) > 1) && super.canConnect(p);
 	}
 }
+
