@@ -2103,7 +2103,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
         // After each landing, continue the same body's motion with the monotonic mask.
         // This is only an art rehearsal: no attacks, HP loss or actor movement.
-        if(breakLanded){
+        if(breakLanded&&k!=2){
             float u=t-1.05f;
             int[] seq=u<.68f?DAMAGE_POSES[1]:DAMAGE_POSES[3];
             int f=Math.max(0,Math.min(seq.length-1,(int)((u<.68f?u:u-.68f)/.13f)));
@@ -2114,7 +2114,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             screenshot(String.format("break-%s-%02d.png",MODULE_NAMES[k],breakupFrames++));
             breakupCapture=now+75_000_000L;
         }
-        if(t>=2.5f){
+        if(t>=(k==2?1.47f:2.5f)){
             require(breakTriggered&&breakLanded&&(breakupMask&MODULE_BITS[k])!=0,"Module shattered, physical scrap landed");
             checkBreakFixture();
             System.out.println("PASS broken "+MODULE_NAMES[k]+" mask="+breakupMask+" one lasting 16x16 visual scrap");
@@ -2123,7 +2123,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 require(breakupMask==7&&breakHits==3&&breakLandings==3,"Three independent fracture and landing events");
                 screenshot("debris-three-broken.png");
                 System.out.println("PASS all eight native armor masks, six destruction orders, physical debris permanence, no actor/terrain damage or pickup");
-                passed=true;Gdx.app.exit();return;
+                beginPhaseTwoTransform(now);return;
             }
             breakupModule++;breakupStart=0;breakupCapture=0;breakupFrames=0;
             breakTriggered=false;breakLanded=false;
@@ -2385,6 +2385,100 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         nextAt=now+400_000_000L;
     }
 
+    /** Phase-one to phase-two art rehearsal: exact broken-state start,
+     * planted hammer and six authored in-between poses, exact raised-hammer endpoint.
+     * Foot center stays anchored to the same world cell as the silhouette grows. */
+    private static final float[][] TRANSFORM_FRAMES={{38f,39f,17.5f},{30f,35f,15f},{30f,36f,15f},{30f,35f,15f},{31f,38f,15.5f},{32f,40f,16f},{33f,41f,16.5f},{34f,44f,17f},{35f,46f,17.5f},{37f,48f,18.5f},{39f,50f,19.5f},{40f,52f,20f},{42f,54f,21f},{65f,57f,23.5f},{69f,60f,25f},{63f,66f,26f},{66f,69f,27f},{68f,71f,28f},{65f,73f,25.5f}};
+    private static final float[] TRANSFORM_HOLD={.28f,.50f,.24f,.33f,.20f,.20f,.24f,.20f,.20f,.25f,.21f,.21f,.27f,.20f,.24f,.16f,.16f,.20f,.95f};
+    private final StillSprite[] transformSprites=new StillSprite[19];
+    private long transformStart,transformCapture;
+    private int transformFrame,transformShots,transformSeen;
+    private float transformDuration;
+    private void prepareTransformPreview() throws Exception {
+        layOutReleases();
+        motionDamage=new Pixmap(Gdx.files.absolute(art.resolve("phase1-pose-damage-atlas-1026x312.png").toString()));
+        motionDamageTexture=new SmartTexture(motionDamage);
+        startBreakPreview(System.nanoTime());
+        // Skip static comparison photos; begin one actual sequential visual break rehearsal.
+        combinationShot=8;breakupStart=0;breakupCapture=0;breakupFrames=0;
+        breakupBoss.pose(damageIndex(0,5));breakupBoss.place(releaseBoss);
+        stage=9;nextAt=System.nanoTime()+450_000_000L;
+    }
+    private void showTransformFrame(int f){
+        for(StillSprite s:transformSprites)if(s!=null)s.visible=false;
+        StillSprite s=transformSprites[f];s.place(releaseBoss);
+        // Each source bounds the moving hammer; align feet rather than the weapon's bounding box.
+        float fw=TRANSFORM_FRAMES[f][0],foot=TRANSFORM_FRAMES[f][2];
+        float scale=f==0?25f/38f:P2_SCALE;
+        s.x+=(fw/2f-foot)*scale;
+        s.visible=true;
+        transformSeen|=1<<f;transformFrame=f;
+    }
+    private void beginPhaseTwoTransform(long now){
+        require(breakupMask==7&&breakHits==3&&breakLandings==3,"All three independent modules destroyed before transformation");
+        for(Image scrap:breakupGround)require(scrap.visible,"All scraps remain until later forge phase");
+        Pixmap strip=new Pixmap(Gdx.files.absolute(art.resolve("phase2-transition-strip-1520x80.png").toString()));
+        require(strip.getWidth()==1520&&strip.getHeight()==80,"Nineteen bottom-anchored native art frames");
+        require(TRANSFORM_FRAMES.length==19&&TRANSFORM_HOLD.length==19,"Nineteen timed poses");
+        Pixmap finalAtlas=new Pixmap(Gdx.files.absolute(art.resolve("phase2-large-candidates-160x80.png").toString()));
+        for(int y=0;y<80;y++)for(int x=0;x<80;x++)
+            require(samePixel(strip.getPixel(18*80+x,y),finalAtlas.getPixel(80+x,y)),"Exact selected raised hammer endpoint");
+        finalAtlas.dispose();
+        for(int y=0;y<39;y++)for(int x=0;x<38;x++)
+            require(samePixel(strip.getPixel(21+x,41+y),damagePixel(7,5,x,y)),"Exact fully-broken start");
+        transformDuration=0;
+        for(int f=0;f<19;f++){
+            int fw=(int)TRANSFORM_FRAMES[f][0],fh=(int)TRANSFORM_FRAMES[f][1];
+            Pixmap p=new Pixmap(fw,fh,Pixmap.Format.RGBA8888);
+            p.setBlending(Pixmap.Blending.None);
+            int ox=(80-fw)/2,oy=80-fh;
+            for(int y=0;y<fh;y++)for(int x=0;x<fw;x++)p.drawPixel(x,y,strip.getPixel(f*80+ox+x,oy+y));
+            StillSprite sprite=new StillSprite(new SmartTexture(p),fw,fh,0,f==0?25f/38f:P2_SCALE,f==0?26f/39f:P2_SCALE);
+            transformSprites[f]=sprite;mobLayer.add(sprite);sprite.visible=false;
+            transformDuration+=TRANSFORM_HOLD[f];
+        }
+        strip.dispose();breakupBoss.visible=false;
+        transformStart=0;transformCapture=0;transformSeen=0;transformShots=0;
+        showTransformFrame(0);GameScene.sortMobSprites();
+        stage=14;nextAt=now+200_000_000L;
+    }
+    private void animatePhaseTwoTransform(long now){
+        if(transformStart==0){transformStart=now;transformCapture=now;}
+        float t=(now-transformStart)/1_000_000_000f,remain=t;int f=0;
+        while(f<18&&remain>=TRANSFORM_HOLD[f]){remain-=TRANSFORM_HOLD[f];f++;}
+        if(f!=transformFrame){
+            // Display every authored intermediate even if a slow software-render frame missed its requested time.
+            f=Math.min(f,transformFrame+1);showTransformFrame(f);
+            if(f==1){
+                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.ROCK),6);
+                Splash.at(releaseBoss,0xC8A465,5);Camera.main.shake(.9f,.16f);
+            }else if(f==7||f==10||f==12){
+                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.DUST),4);
+            }else if(f==14){
+                PointF p=cellCenter(releaseBoss);
+                Splash.at(new PointF(p.x+9,p.y-8),0xE9B969,5);
+            }else if(f==18){
+                CellEmitter.center(releaseBoss).burst(Speck.factory(Speck.ROCK),7);
+                Splash.at(releaseBoss,0xEABD70,11);
+                Camera.main.shake(1.8f,.22f);
+            }
+        }
+        if(now>=transformCapture){
+            screenshot(String.format("phase2-transform-%03d.png",transformShots++));
+            transformCapture=now+80_000_000L;
+        }
+        if(t>=transformDuration&&transformFrame==18){
+            require(transformSeen==(1<<19)-1,"Every one of nineteen poses displayed");
+            checkBreakFixture();
+            for(Image scrap:breakupGround)require(scrap.visible,"Scraps persist through phase-one to phase-two transition");
+            require(transformSprites[18].visible&&Math.abs(transformSprites[18].width()-65f*P2_SCALE)<.01f,
+                    "Larger raised hammer pose reached without geometry scaling or camera zoom");
+            screenshot("phase2-transform-final.png");
+            System.out.println("PASS phase-two transform: exact all-broken source, nineteen native poses and exact raised-hammer large endpoint; all three ground scraps retained, no hero/actor/heap/terrain changes");
+            passed=true;Gdx.app.exit();
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -2422,7 +2516,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    preparePhaseTwoComparison();
+                    prepareTransformPreview();
                     break;
                 case 3:
                     animatePoolShapes(System.nanoTime());
@@ -2456,6 +2550,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 13:
                     photoPhaseTwo(System.nanoTime());
+                    break;
+                case 14:
+                    animatePhaseTwoTransform(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
