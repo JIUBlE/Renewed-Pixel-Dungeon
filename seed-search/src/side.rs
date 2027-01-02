@@ -217,16 +217,19 @@ mod tests{
         let input=std::fs::File::open(std::env::var("RENEWED_VAULT_VECTORS").unwrap()).unwrap();
         let mut lines=std::io::BufReader::new(input).lines();
         assert_eq!(lines.next().unwrap().unwrap(),"seed\tdepth\titems");
+        let start=std::env::var("RENEWED_VAULT_START").ok().map(|s|s.parse::<u64>().unwrap()).unwrap_or(0);
+        let expected=std::env::var("RENEWED_VAULT_COUNT").ok().map(|s|s.parse::<u64>().unwrap()).unwrap_or(10000);
         let mut seeds=0;
         for line in lines{
             let ln=line.unwrap();let f:Vec<_>=ln.split('\t').collect();
-            let seed=f[0].parse::<u64>().unwrap();let m=vault_base(seed).unwrap();
+            let seed=f[0].parse::<u64>().unwrap();assert_eq!(seed,start+seeds,"discontinuous fixture");
+            let m=vault_base(seed).unwrap();
             assert_eq!(m.depth.to_string(),f[1],"depth {seed}");
             assert_eq!(join_records(m.items),f[2],"vault full {seed}");
             seeds+=1;
         }
-        assert_eq!(seeds,10000);
-        println!("VAULT_FULL_PARITY seeds={seeds} mismatched=0");
+        assert_eq!(seeds,expected);
+        println!("VAULT_FULL_PARITY start={start} seeds={seeds} mismatched=0");
     }
     #[test]
     #[ignore="requires independent Java branch manifest"]

@@ -24,7 +24,7 @@ public final class SeedVaultReference {
         for(Item i:items)result.merge(SeedNaturalReference.fields(i),i.quantity(),Integer::sum);
         return result;
     }
-    private static void run(Path output,Path scratch,int count,int physical)throws Exception{
+    private static void run(Path output,Path scratch,long start,int count,int physical)throws Exception{
         new Game(null,null);Game.version="R5-vault";Game.versionCode=937;
         GameSettings.set(Gdx.app.getPreferences("renewed-vault-reference"));
         FileUtils.setDefaultFileProperties(com.badlogic.gdx.Files.FileType.Absolute,scratch.resolve("saves").toString()+"/");
@@ -32,7 +32,8 @@ public final class SeedVaultReference {
         Files.createDirectories(output.toAbsolutePath().getParent());int actual=0;
         try(BufferedWriter out=Files.newBufferedWriter(output)){
             out.write("seed\tdepth\titems\n");
-            for(long seed=0;seed<count;seed++){
+            for(long seed=start;seed<start+count;seed++){
+                if((seed-start)%100==0)System.out.println("VAULT_PROGRESS seed="+seed+" offset="+(seed-start)+"/"+count);
                 SeedNaturalReference.fresh(seed);Imp.Quest.rewardOptions.clear();
                 int d;
                 for(d=1;d<=19;d++){
@@ -48,7 +49,7 @@ public final class SeedVaultReference {
                 Dungeon.depth=d;Dungeon.branch=1;
                 List<Item> planned=new VaultLevel().auditGuaranteedContent();
                 out.write(seed+"\t"+d+"\t"+SeedSourceReference.items(planned)+"\n");
-                if(seed<physical){
+                if(seed-start<physical){
                     Map<String,Integer> expected=counts(planned);
                     Level level=Dungeon.newLevel();ArrayList<Item> items=new ArrayList<>();
                     for(Heap heap:level.heaps.valueList())items.addAll(heap.items);
@@ -63,16 +64,17 @@ public final class SeedVaultReference {
                 }
             }
         }
-        System.out.println("VAULT_FULL_PHYSICAL seeds="+actual+" missing=0 extra=0 scope=all-initial-heaps");
+        System.out.println("VAULT_FULL_PHYSICAL start="+start+" seeds="+actual+" missing=0 extra=0 scope=all-initial-heaps");
     }
     public static void main(String[] args)throws Exception{
-        Path output=Path.of(args[0]).toAbsolutePath();int count=Integer.parseInt(args[1]),physical=Integer.parseInt(args[2]);
+        Path output=Path.of(args[0]).toAbsolutePath();int count=Integer.parseInt(args[1]),physical=Integer.parseInt(args[2]);long start=args.length>3?Long.parseLong(args[3]):0;
+        if(start<0||count<1||physical<0||physical>count||start+count>com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed.TOTAL_SEEDS)throw new IllegalArgumentException("invalid audit window");
         Path scratch=Files.createTempDirectory("renewed-vault-reference-");
         CountDownLatch done=new CountDownLatch(1);AtomicReference<Throwable> error=new AtomicReference<>();
         HeadlessApplicationConfiguration cfg=new HeadlessApplicationConfiguration();
         cfg.preferencesDirectory=scratch.resolve("prefs").toString()+"/";
         HeadlessApplication app=new HeadlessApplication(new ApplicationAdapter(){
-            @Override public void create(){try{run(output,scratch,count,physical);}catch(Throwable t){error.set(t);}finally{done.countDown();Gdx.app.exit();}}
+            @Override public void create(){try{run(output,scratch,start,count,physical);}catch(Throwable t){error.set(t);}finally{done.countDown();Gdx.app.exit();}}
         },cfg);
         if(!done.await(25,TimeUnit.MINUTES)){app.exit();throw new AssertionError("vault reference timeout");}
         if(error.get()!=null)throw new AssertionError("vault reference failed",error.get());

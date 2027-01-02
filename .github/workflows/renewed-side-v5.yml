@@ -36,6 +36,10 @@ jobs:
   vault-base:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,10 +48,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Run full Vault plan and 10000 actual builds
-        run: sh ./gradlew --no-daemon --stacktrace :core:seedVaultReference
-      - name: Compare every initial Vault item on 10000 seeds
-        run: RENEWED_VAULT_VECTORS="$PWD/core/build/seed-vault-v5.tsv" cargo test --release --locked --manifest-path seed-search/Cargo.toml java_vault_base_10000 -- --ignored --nocapture
+      - name: Run 1000 actual Vault builds in this disjoint shard
+        run: |
+          START=$(( ${{ matrix.shard }} * 1000 ))
+          sh ./gradlew --no-daemon --stacktrace :core:seedVaultReference -PvaultStart="$START" -PvaultCount=1000 -PvaultPhysicalCount=1000
+      - name: Compare every initial item in this shard
+        run: |
+          export RENEWED_VAULT_START=$(( ${{ matrix.shard }} * 1000 ))
+          export RENEWED_VAULT_COUNT=1000
+          export RENEWED_VAULT_VECTORS="$PWD/core/build/seed-vault-v5.tsv"
+          cargo test --release --locked --manifest-path seed-search/Cargo.toml java_vault_base_10000 -- --ignored --nocapture
+  vault-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Benchmark exact Vault and all-verified searches
         run: |
           cargo run --release --locked --manifest-path seed-search/Cargo.toml -- search-scoped StoneOfBlink 0 any 17 19 0 1000000 "$(nproc)" 2
