@@ -1,0 +1,69 @@
+{
+  "frameSize": [
+    112,
+    112
+  ],
+  "sampling": "2/3",
+  "frames": [
+    {
+      "pose": "ready",
+      "size": [
+        65,
+        73
+      ],
+      "footAnchorX": 25.5
+    },
+    {
+      "pose": "crouch",
+      "size": [
+        60,
+        55
+      ],
+      "footAnchorX": 23.5
+    },
+    {
+      "pose": "airborne-tuck",
+      "size": [
+        68,
+        71
+      ],
+      "footAnchorX": 27
+    },
+    {
+      "pose": "airborne-descend",
+      "size": [
+        53,
+        75
+      ],
+      "footAnchorX": 26.5
+    },
+    {
+      "pose": "forge-overhead",
+      "size": [
+        59,
+        75
+      ],
+      "footAnchorX": 35
+    },
+    {
+      "pose": "forge-downswing",
+      "size": [
+        75,
+        52
+      ],
+      "footAnchorX": 24
+    },
+    {
+      "pose": "forge-impact",
+      "size": [
+        84,
+        51
+      ],
+      "footAnchorX": 24.5
+    }
+  ],
+  "impactPoint": [
+    75.5,
+    38
+  ]
+}
