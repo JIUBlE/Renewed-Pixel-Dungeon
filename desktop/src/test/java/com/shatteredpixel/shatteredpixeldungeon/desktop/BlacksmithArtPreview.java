@@ -1166,6 +1166,143 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+
+    /** Art-only comparison of three infusions on the approved native 38x39 idle art.
+     * No damage, elemental fields, new mobs or production assets. */
+    private final LeapSprite[] infusionSprites=new LeapSprite[4];
+    private final int[] infusionCells=new int[4];
+    private long infusionStart,infusionCapture;
+    private int infusionSeen,infusionFrame;
+    private int[] infusionMap;
+    private int infusionHeroHP,infusionHeroPos,infusionMobCount;
+
+    // Pixel clusters are keyed to original 38x39 sprites; all four upper-body idle
+    // poses use the documented vertical one-pixel breath offset.
+    private static final int[][] INFUSION_ARMOR={
+        {8,13},{9,13},{10,13},{11,13},{8,14},{9,14},{10,14},{11,14},{9,15},{10,15},{11,15},{10,16},
+        {18,16},{19,16},{20,16},{21,16},{17,17},{18,17},{19,17},{20,17},{21,17},{18,18},{19,18},{20,18},{20,19},
+        {25,12},{26,12},{24,13},{25,13},{26,13},{24,14},{25,14},
+        {10,22},{11,22},{10,23},{11,23},{10,24},
+        {26,20},{27,20},{27,21},{28,21}
+    };
+    private static final int[][] INFUSION_HAMMER={
+        {32,13},{33,13},{33,14},{34,14},{35,14},{32,15},{33,15},{34,15},{35,15},
+        {33,16},{34,16},{32,17},{33,17},{34,17},{32,18},{33,18},{27,18},{28,18}
+    };
+    // Deep chroma, saturated color, high luminous core. No global shader tint.
+    private static final int[][] INFUSION_COLORS={
+        {0x7136CFFF,0xBC72FFFF,0xF6D8FFFF},
+        {0x9F2433FF,0xFF424CFF,0xFFD0A1FF},
+        {0x1456BBFF,0x29B6F8FF,0xC8F4FFFF}
+    };
+
+    private boolean inCluster(int[][] points,int x,int y){
+        for(int[] p:points)if(p[0]==x&&p[1]==y)return true;
+        return false;
+    }
+
+    private SmartTexture makeInfusion(Pixmap src,int element){
+        Pixmap tex=new Pixmap(38*16,39,Pixmap.Format.RGBA8888);
+        tex.setBlending(Pixmap.Blending.None);
+        tex.setColor(0,0,0,0);tex.fill();
+        int[] hue=INFUSION_COLORS[element];
+        for(int mode=0;mode<4;mode++)for(int f=0;f<4;f++){
+            int outFrame=mode*4+f,dy=f==1?-1:f==3?1:0,opaque=0,changed=0;
+            int coilCount=0,armorCount=0,hammerCount=0;
+            for(int y=0;y<39;y++)for(int x=0;x<38;x++){
+                int old=src.getPixel(f*38+x,y),color=old;
+                if((old&255)>0){
+                    opaque++;
+                    int yy=y-dy;
+                    int r=(old>>>24)&255,g=(old>>>16)&255,b=(old>>>8)&255;
+                    boolean coil=yy>=6&&yy<=11&&((x>=9&&x<=14)||(x>=23&&x<=27))
+                            &&g>r+15&&b>r+10;
+                    // Deliberately reserve the original miner helmet, face and green
+                    // waist valve: only pre-defined armor inlays and hammer face glow.
+                    boolean armor=inCluster(INFUSION_ARMOR,x,yy);
+                    boolean hammer=inCluster(INFUSION_HAMMER,x,yy);
+                    if(mode>=1&&coil){
+                        color=(x+y+f)%3==0?hue[2]:hue[1];coilCount++;
+                    } else if(mode>=2&&armor){
+                        color=(x+y)%4==0?hue[2]:((x+yy+f)%4==1?hue[0]:hue[1]);armorCount++;
+                    } else if(mode>=3&&hammer){
+                        color=(x+yy)%4==0?hue[2]:((x+yy+f)%4==1?hue[0]:hue[1]);hammerCount++;
+                    }
+                    if(old!=color)changed++;
+                }
+                tex.drawPixel(outFrame*38+x,y,color);
+            }
+            // CI protects the silhouette and most of the original pixels from
+            // accidental recoloring. Different colors use the identical masks.
+            require(changed<=opaque*.14f,"At least 86% of opaque original pixels unchanged");
+            if(mode==3){
+                require(coilCount>=5&&armorCount>=32&&hammerCount>=12,
+                        "Each fully charged pose has readable coil + dispersed armor inlays + hammer");
+                if(f==0)System.out.println("PASS charged color "+element+" changed="+changed+"/"+opaque+
+                        " coil="+coilCount+" armor="+armorCount+" hammer="+hammerCount);
+            }
+        }
+        return new SmartTexture(tex);
+    }
+
+    private void layOutInfusions() throws Exception {
+        // Same real floor15 map transformation fixture as the approved opening.
+        // This simply prepares the after-opening arena, it is not a live boss.
+        layOutForgeSummon();
+        forgeSlam();
+        for(int c:forgeBreaks){Level.set(c,Terrain.EMPTY_DECO);forgeChanged.add(c);}
+        chargeAnvil.frame(0,0,56,36);chargeAnvil.place(forgeLadder);chargeAnvil.visible=true;
+        leaper.visible=false;forgeWave.visible=false;
+        refreshForgeTerrain();
+        Pixmap src=new Pixmap(Gdx.files.absolute(art.resolve("phase1-idle-strip-152x39.png").toString()));
+        require(src.getWidth()==152&&src.getHeight()==39,"Approved original native idle strip");
+        for(int i=0;i<3;i++)infusionSprites[i+1]=new LeapSprite(makeInfusion(src,i));
+        infusionSprites[0]=new LeapSprite(new SmartTexture(src));
+        int[] xs={9,14,19,24};
+        for(int i=0;i<4;i++){
+            // A single four-character comparison on the actual game terrain.
+            // Nothing is added to the actor list, all are visual stand-ins.
+            int c=safeCell(xs[i],29);
+            infusionCells[i]=c;
+            LeapSprite sprite=infusionSprites[i];
+            require(Math.abs(sprite.width()-25f)<.001f&&Math.abs(sprite.height()-26f)<.001f,
+                    "Unchanged 25x26 logical sprite dimensions");
+            mobLayer.add(sprite);sprite.place(c);sprite.visible=true;
+        }
+        GameScene.sortMobSprites();
+        centerX=16.5f*16f;centerY=28.5f*16f;aim(3f);
+        infusionMap=Dungeon.level.map.clone();
+        infusionHeroHP=Dungeon.hero.HP;infusionHeroPos=Dungeon.hero.pos;infusionMobCount=Dungeon.level.mobs.size();
+        infusionStart=0;infusionCapture=0;infusionFrame=0;infusionSeen=0;
+        System.out.println("PASS visual stand-ins only: original, violet lightning, red fire, blue water, after-opening arena");
+    }
+    private void animateInfusions(long now){
+        if(infusionStart==0){infusionStart=now;infusionCapture=now;}
+        float t=(now-infusionStart)/1_000_000_000f;
+        int idle=(int)(t/.24f)%4;
+        int charge=t<.55f?0:t<.98f?1:t<1.45f?2:3;
+        infusionSeen|=1<<charge;
+        for(int i=0;i<4;i++){
+            // For every idle breath pose, the exact same native anatomy is retained.
+            infusionSprites[i].pose(i==0?idle:charge*4+idle);
+            infusionSprites[i].place(infusionCells[i]);
+        }
+        if(now>=infusionCapture){
+            screenshot(String.format("infusion-%02d.png",infusionFrame++));
+            infusionCapture=now+80_000_000L;
+        }
+        if(t>2.85f){
+            require(infusionSeen==15,"Four states rendered: neutral, coil, armor, fully infused weapon");
+            require(Dungeon.hero.HP==infusionHeroHP&&Dungeon.hero.pos==infusionHeroPos
+                    &&Dungeon.level.mobs.size()==infusionMobCount&&Dungeon.depth==15,
+                    "No gameplay or hero damage from infusion art");
+            for(int c=0;c<infusionMap.length;c++)require(infusionMap[c]==Dungeon.level.map[c],"No map changes during infusion");
+            screenshot("infusion-comparison.png");
+            System.out.println("PASS three native infusion palettes, synchronized coil-armor-hammer activation, original frame size, no gameplay mutation");
+            passed=true;Gdx.app.exit();
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -1203,11 +1340,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutForgeSummon();
-                    stage=3;nextAt=0;
+                    layOutInfusions();
+                    stage=3;nextAt=System.nanoTime()+800_000_000L;
                     break;
                 case 3:
-                    animateForgeSummon(System.nanoTime());
+                    animateInfusions(System.nanoTime());
                     break;
                 case 4:
                     animateRoutes(System.nanoTime());
