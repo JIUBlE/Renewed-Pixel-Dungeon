@@ -192,20 +192,20 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         Dungeon.observe();
         GameScene.updateFog();
         Group layer = (Group)field(Game.scene(), "mobs");
-        SmartTexture previous = readTexture("armor-damage-strip-152x39.png");
-        SmartTexture improved = readTexture("armor-damage-bright-v2-152x39.png");
+        SmartTexture previous = readTexture("armor-damage-crimson-purple-152x39.png");
+        SmartTexture improved = readTexture("armor-damage-upright-152x39.png");
         require(previous.width==152 && previous.height==39 && improved.width==152 && improved.height==39,
                 "Both four-frame PNG atlases are exactly 38x39 per frame");
-        // Top row: native references, approved earlier silhouette, revised artwork.
+        // Top row: native references, squat silhouette, upright silhouette.
         show(layer, new StillSprite(Assets.Sprites.TROLL,13,16,0,1f), x-6,y-4,"original blacksmith");
         show(layer, new StillSprite(Assets.Sprites.DM300,25,22,0,1f), x-2,y-4,"DM-300");
-        show(layer, armor(previous,38,39,0), x+2,y-4,"previous 38x39");
-        show(layer, armor(improved,38,39,0), x+6,y-4,"brighter 38x39");
+        show(layer, armor(previous,38,39,0), x+2,y-4,"squat 38x39");
+        show(layer, armor(improved,38,39,0), x+6,y-4,"upright 38x39");
         // Middle: old states; bottom: revised states. Exactly the same logical bounds.
         String[] labels={"intact","plate broken","coil broken","circulation broken"};
         for(int i=0;i<4;i++) {
-            show(layer,armor(previous,38,39,i),x-6+i*4,y,"previous "+labels[i]);
-            show(layer,armor(improved,38,39,i),x-6+i*4,y+4,"brighter "+labels[i]);
+            show(layer,armor(previous,38,39,i),x-6+i*4,y,"squat "+labels[i]);
+            show(layer,armor(improved,38,39,i),x-6+i*4,y+4,"upright "+labels[i]);
         }
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
@@ -255,17 +255,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     advance(3);
                     break;
                 case 3:
-                    screenshot("01-bright38-floor15-zoom2.png");
+                    screenshot("01-upright38-floor15-zoom2.png");
                     aim(3f);
                     advance(4);
                     break;
                 case 4:
-                    screenshot("02-bright38-floor15-zoom3.png");
+                    screenshot("02-upright38-floor15-zoom3.png");
                     aim(4f);
                     advance(5);
                     break;
                 case 5:
-                    screenshot("03-bright38-floor15-zoom4.png");
+                    screenshot("03-upright38-floor15-zoom4.png");
                     passed=true;
                     Gdx.app.exit();
                     break;
