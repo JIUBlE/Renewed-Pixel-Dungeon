@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedSeedSearch;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.ColorBlock;
@@ -64,6 +65,19 @@ public class AboutScene extends PixelScene {
 		Component content = list.content();
 		content.clear();
 
+		// Renewed's own authorship comes first. All inherited attribution remains below.
+		Image emblem = new Image("interfaces/renewed_icon.png");
+		emblem.scale.set(.5f);
+		CreditsBlock renewed = new CreditsBlock(true, 0x9DDCC0,
+				"Renewed Pixel Dungeon", emblem,
+				WndRenewedSeedSearch.local("革新的像素地牢\n开发与维护：_JIUBlE_\n基于破碎的像素地牢；GPL-3.0-or-later。", 
+						"Independent development and maintenance: _JIUBlE_\nBased on Shattered Pixel Dungeon; GPL-3.0-or-later."),
+				"github.com/JIUBlE", "https://github.com/JIUBlE/Renewed-Pixel-Dungeon");
+		renewed.setRect((w-colWidth)/2f, insets.top+6, colWidth, 0);
+		content.add(renewed);
+		addLine(renewed.bottom()+4, content);
+		float originalCreditsY = renewed.bottom()+10;
+
 		//*** Shattered Pixel Dungeon Credits ***
 
 		CreditsBlock shpx = new CreditsBlock(true, Window.SHPX_COLOR,
@@ -73,9 +87,9 @@ public class AboutScene extends PixelScene {
 				"ShatteredPixel.com",
 				"https://ShatteredPixel.com");
 		if (landscape()){
-			shpx.setRect((w - fullWidth)/2f - 6, insets.top + 26, 120, 0);
+			shpx.setRect((w - fullWidth)/2f - 6, originalCreditsY + 18, 120, 0);
 		} else {
-			shpx.setRect((w - fullWidth)/2f, insets.top + 6, 120, 0);
+			shpx.setRect((w - fullWidth)/2f, originalCreditsY, 120, 0);
 		}
 		content.add(shpx);
 
@@ -87,7 +101,7 @@ public class AboutScene extends PixelScene {
 				"https://www.alekskomitov.com/");
 		aleks.setSize(colWidth/2f, 0);
 		if (landscape()){
-			aleks.setPos(shpx.right(), insets.top+6);
+			aleks.setPos(shpx.right(), originalCreditsY);
 		} else {
 			aleks.setPos(w/2f - colWidth/2f, shpx.bottom()+6);
 		}

@@ -29,7 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
-import com.shatteredpixel.shatteredpixeldungeon.ui.RenewedTitleHeader;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RenewedTitleBanner;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
@@ -106,9 +106,9 @@ public class WelcomeScene extends PixelScene {
 		w -= insets.left + insets.right;
 		h -= insets.top + insets.bottom;
 
-		RenewedTitleHeader title = new RenewedTitleHeader(landscape(), (int)w);
+		RenewedTitleBanner title = new RenewedTitleBanner(landscape(), (int)w);
 		add(title);
-		float topRegion = Math.max(landscape() ? 51 : 94, h * 0.45f);
+		float topRegion = Math.max(title.height()+6, h * 0.45f);
 		title.setPos(insets.left + (w - title.width()) / 2f, insets.top + 2 + (topRegion - title.height()) / 2f);
 		align(title);
 		

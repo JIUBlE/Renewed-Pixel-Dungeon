@@ -21,6 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.journal;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.PowerOfMany;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk;
@@ -303,6 +307,7 @@ public enum Bestiary {
 	}
 
 	public static void setSeen(Class<?> cls){
+		if (Dungeon.isChallenged(Challenges.TEST_MODE)) return;
 		if (classConversions.containsKey(cls)){
 			cls = classConversions.get(cls);
 		}
@@ -332,6 +337,7 @@ public enum Bestiary {
 	}
 
 	public static void countEncounters(Class<?> cls, int encounters){
+		if (Dungeon.isChallenged(Challenges.TEST_MODE)) return;
 		if (skipCountingEncounters){
 			return;
 		}

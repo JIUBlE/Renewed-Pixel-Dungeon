@@ -21,6 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.journal;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -64,6 +68,7 @@ public enum Document {
 	private LinkedHashMap<String, Integer> pagesStates = new LinkedHashMap<>();
 	
 	public boolean findPage( String page ) {
+		if (Dungeon.isChallenged(Challenges.TEST_MODE)) return false;
 		if (pagesStates.containsKey(page) && pagesStates.get(page) == NOT_FOUND){
 			pagesStates.put(page, FOUND);
 			Journal.saveNeeded = true;
@@ -74,6 +79,7 @@ public enum Document {
 	}
 
 	public boolean findPage( int pageIdx ) {
+		if (Dungeon.isChallenged(Challenges.TEST_MODE)) return false;
 		return findPage( pagesStates.keySet().toArray(new String[0])[pageIdx] );
 	}
 

@@ -21,6 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+
+import com.watabou.utils.DeviceCompat;
+
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -43,6 +47,7 @@ public class WndChallenges extends Window {
 
 	private boolean editable;
 	private ArrayList<CheckBox> boxes;
+	private CheckBox testMode;
 
 	public WndChallenges( int checked, boolean editable ) {
 
@@ -62,6 +67,8 @@ public class WndChallenges extends Window {
 		boxes = new ArrayList<>();
 
 		float pos = TTL_HEIGHT;
+		boolean showTest = DeviceCompat.isDebug() && (editable || (checked & Challenges.TEST_MODE) != 0);
+		int rowHeight = showTest && PixelScene.landscape() ? 12 : BTN_HEIGHT;
 		for (int i=0; i < Challenges.NAME_IDS.length; i++) {
 
 			final String challenge = Challenges.NAME_IDS[i];
@@ -73,7 +80,7 @@ public class WndChallenges extends Window {
 			if (i > 0) {
 				pos += GAP;
 			}
-			cb.setRect( 0, pos, WIDTH-16, BTN_HEIGHT );
+			cb.setRect( 0, pos, WIDTH-16, rowHeight );
 
 			add( cb );
 			boxes.add( cb );
@@ -87,12 +94,29 @@ public class WndChallenges extends Window {
 					);
 				}
 			};
-			info.setRect(cb.right(), pos, 16, BTN_HEIGHT);
+			info.setRect(cb.right(), pos, 16, rowHeight);
 			add(info);
 			
 			pos = cb.bottom();
 		}
 
+		if (showTest) {
+			testMode = new CheckBox(RenewedTestMode.local("测试模式（INDEV）", "Test mode (INDEV)"));
+			testMode.checked((checked & Challenges.TEST_MODE) != 0);
+			testMode.active = editable;
+			testMode.setRect(0, pos + GAP, WIDTH-16, rowHeight);
+			add(testMode);
+			IconButton testInfo = new IconButton(Icons.get(Icons.INFO)){
+				@Override protected void onClick() {
+					ShatteredPixelDungeon.scene().add(new WndMessage(RenewedTestMode.local(
+						"仅限开发测试局。开启后，在游戏菜单使用测试工具；不会计入排行榜或永久成就。普通局与 R5 寻种不受影响。",
+						"INDEV test runs only. Open Test Tools in the in-game menu. No rankings or permanent achievements. Normal runs and R5 are unchanged.")));
+				}
+			};
+			testInfo.setRect(WIDTH-16, pos + GAP, 16, rowHeight);
+			add(testInfo);
+			pos = testMode.bottom();
+		}
 		resize( WIDTH, (int)pos );
 	}
 
@@ -106,6 +130,7 @@ public class WndChallenges extends Window {
 					value |= Challenges.MASKS[i];
 				}
 			}
+			if (testMode != null && testMode.checked()) value |= Challenges.TEST_MODE;
 			SPDSettings.challenges( value );
 		}
 

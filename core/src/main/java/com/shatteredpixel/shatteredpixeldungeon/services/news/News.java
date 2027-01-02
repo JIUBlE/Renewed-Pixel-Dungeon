@@ -39,7 +39,8 @@ public class News {
 	public static NewsService service;
 
 	public static boolean supportsNews(){
-		return service != null;
+		// Renewed publishes its own bundled news rather than fetching the upstream feed.
+		return false;
 	}
 
 	private static Date lastCheck = null;

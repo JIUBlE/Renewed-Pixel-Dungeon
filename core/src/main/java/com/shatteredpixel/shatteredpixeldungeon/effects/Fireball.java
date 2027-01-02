@@ -35,15 +35,20 @@ public class Fireball extends MovieClip {
 	}
 
 	public Fireball(boolean second) {
+		this(second, null);
+	}
+
+	/** Optional palette-only atlas with identical frame dimensions. */
+	public Fireball(boolean second, Object titlePalette) {
 
 		if (PixelScene.landscape()){
-			texture( "effects/fireball-tall.png" );
+			texture( titlePalette == null ? "effects/fireball-tall.png" : titlePalette );
 			TextureFilm frames = new TextureFilm( texture, 61, 61 );
 			MovieClip.Animation anim = new MovieClip.Animation( 24, true );
 			anim.frames( frames, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23 );
 			play( anim );
 		} else {
-			texture( "effects/fireball-short.png" );
+			texture( titlePalette == null ? "effects/fireball-short.png" : titlePalette );
 			TextureFilm frames = new TextureFilm( texture, 47, 47 );
 			MovieClip.Animation anim = new MovieClip.Animation( 24, true );
 			anim.frames( frames, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23 );

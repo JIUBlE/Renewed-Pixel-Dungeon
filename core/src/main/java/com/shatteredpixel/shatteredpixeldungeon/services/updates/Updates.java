@@ -31,7 +31,9 @@ public class Updates {
 	public static UpdateService service;
 
 	public static boolean supportsUpdates(){
-		return service != null;
+		// No official Renewed release/update endpoint is configured yet.
+		// Do not point our players at an unrelated upstream update or review flow.
+		return false;
 	}
 
 	private static Date lastCheck = null;

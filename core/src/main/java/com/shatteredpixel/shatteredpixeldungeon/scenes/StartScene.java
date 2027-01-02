@@ -21,6 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
@@ -256,6 +260,9 @@ public class StartScene extends PixelScene {
 					lastPlayed.text(Messages.get(StartScene.class, "months_ago", diff / (30L * 24 * 60 * 60_000)));
 				}
 				
+				if ((info.challenges & Challenges.TEST_MODE) != 0) {
+					lastPlayed.text(RenewedTestMode.local("测试存档", "INDEV test"));
+				}
 				depth.text(Integer.toString(info.depth));
 				depth.measure();
 				

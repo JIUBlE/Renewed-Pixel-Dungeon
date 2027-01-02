@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon;
 
+import com.watabou.utils.DeviceCompat;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowBlessing;
@@ -257,6 +259,12 @@ public class Dungeon {
                 ? com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION
                 : com.shatteredpixel.shatteredpixeldungeon.levels.generation.NaturalLootPlan.VERSION;
 		challenges = SPDSettings.challenges();
+		// Test-mode is restricted to ordinary INDEV runs, never daily or R5.
+		if (!DeviceCompat.isDebug() || daily || dailyReplay || generationVersion == com.shatteredpixel.shatteredpixeldungeon.levels.generation.SeedContentStreams.VERSION)
+			challenges &= Challenges.MAX_VALUE;
+		// A later new run must opt in again; the active flag lives only in this run save.
+		if ((SPDSettings.challenges() & Challenges.TEST_MODE) != 0)
+			SPDSettings.challenges(SPDSettings.challenges() & Challenges.MAX_VALUE);
 		mobsToChampion = 1;
 
 		Actor.clear();
@@ -773,6 +781,9 @@ public class Dungeon {
 		ChronoflowManual.reset();
 		
 		Bundle run = FileUtils.bundleFromFile(GamesInProgress.gameFile(save));
+		if ((run.getInt(CHALLENGES) & Challenges.TEST_MODE) != 0 && !DeviceCompat.isDebug()) {
+			throw new IOException("Renewed INDEV test saves cannot be loaded by release builds.");
+		}
         ChronoflowFragmentLedger.load(run);
         restoreRunBundle(run, fullLoad);
         ChronoflowCurse.loadLedger(run, seed);

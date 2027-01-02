@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.Chron
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
 import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.GameSettings;
@@ -114,6 +115,21 @@ public final class ChronoflowWorldSmoke {
         Game.versionCode = 937; // upstream v4.0.4
         GameSettings.set(Gdx.app.getPreferences("chronoflow-smoke"));
         FileUtils.setDefaultFileProperties(Files.FileType.Absolute, scratch.resolve("saves").toString() + "/");
+        // The tester bit is persistent in INDEV settings but is not a gameplay challenge,
+        // and cannot enable tools in a release, daily, ordinary or R5 game.
+        check(Challenges.activeChallenges(Challenges.TEST_MODE | Challenges.NO_FOOD) == 1,
+                "test bit excluded from ordinary challenge count");
+        check(RenewedTestMode.enabled(true, Challenges.TEST_MODE, false, 1),
+                "explicit INDEV test run enables tools");
+        check(!RenewedTestMode.enabled(true, 0, false, 1), "ordinary INDEV run is not a test run");
+        check(!RenewedTestMode.enabled(false, Challenges.TEST_MODE, false, 1), "release disallows test tools");
+        check(!RenewedTestMode.enabled(true, Challenges.TEST_MODE, true, 1), "daily rejects test tools");
+        check(!RenewedTestMode.enabled(true, Challenges.TEST_MODE, false, 5), "R5 rejects test tools");
+        Game.version = "4.0.4-Renewed.1-INDEV";
+        SPDSettings.challenges(Challenges.TEST_MODE | Challenges.NO_FOOD);
+        check((SPDSettings.challenges() & Challenges.TEST_MODE) != 0, "INDEV test selection persists");
+        Game.version = "4.0.4-Renewed.1";
+        check((SPDSettings.challenges() & Challenges.TEST_MODE) == 0, "release masks test selection");
         SPDSettings.challenges(0);
         Dungeon.seed = 123456789L;
         GamesInProgress.selectedClass = HeroClass.WARRIOR;

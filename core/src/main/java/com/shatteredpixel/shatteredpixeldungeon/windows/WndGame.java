@@ -21,6 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndRenewedTestTools;
+
+import com.shatteredpixel.shatteredpixeldungeon.utils.RenewedTestMode;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.chronoflow.ChronoflowManual;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
@@ -61,6 +65,18 @@ public class WndGame extends Window {
 			}
 		});
 		curBtn.icon(Icons.get(Icons.PREFS));
+
+		// An opt-in test run has a dedicated tool panel, never a normal run.
+		if (RenewedTestMode.active() && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			addButton(curBtn = new RedButton(RenewedTestMode.local("测试工具", "Test tools")) {
+				@Override protected void onClick() {
+					hide();
+					WndRenewedTestTools.open();
+				}
+			});
+			curBtn.icon(Icons.get(Icons.CHALLENGE_COLOR));
+			curBtn.textColor(0x7EDFC1);
+		}
 
 		// Challenges window
 		if (Dungeon.challenges > 0) {

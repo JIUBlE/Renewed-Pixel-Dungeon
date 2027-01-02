@@ -37,6 +37,8 @@ public class Challenges {
 	public static final int CHAMPION_ENEMIES	= 128;
 	public static final int STRONGER_BOSSES 	= 256;
 
+	// Test runs are opt-in, debug-only and excluded from challenge scoring.
+	public static final int TEST_MODE           = 512;
 	public static final int MAX_VALUE           = 511;
 	public static final int MAX_CHALS           = 9;
 

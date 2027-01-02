@@ -243,11 +243,12 @@ public class SPDSettings extends GameSettings {
 	}
 	
 	public static void challenges( int value ) {
-		put( KEY_CHALLENGES, value );
+		put( KEY_CHALLENGES, value & (Challenges.MAX_VALUE | (DeviceCompat.isDebug() ? Challenges.TEST_MODE : 0)) );
 	}
 	
 	public static int challenges() {
-		return getInt( KEY_CHALLENGES, 0, 0, Challenges.MAX_VALUE );
+		return getInt(KEY_CHALLENGES, 0, 0, Challenges.MAX_VALUE | Challenges.TEST_MODE)
+				& (Challenges.MAX_VALUE | (DeviceCompat.isDebug() ? Challenges.TEST_MODE : 0));
 	}
 
 	public static void customSeed( String value ){
