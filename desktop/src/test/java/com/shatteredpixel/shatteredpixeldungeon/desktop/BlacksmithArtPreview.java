@@ -927,6 +927,170 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+
+    // Isolated rehearsal of the level-state change: real native terrain and transition
+    // refresh, unlinked actor art. The real optional encounter is NOT implemented here.
+    private final List<Integer> forgeBreaks=new ArrayList<>();
+    private final Set<Integer> forgeChanged=new HashSet<>();
+    private int forgeLadder,forgeHero,forgeCursor,forgeImpact,forgeMobCount;
+    private boolean forgeLanded,forgeRefreshed,forgeSealed;
+    private long forgeStart;
+    private void refreshForgeTerrain(){
+        Dungeon.level.buildFlagMaps();
+        Dungeon.level.cleanWalls();
+        for(com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap tile:Dungeon.level.customTiles)
+            if(tile instanceof CavesBossLevel.ArenaVisuals)((CavesBossLevel.ArenaVisuals)tile).updateState();
+        GameScene.resetMap();
+        GameScene.updateMap();
+        Dungeon.observe();
+        GameScene.updateFog();
+    }
+
+    private void layOutForgeSummon() throws Exception {
+        require(Dungeon.depth==15&&Dungeon.level instanceof CavesBossLevel
+                &&RenewedTestMode.active()&&!Dungeon.level.locked,"Disposable real floor15 only");
+        int w=Dungeon.level.width(),h=Dungeon.level.height();
+        forgeLadder=Dungeon.level.entrance();
+        int cx=forgeLadder%w,cy=forgeLadder/w;
+        require(cx==16&&cy==25&&Dungeon.level.map[forgeLadder]==Terrain.ENTRANCE,
+                "Actual UP staircase to floor14, not north gate to floor16");
+        require(Dungeon.level.getTransition(forgeLadder)!=null&&Dungeon.level.getTransition(Dungeon.level.exit())!=null,
+                "Both regular exits available in pre-acceptance fixture");
+        require(Dungeon.level.heaps.get(forgeLadder)==null,"No heap covered by rehearsal prop");
+        // Simulate the already defeated DM-300's open north gate only for this disposable
+        // fixture. No call to CavesBossLevel.seal(), which would spawn DM-300 again.
+        for(int x=CavesBossLevel.gate.left;x<CavesBossLevel.gate.right;x++)
+            Level.set(x+CavesBossLevel.gate.top*w,Terrain.EMPTY);
+        // Prepare only dry safe positions for the two actors; no scripted gameplay starts.
+        for(int y=cy-3;y<=cy+3;y++)for(int x=cx-4;x<=cx+4;x++){
+            int c=x+y*w;
+            if(c==forgeLadder)continue;
+            int a=Dungeon.level.map[c];
+            if((a==Terrain.WATER||a==Terrain.WALL||a==Terrain.WALL_DECO||a==Terrain.INACTIVE_TRAP)
+                    &&Actor.findChar(c)==null&&Dungeon.level.heaps.get(c)==null)
+                Level.set(c,Terrain.EMPTY);
+        }
+        forgeHero=(cx+3)+(cy+2)*w;
+        startCell=(cx-3)+(cy+1)*w;
+        require(previewDry(forgeHero)&&previewDry(startCell),"Safe visual stand positions");
+        Dungeon.hero.interrupt();
+        Dungeon.hero.pos=forgeHero;
+        Dungeon.hero.sprite.interruptMotion();
+        Dungeon.hero.sprite.place(forgeHero);
+        Dungeon.hero.viewDistance=18;
+        refreshForgeTerrain();
+        beforeImpact=Dungeon.level.map.clone();heroHP=Dungeon.hero.HP;forgeMobCount=Dungeon.level.mobs.size();
+        // Only ordinary perimeter rock inside the existing diggable bounds.
+        // This is a sample expansion silhouette, not the final designed arena.
+        for(int y=14;y<=37;y++)for(int x=3;x<=29;x++){
+            int c=x+y*w,a=beforeImpact[c];
+            double dx=(x-cx)/13.4,dy=(y-cy)/12.1;
+            if(dx*dx+dy*dy>1.0||!(a==Terrain.WALL||a==Terrain.WALL_DECO)
+                    ||!CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(c))
+                    ||Actor.findChar(c)!=null||Dungeon.level.heaps.get(c)!=null
+                    ||Dungeon.level.plants.get(c)!=null||Dungeon.level.traps.get(c)!=null)continue;
+            boolean nearPylon=false;
+            for(int p:CavesBossLevel.pylonPositions)if(Dungeon.level.distance(c,p)<=2)nearPylon=true;
+            if(!nearPylon)forgeBreaks.add(c);
+        }
+        require(!forgeBreaks.isEmpty(),"Real perimeter rock selected for the visual wall expansion");
+        forgeBreaks.sort((a,b)->Integer.compare(Dungeon.level.distance(a,startCell),Dungeon.level.distance(b,startCell)));
+        mobLayer=(Group)field(Game.scene(),"mobs");
+        SmartTexture forge=readTexture("phase1-activation-strip-228x39.png");
+        SmartTexture object=readTexture("preview-anvil-game-56x36.png");
+        require(forge.width==228&&forge.height==39&&object.width==56&&object.height==36,"Approved activation and unchanged anvil");
+        leaper=new LeapSprite(forge);
+        chargeAnvil=new StillSprite(object,56,36,0,40f/56f,26f/36f);
+        mobLayer.add(chargeAnvil);chargeAnvil.place(forgeLadder);chargeAnvil.visible=false;
+        mobLayer.add(leaper);leaper.place(startCell);leaper.turnTo(startCell,forgeLadder);
+        leaper.visible=true;
+        centerX=(cx+.5f)*16f;centerY=(cy+.5f)*16f;aim(3f);
+        GameScene.sortMobSprites();
+        require(Dungeon.level.passable[forgeLadder]&&!chargeAnvil.visible,"Before acceptance ladder open and anvil absent");
+        System.out.println("PASS optional entry fixture: no anvil, upstairs ladder "+forgeLadder+" ("+cx+","+cy+"), both transitions present");
+        forgeStart=System.nanoTime();captureAt=forgeStart;captureFrame=0;animationFrame=-1;seenPoses=0;
+    }
+
+    private void forgePose(int index){
+        if(animationFrame!=index){leaper.pose(index);animationFrame=index;seenPoses|=1<<index;}
+    }
+
+    private void forgeSlam(){
+        require(forgeImpact==0&&!chargeAnvil.visible,"One activation impact, no preexisting anvil");
+        forgeImpact++;
+        CellEmitter.center(startCell).burst(Speck.factory(Speck.ROCK),12);
+        Splash.at(startCell,0xD6B78A,12);
+        Camera.main.shake(3.2f,.40f);
+        // Transition list is changed at the authored hammer impact, as in the
+        // Tengu map-state pattern. This is not a saved game or real encounter lock.
+        Dungeon.level.transitions.clear();
+        Level.set(forgeLadder,Terrain.CUSTOM_DECO);forgeChanged.add(forgeLadder);
+        for(int x=CavesBossLevel.gate.left;x<CavesBossLevel.gate.right;x++){
+            int c=x+CavesBossLevel.gate.top*Dungeon.level.width();
+            Level.set(c,Terrain.CUSTOM_DECO);forgeChanged.add(c);
+        }
+        forgeSealed=true;
+        refreshForgeTerrain();
+        CellEmitter.center(forgeLadder).burst(Speck.factory(Speck.ROCK),16);
+        Splash.at(forgeLadder,0xCDA563,8);
+        System.out.println("PASS hammer impact removed both transition triggers and actual ladder became solid");
+    }
+
+    private void animateForgeSummon(long now){
+        float t=(now-forgeStart)/1_000_000_000f;
+        // Time values are only for this short cinematic preview, not game turn timings.
+        if(t<.55f)forgePose(0);
+        else if(t<.88f)forgePose(1);
+        else if(t<1.12f)forgePose(2);
+        else if(t<1.38f){forgePose(3);if(forgeImpact==0)forgeSlam();}
+        else if(t<1.76f)forgePose(4);
+        else forgePose(5);
+        if(t>=1.12f&&forgeImpact==0)forgeSlam();
+        if(forgeImpact>0){
+            float u=Math.max(0f,Math.min(1f,(t-1.12f)/.90f));
+            int total=(int)Math.floor(u*forgeBreaks.size());
+            while(forgeCursor<total){
+                int c=forgeBreaks.get(forgeCursor++);
+                Level.set(c,Terrain.EMPTY_DECO);forgeChanged.add(c);
+                GameScene.updateMap(c);
+                if(forgeCursor%3==0)CellEmitter.center(c).burst(Speck.factory(Speck.ROCK),4);
+            }
+            if(t>=1.44f){
+                float r=Math.max(0f,Math.min(1f,(t-1.44f)/.70f));
+                int reveal=Math.max(1,Math.min(36,(int)(36*r)));
+                // Cropping the top of the actual texture and keeping the lower reveal
+                // edge at the floor makes a real rise from the ground, not a scale pop.
+                chargeAnvil.frame(0,0,56,reveal);
+                chargeAnvil.place(forgeLadder);chargeAnvil.visible=true;
+                if(r>=1f&&!forgeLanded){
+                    forgeLanded=true;
+                    CellEmitter.center(forgeLadder).burst(Speck.factory(Speck.ROCK),12);
+                    Splash.at(forgeLadder,0xEEC37A,15);
+                    Camera.main.shake(1.6f,.20f);
+                }
+            }
+            if(forgeCursor==forgeBreaks.size()&&!forgeRefreshed){refreshForgeTerrain();forgeRefreshed=true;}
+        }
+        if(now>=captureAt){
+            screenshot(String.format("forge-summon-%02d.png",captureFrame++));captureAt=now+75_000_000L;
+        }
+        if(t>3.25f){
+            require(forgeImpact==1&&seenPoses==63&&forgeRefreshed&&forgeLanded&&forgeSealed
+                    &&chargeAnvil.visible&&Math.abs(chargeAnvil.height()-26f)<.001f
+                    &&Math.abs(chargeAnvil.width()-40f)<.001f,"Six animation poses, one slam, full sized anvil rose from ladder");
+            require(Dungeon.level.solid[forgeLadder]&&!Dungeon.level.passable[forgeLadder]
+                    &&Dungeon.level.transitions.isEmpty(),"Actual ladder sealed; both exit triggers removed");
+            require(Dungeon.hero.pos==forgeHero&&Dungeon.hero.HP==heroHP
+                    &&Dungeon.level.mobs.size()==forgeMobCount&&Dungeon.depth==15,
+                    "Same floor, safe hero, no DM-300 respawn or extra actor");
+            for(int c:forgeBreaks)require(Dungeon.level.passable[c]&&Dungeon.level.map[c]==Terrain.EMPTY_DECO,"Expanded rock now walkable");
+            for(int c=0;c<beforeImpact.length;c++)if(!forgeChanged.contains(c))
+                require(Dungeon.level.map[c]==beforeImpact[c],"Only planned cells changed");
+            System.out.println("PASS native map refresh: "+forgeBreaks.size()+" planned cells now walkable; ladder solid; both transitions absent; no extra mobs or damage");
+            passed=true;Gdx.app.exit();
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -964,11 +1128,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutRoutes();
-                    advance(3);
+                    layOutForgeSummon();
+                    stage=3;nextAt=0;
                     break;
                 case 3:
-                    positionRouteHero(System.nanoTime());
+                    animateForgeSummon(System.nanoTime());
                     break;
                 case 4:
                     animateRoutes(System.nanoTime());
