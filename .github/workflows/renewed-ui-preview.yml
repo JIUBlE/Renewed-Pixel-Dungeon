@@ -22,6 +22,7 @@ jobs:
           cp -r seed-search/ui/. "$RUNNER_TEMP/ui/"
           cat > "$RUNNER_TEMP/ui/fixture.js" <<'JS'
           // UI-only fixture; no seed engine claims. This file is never packaged.
+          (()=> {
           const catalog={available:true,language:"zh",totalSeeds:5429503678976,items:[
             {category:16,slot:0,name:"时光洪流怀表",categoryName:"神器",key:"ChronoflowPocketWatch",image:-1},
             {category:16,slot:1,name:"时光沙漏",categoryName:"神器",key:"TimekeepersHourglass",image:-1},
@@ -53,6 +54,7 @@ jobs:
               }catch(e){document.body.dataset.contract="fail";document.body.dataset.reason=e.message;}
             },100));
           }
+          })();
           JS
           cp "$RUNNER_TEMP/ui/index.html" "$RUNNER_TEMP/ui/offline.html"
           sed -i 's#<script defer src="search.js"></script>#<script src="fixture.js"></script><script defer src="search.js"></script>#' "$RUNNER_TEMP/ui/index.html"
@@ -62,7 +64,10 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8976/index.html >/dev/null && break; sleep 0.2; done
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --user-data-dir="$RUNNER_TEMP/chrome-test" --window-size=412,1200 --virtual-time-budget=1800 --dump-dom 'http://127.0.0.1:8976/index.html?contract=1' > "$RUNNER_TEMP/ui-contract.html"
-          grep -F 'data-contract="pass"' "$RUNNER_TEMP/ui-contract.html"
+          if ! grep -F 'data-contract="pass"' "$RUNNER_TEMP/ui-contract.html"; then
+            grep -E '<body|id="engineStatus"|id="run"|id="scanned"|id="stateTag"' "$RUNNER_TEMP/ui-contract.html" || true
+            exit 1
+          fi
           "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --user-data-dir="$RUNNER_TEMP/chrome-offline" --virtual-time-budget=400 --dump-dom 'http://127.0.0.1:8976/offline.html' > "$RUNNER_TEMP/ui-offline.html"
           grep -F '未连接原生查种引擎' "$RUNNER_TEMP/ui-offline.html"
           for SPEC in '412,1360:mobile' '1100,900:desktop'; do
