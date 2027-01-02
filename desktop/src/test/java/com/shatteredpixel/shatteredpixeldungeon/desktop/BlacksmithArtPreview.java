@@ -935,6 +935,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private int forgeLadder,forgeHero,forgeCursor,forgeImpact,forgeMobCount;
     private boolean forgeLanded,forgeRefreshed,forgeSealed;
     private long forgeStart;
+    private Image forgeWave;
+    private float forgeWaveMax;
+    private int forgeWaveBands;
+    private static final float FORGE_WAVE_TIME=1.22f; // cinematic preview only
+
     private void refreshForgeTerrain(){
         Dungeon.level.buildFlagMaps();
         Dungeon.level.cleanWalls();
@@ -994,7 +999,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             if(!nearPylon)forgeBreaks.add(c);
         }
         require(!forgeBreaks.isEmpty(),"Real perimeter rock selected for the visual wall expansion");
-        forgeBreaks.sort((a,b)->Integer.compare(Dungeon.level.distance(a,startCell),Dungeon.level.distance(b,startCell)));
+        forgeBreaks.sort((a,b)->Double.compare(forgeRadius(a),forgeRadius(b)));
+        forgeWaveMax=(float)forgeRadius(forgeBreaks.get(forgeBreaks.size()-1))+.9f;
         mobLayer=(Group)field(Game.scene(),"mobs");
         SmartTexture forge=readTexture("phase1-activation-strip-228x39.png");
         SmartTexture object=readTexture("preview-anvil-game-56x36.png");
@@ -1004,6 +1010,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         mobLayer.add(chargeAnvil);chargeAnvil.place(forgeLadder);chargeAnvil.visible=false;
         mobLayer.add(leaper);leaper.place(startCell);leaper.turnTo(startCell,forgeLadder);
         leaper.visible=true;
+        forgeWave=forgeWaveArt();forgeWave.visible=false;GameScene.effect(forgeWave);
         centerX=(cx+.5f)*16f;centerY=(cy+.5f)*16f;aim(3f);
         GameScene.sortMobSprites();
         require(Dungeon.level.passable[forgeLadder]&&!chargeAnvil.visible,"Before acceptance ladder open and anvil absent");
@@ -1015,9 +1022,67 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         if(animationFrame!=index){leaper.pose(index);animationFrame=index;seenPoses|=1<<index;}
     }
 
+    // One hand-authored procedural pixel-art dust crest. A narrow pale sandstone
+    // leading edge, a dark ochre trailing band and broken gravel grains keep the
+    // expanding circumference readable without introducing a magical neon circle.
+    private Image forgeWaveArt(){
+        Pixmap pix=new Pixmap(224,224,Pixmap.Format.RGBA8888);
+        pix.setBlending(Pixmap.Blending.None);
+        pix.setColor(0,0,0,0);pix.fill();
+        for(int y=0;y<224;y++)for(int x=0;x<224;x++){
+            double dx=x-111.5,dy=y-111.5,angle=Math.atan2(dy,dx);
+            double r=96+1.45*Math.sin(angle*17)+.9*Math.sin(angle*29+.7);
+            double d=Math.hypot(dx,dy)-r;
+            int grain=(x*73856093^y*19349663)&255;
+            int rgba=0;
+            if(d>=-8.0&&d< -3.7&&grain<143)rgba=0x8C6A4D64;
+            else if(d>=-3.7&&d< -1.2&&grain<228)rgba=grain<100?0xB38A61A0:0xD2AD7DB8;
+            else if(d>=-1.2&&d<1.7&&grain<247)rgba=grain<184?0xF5D8A5F0:0xE1BA88E6;
+            else if(d>=1.7&&d<4.1&&grain<92)rgba=0xD4AC7100|0x8B;
+            if(rgba!=0)pix.drawPixel(x,y,rgba);
+        }
+        return new Image(new SmartTexture(pix));
+    }
+
+    // Euclidean ground distance: the expanding ring and the actual rock changes
+    // share the same center and radius instead of revealing a wall count by time.
+    private double forgeRadius(int cell){
+        int w=Dungeon.level.width();
+        return Math.hypot(cell%w-startCell%w,cell/w-startCell/w);
+    }
+
+    private void showForgeWave(float radius,float alpha){
+        require(forgeWave!=null,"Shockwave art attached to native effects layer");
+        int w=Dungeon.level.width();
+        forgeWave.visible=true;
+        forgeWave.scale.set(Math.max(.8f,radius)*16f/96f);
+        forgeWave.center(new PointF((startCell%w+.5f)*16f,(startCell/w+.5f)*16f));
+        forgeWave.alpha(alpha);
+    }
+
+    private void forgeGroundCrest(float radius){
+        int band=(int)Math.floor(radius/1.5f);
+        int w=Dungeon.level.width(),h=Dungeon.level.height();
+        while(forgeWaveBands<band){
+            float rr=(++forgeWaveBands)*1.5f;
+            int samples=Math.min(28,Math.max(10,(int)(rr*3.2f)));
+            Set<Integer> emitted=new HashSet<>();
+            for(int i=0;i<samples;i++){
+                double a=2*Math.PI*(i+.21*(forgeWaveBands%2))/samples;
+                int x=(int)Math.round(startCell%w+rr*Math.cos(a));
+                int y=(int)Math.round(startCell/w+rr*Math.sin(a));
+                if(x<1||y<1||x>=w-1||y>=h-1)continue;
+                int c=x+y*w;
+                if(Dungeon.level.passable[c]&&!Dungeon.level.pit[c]&&emitted.add(c))
+                    Splash.at(c,0xBFA17A,2);
+            }
+        }
+    }
+
     private void forgeSlam(){
         require(forgeImpact==0&&!chargeAnvil.visible,"One activation impact, no preexisting anvil");
         forgeImpact++;
+        showForgeWave(.8f,1f);
         CellEmitter.center(startCell).burst(Speck.factory(Speck.ROCK),12);
         Splash.at(startCell,0xD6B78A,12);
         Camera.main.shake(3.2f,.40f);
@@ -1047,13 +1112,21 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         else forgePose(5);
         if(t>=1.12f&&forgeImpact==0)forgeSlam();
         if(forgeImpact>0){
-            float u=Math.max(0f,Math.min(1f,(t-1.12f)/.90f));
-            int total=(int)Math.floor(u*forgeBreaks.size());
-            while(forgeCursor<total){
+            float u=Math.max(0f,Math.min(1f,(t-1.12f)/FORGE_WAVE_TIME));
+            float radius=.8f+(forgeWaveMax-.8f)*u;
+            if(u<1f){
+                showForgeWave(radius,1f-.24f*u);
+                forgeGroundCrest(radius);
+            } else {
+                forgeWave.visible=false;
+                forgeGroundCrest(forgeWaveMax);
+            }
+            while(forgeCursor<forgeBreaks.size()&&forgeRadius(forgeBreaks.get(forgeCursor))<=radius){
                 int c=forgeBreaks.get(forgeCursor++);
                 Level.set(c,Terrain.EMPTY_DECO);forgeChanged.add(c);
                 GameScene.updateMap(c);
-                if(forgeCursor%3==0)CellEmitter.center(c).burst(Speck.factory(Speck.ROCK),4);
+                CellEmitter.center(c).burst(Speck.factory(Speck.ROCK),forgeCursor%2==0?5:3);
+                if(forgeCursor%2==0)Splash.at(c,0xD4B38B,3);
             }
             if(t>=1.44f){
                 float r=Math.max(0f,Math.min(1f,(t-1.44f)/.70f));
@@ -1074,10 +1147,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         if(now>=captureAt){
             screenshot(String.format("forge-summon-%02d.png",captureFrame++));captureAt=now+75_000_000L;
         }
-        if(t>3.25f){
+        if(t>3.55f){
             require(forgeImpact==1&&seenPoses==63&&forgeRefreshed&&forgeLanded&&forgeSealed
                     &&chargeAnvil.visible&&Math.abs(chargeAnvil.height()-26f)<.001f
                     &&Math.abs(chargeAnvil.width()-40f)<.001f,"Six animation poses, one slam, full sized anvil rose from ladder");
+            require(forgeWaveBands>=5&&!forgeWave.visible,"Strong outward dust rim traversed the arena and faded");
             require(Dungeon.level.solid[forgeLadder]&&!Dungeon.level.passable[forgeLadder]
                     &&Dungeon.level.transitions.isEmpty(),"Actual ladder sealed; both exit triggers removed");
             require(Dungeon.hero.pos==forgeHero&&Dungeon.hero.HP==heroHP
@@ -1086,6 +1160,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             for(int c:forgeBreaks)require(Dungeon.level.passable[c]&&Dungeon.level.map[c]==Terrain.EMPTY_DECO,"Expanded rock now walkable");
             for(int c=0;c<beforeImpact.length;c++)if(!forgeChanged.contains(c))
                 require(Dungeon.level.map[c]==beforeImpact[c],"Only planned cells changed");
+            System.out.println("PASS continuous circular shockwave "+forgeWaveBands+" dust rings, rock changes match Euclidean radius");
             System.out.println("PASS native map refresh: "+forgeBreaks.size()+" planned cells now walkable; ladder solid; both transitions absent; no extra mobs or damage");
             passed=true;Gdx.app.exit();
         }
