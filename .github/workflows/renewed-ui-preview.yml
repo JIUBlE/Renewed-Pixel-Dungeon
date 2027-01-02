@@ -1,0 +1,78 @@
+name: Renewed offline search UI preview and interaction contract
+on:
+  push:
+    branches: [feature/content-plan-v2]
+    paths: ['seed-search/ui/**', '.github/workflows/renewed-ui-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test actual HTML/CSS and native bridge contract in headless Chrome
+        run: |
+          set -euo pipefail
+          node --check seed-search/ui/search.js
+          mkdir -p "$RUNNER_TEMP/ui" dist-ui
+          cp -r seed-search/ui/. "$RUNNER_TEMP/ui/"
+          cat > "$RUNNER_TEMP/ui/fixture.js" <<'JS'
+          // UI-only fixture; no seed engine claims. This file is never packaged.
+          const catalog={available:true,language:"zh",totalSeeds:5429503678976,items:[
+            {category:16,slot:0,name:"时光洪流怀表",categoryName:"神器",key:"ChronoflowPocketWatch",image:-1},
+            {category:16,slot:1,name:"时光沙漏",categoryName:"神器",key:"TimekeepersHourglass",image:-1},
+            {category:14,slot:0,name:"火焰法杖",categoryName:"法杖",key:"WandOfFireblast",image:-1}
+          ]};
+          let p={phase:"idle",total:0,scanned:0,matches:0,seconds:0,seeds:[]},calls=[],copied="";
+          window.RenewedNative={
+            config:()=>JSON.stringify(catalog),state:()=>JSON.stringify(p),
+            start:raw=>{calls.push(JSON.parse(raw));p={phase:"running",total:100000,scanned:50000,matches:1,seconds:0.1,seeds:["R5:AAA-AAA-AAA"]};return true;},
+            stop:()=>{p.phase="stopped";},copy:code=>{copied=code;return true;},close:()=>{}
+          };
+          if(location.search.includes("contract")){
+            window.addEventListener("DOMContentLoaded",()=>setTimeout(()=>{
+              const $=id=>document.getElementById(id);
+              const assert=(ok,why)=>{if(!ok)throw Error(why)};
+              try{
+                assert(!$("run").disabled,"native engine unavailable");assert($("targetName").textContent.includes("怀表"),"wrong target");
+                assert(document.documentElement.scrollWidth<=innerWidth,"horizontal overflow");
+                $("run").click();
+                setTimeout(()=>{
+                  try{
+                    assert(calls.length===1&&calls[0].category===16&&calls[0].first===1&&calls[0].last===4&&calls[0].count===100000,"wrong parameters");
+                    assert($("scanned").textContent.includes("50"),"progress not rendered");
+                    const copy=$("resultList").querySelector("button");assert(copy,"missing copy button");copy.click();assert(copied==="R5:AAA-AAA-AAA","wrong copied seed");
+                    $("run").click();
+                    setTimeout(()=>{try{assert(p.phase==="stopped"&&!$("continue").hidden,"stop/resume not rendered");document.body.dataset.contract="pass";}catch(e){document.body.dataset.contract="fail";document.body.dataset.reason=e.message;}},300);
+                  }catch(e){document.body.dataset.contract="fail";document.body.dataset.reason=e.message;}
+                },300);
+              }catch(e){document.body.dataset.contract="fail";document.body.dataset.reason=e.message;}
+            },100));
+          }
+          JS
+          cp "$RUNNER_TEMP/ui/index.html" "$RUNNER_TEMP/ui/offline.html"
+          sed -i 's#<script defer src="search.js"></script>#<script src="fixture.js"></script><script defer src="search.js"></script>#' "$RUNNER_TEMP/ui/index.html"
+          python3 -m http.server 8976 --bind 127.0.0.1 --directory "$RUNNER_TEMP/ui" > "$RUNNER_TEMP/ui-server.log" 2>&1 &
+          SERVER=$!
+          trap 'kill $SERVER || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8976/index.html >/dev/null && break; sleep 0.2; done
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --user-data-dir="$RUNNER_TEMP/chrome-test" --window-size=412,1200 --virtual-time-budget=1800 --dump-dom 'http://127.0.0.1:8976/index.html?contract=1' > "$RUNNER_TEMP/ui-contract.html"
+          grep -F 'data-contract="pass"' "$RUNNER_TEMP/ui-contract.html"
+          "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --user-data-dir="$RUNNER_TEMP/chrome-offline" --virtual-time-budget=400 --dump-dom 'http://127.0.0.1:8976/offline.html' > "$RUNNER_TEMP/ui-offline.html"
+          grep -F '未连接原生查种引擎' "$RUNNER_TEMP/ui-offline.html"
+          for SPEC in '412,1360:mobile' '1100,900:desktop'; do
+            SIZE="${SPEC%:*}"; NAME="${SPEC#*:}"
+            "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --user-data-dir="$RUNNER_TEMP/chrome-$NAME" --window-size="$SIZE" --virtual-time-budget=1000 --screenshot="$PWD/dist-ui/renewed-search-$NAME.png" 'http://127.0.0.1:8976/index.html'
+          done
+          echo 'UI_CONTRACT_PASS mock presentation bridge; native Rust separately tested by JNI CI'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renewed-search-ui-preview
+          path: dist-ui/
+          if-no-files-found: error
+          retention-days: 14
