@@ -171,6 +171,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             renderShadow = true;
             paused = true;
         }
+        void groundShadow(float altitude){shadowOffset=.25f+altitude/scale.y;}
     }
 
     /** Real MovieClip animation; an unlinked stand-in only. */
@@ -2642,7 +2643,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             s.x+=(to.x-from.x)*u;
             s.y+=(to.y-from.y)*u;
         }
-        s.y-=height;s.visible=true;forge2Rendered|=1<<f;
+        s.y-=height;s.groundShadow(height);s.visible=true;forge2Rendered|=1<<f;
     }
     private void forge2Wave(int kind,float radius,float alpha){
         Image v=forge2Rings[kind];v.visible=true;v.alpha(alpha);
@@ -2750,9 +2751,9 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 }
                 break;
             case 3:{
-                float u=Math.min(1f,t/.62f);
-                float altitude=forge2Altitude*(1-u*u);
-                forge2Pose(u<.89f?3:5,forge2Stand,-1,altitude);
+                float u=Math.min(1f,t/.72f);
+                float altitude=(Camera.main.height*.58f+12f)*(1-u*u);
+                forge2Pose(u<.93f?3:5,forge2Stand,-1,altitude);
                 if(u>=1){forge2Impact(true,now);forge2Phase=4;forge2At=now;}
                 break;
             }
