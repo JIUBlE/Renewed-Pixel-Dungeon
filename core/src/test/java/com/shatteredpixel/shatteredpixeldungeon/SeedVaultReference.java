@@ -14,8 +14,17 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class SeedVaultReference {
+    private static final AtomicLong lastProgress = new AtomicLong(System.nanoTime());
+    private static volatile long currentSeed;
+    private static volatile String phase = "startup";
+    private static volatile Thread generationThread;
+    private static void progress(long seed,String step){
+        currentSeed=seed;phase=step;lastProgress.set(System.nanoTime());
+        generationThread=Thread.currentThread();
+    }
     private static RegularLevel regular(int depth){
         return depth<5?new SewerLevel():depth<10?new PrisonLevel():depth<15?new CavesLevel():new CityLevel();
     }
@@ -34,7 +43,7 @@ public final class SeedVaultReference {
             out.write("seed\tdepth\titems\n");
             for(long seed=start;seed<start+count;seed++){
                 if((seed-start)%100==0)System.out.println("VAULT_PROGRESS seed="+seed+" offset="+(seed-start)+"/"+count);
-                SeedNaturalReference.fresh(seed);Imp.Quest.rewardOptions.clear();
+                progress(seed,"main/plan");SeedNaturalReference.fresh(seed);Imp.Quest.rewardOptions.clear();
                 int d;
                 for(d=1;d<=19;d++){
                     if(d%5==0)continue;
@@ -47,11 +56,11 @@ public final class SeedVaultReference {
                 }
                 if(d>19)throw new AssertionError("missing Imp "+seed);
                 Dungeon.depth=d;Dungeon.branch=1;
-                List<Item> planned=new VaultLevel().auditGuaranteedContent();
+                progress(seed,"vault plan");List<Item> planned=new VaultLevel().auditGuaranteedContent();
                 out.write(seed+"\t"+d+"\t"+SeedSourceReference.items(planned)+"\n");
                 if(seed-start<physical){
                     Map<String,Integer> expected=counts(planned);
-                    Level level=Dungeon.newLevel();ArrayList<Item> items=new ArrayList<>();
+                    progress(seed,"physical vault build");Level level=Dungeon.newLevel();ArrayList<Item> items=new ArrayList<>();
                     for(Heap heap:level.heaps.valueList())items.addAll(heap.items);
                     Map<String,Integer> obtained=counts(items);
                     if(!expected.equals(obtained)){
@@ -73,10 +82,20 @@ public final class SeedVaultReference {
         CountDownLatch done=new CountDownLatch(1);AtomicReference<Throwable> error=new AtomicReference<>();
         HeadlessApplicationConfiguration cfg=new HeadlessApplicationConfiguration();
         cfg.preferencesDirectory=scratch.resolve("prefs").toString()+"/";
+        ScheduledExecutorService watchdog=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"vault-audit-watchdog");t.setDaemon(true);return t;});
+        watchdog.scheduleAtFixedRate(()->{
+            Thread t=generationThread;
+            if(t!=null && done.getCount()>0 && System.nanoTime()-lastProgress.get()>TimeUnit.SECONDS.toNanos(10)){
+                System.err.println("VAULT_STALL seed="+currentSeed+" phase="+phase);
+                for(StackTraceElement e:t.getStackTrace())System.err.println("\tat "+e);
+                Runtime.getRuntime().halt(2);
+            }
+        },10,2,TimeUnit.SECONDS);
         HeadlessApplication app=new HeadlessApplication(new ApplicationAdapter(){
             @Override public void create(){try{run(output,scratch,start,count,physical);}catch(Throwable t){error.set(t);}finally{done.countDown();Gdx.app.exit();}}
         },cfg);
         if(!done.await(25,TimeUnit.MINUTES)){app.exit();throw new AssertionError("vault reference timeout");}
+        watchdog.shutdownNow();
         if(error.get()!=null)throw new AssertionError("vault reference failed",error.get());
     }
 }

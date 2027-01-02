@@ -338,7 +338,27 @@ public class VaultLevel extends CityLevel {
 
 	@Override
 	protected Builder builder() {
-		return new GridBuilder();
+		if (!renewedVault()) return new GridBuilder();
+		return new GridBuilder() {
+			@Override public ArrayList<Room> build(ArrayList<Room> rooms) {
+				// GridBuilder reserves its first two placements for the entrance.
+				// Its retry queue can cycle the same three ineligible rooms forever
+				// when the outer RegularLevel retry uses the original order.
+				// Shuffle on *every* grid attempt, then prioritize normal rooms
+				// that can safely border the entrance. No loot is rerolled.
+				Random.shuffle(rooms);
+				rooms.sort((a,b)->Integer.compare(entryPriority(a),entryPriority(b)));
+				return super.build(rooms);
+			}
+			private int entryPriority(Room r) {
+				if(r.isEntrance())return -1;
+				if(r instanceof VaultRoom && !(r instanceof VaultTreasureRoom)
+						&& !(r instanceof VaultTokensRoom)
+						&& !(r instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultLongRingsRoom)
+						&& ((VaultRoom)r).plannedRewardTier()<=1)return 0;
+				return 1;
+			}
+		};
 	}
 
 	@Override
