@@ -80,6 +80,10 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private boolean heavy;
     private int animationFrame,seenPoses,impactCount;
     private long swingStart,swingCaptureAt;
+    private StillSprite chargeAnvil;
+    private int chargeAnvilCell,chargeStop,chargeSide,chargeFirst,chargeDust,chargeImpactCount,chargeSeen;
+    private boolean chargeRecoil;
+    private boolean chargeWarningCleared;
     private final Set<Integer> used = new HashSet<>();
 
     private BlacksmithArtPreview(Path screenshots, Path art) {
@@ -566,6 +570,168 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         }
     }
 
+    /** Isolated preview of a locked straight-line charge into a large, temporary anvil.
+     * The hero makes two genuine ordinary movements (setup and perpendicular evasion).
+     * No production AI, damage, armor HP, actual stun or anvil collision logic. */
+    private boolean previewDry(int cell) {
+        return Dungeon.level.insideMap(cell)&&Dungeon.level.passable[cell]&&
+                !Dungeon.level.pit[cell]&&!Dungeon.level.water[cell]&&
+                Actor.findChar(cell)==null&&Dungeon.level.heaps.get(cell)==null;
+    }
+
+    private void layOutCharge() throws Exception {
+        require(Dungeon.depth==15&&Dungeon.level instanceof CavesBossLevel,"Actual floor-15 map");
+        require(RenewedTestMode.active()&&!Dungeon.level.locked,"Disposable INDEV test save");
+        int w=Dungeon.level.width(),h=Dungeon.level.height(),old=Dungeon.hero.pos,x=old%w,y=old/w;
+        // Rehearsal space only: preserve special tiles and existing map transitions.
+        for(int yy=y-4;yy<=y+3;yy++)for(int xx=x-7;xx<=x+7;xx++) {
+            if(xx<1||yy<1||xx>=w-1||yy>=h-1)continue;
+            int cell=xx+yy*w,t=Dungeon.level.map[cell];
+            if((t==Terrain.WALL||t==Terrain.WALL_DECO||t==Terrain.WATER)
+              &&CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(cell))
+              &&Actor.findChar(cell)==null&&Dungeon.level.heaps.get(cell)==null) Level.set(cell,Terrain.EMPTY);
+        }
+        Dungeon.level.cleanWalls();GameScene.updateMap();Dungeon.hero.viewDistance=14;
+        Dungeon.observe();GameScene.updateFog();
+        chargeFirst=old-w;chargeSide=chargeFirst-w;
+        require(previewDry(chargeFirst)&&previewDry(chargeSide)
+                &&Dungeon.level.adjacent(old,chargeFirst)&&Dungeon.level.adjacent(chargeFirst,chargeSide),
+                "Ordinary safe movement from the entrance to rehearsal lane and sideways escape");
+        targetCell=chargeFirst;startCell=targetCell-5;
+        chargeAnvilCell=targetCell+4;chargeStop=chargeAnvilCell-2;
+        require(chargeStop>targetCell&&startCell/w==chargeAnvilCell/w,"Horizontal locked line");
+        for(int c=startCell;c<=chargeAnvilCell+1;c++)require(previewDry(c),"Clear rehearsal corridor for charge and wide anvil");
+        mobLayer=(Group)field(Game.scene(),"mobs");
+        SmartTexture runner=readTexture("phase1-charge-strip-266x39.png");
+        SmartTexture object=readTexture("preview-anvil-game-56x36.png");
+        require(runner.width==266&&runner.height==39&&object.width==56&&object.height==36,
+                "Native seven-frame 38x39 charge; large 56x36 provisional anvil");
+        leaper=new LeapSprite(runner);
+        require(Math.abs(leaper.width()-25f)<.001f&&Math.abs(leaper.height()-26f)<.001f,"Approved logical character dimensions");
+        // Preview anvil is visibly 40x26 logical pixels, 1.6x the troll's width.
+        // Collision is visually staged two cells from its center; footprint remains a future design choice.
+        chargeAnvil=new StillSprite(object,56,36,0,40f/56f,26f/36f);
+        mobLayer.add(chargeAnvil);chargeAnvil.place(chargeAnvilCell);chargeAnvil.visible=true;
+        mobLayer.add(leaper);leaper.flight(startCell,chargeStop,0,0);leaper.visible=true;
+        beforeImpact=Dungeon.level.map.clone();heroHP=Dungeon.hero.HP;
+        centerX=(x+.5f)*16f;centerY=(y-.75f)*16f;aim(4f);
+        GameScene.sortMobSprites();
+        require(GameScene.chronoflowCanInteract(),"Rehearsal start at normal input gate");
+        GameScene.handleCell(chargeFirst);
+    }
+
+    private void chargePose(int index,float progress) {
+        leaper.pose(index);leaper.flight(startCell,chargeStop,progress,0);
+        chargeSeen|=1<<index;
+    }
+
+    private void beginCharge(long now) {
+        require(Dungeon.hero.pos==chargeFirst&&GameScene.chronoflowCanInteract(),
+                "Player genuinely walked to the bait cell");
+        threatened.clear();markers.clear();
+        // Red original warning markers along the entire linear route. Player's lock cell is brightest.
+        for(int c=startCell+1;c<=chargeStop;c++){
+            threatened.add(c);
+            TargetedCell warning=GameScene.targetedCell(c,4f);
+            require(warning!=null,"Native targeted-cell warning");
+            if(c!=targetCell)warning.hardlight(0xB86666);
+            markers.add(warning);
+        }
+        require(threatened.contains(chargeFirst)&&!threatened.contains(chargeSide),"Bait and safe sidestep are on different lines");
+        chargeDust=0;chargeImpactCount=0;chargeSeen=0;chargeRecoil=false;chargeWarningCleared=false;
+        captureFrame=0;captureAt=now;phaseAt=now;phase=0;
+        chargePose(0,0);
+        System.out.println("CHARGE bait="+targetCell+" start="+startCell+" stop="+chargeStop+" anvil="+chargeAnvilCell);
+    }
+
+    private void clearChargeWarning() {
+        for(TargetedCell marker:markers){
+            synchronized(TargetedCell.cells){TargetedCell.cells.remove(marker.pos);}
+            marker.killAndErase();
+        }
+        chargeWarningCleared=true;
+    }
+
+    private void chargeContact(long now) {
+        require(chargeImpactCount==0&&chargeWarningCleared,"Exactly one collision after the fixed warning");
+        require(Dungeon.hero.pos==chargeSide&&!threatened.contains(Dungeon.hero.pos),"Hero sidestepped the locked route");
+        require(chargeStop==chargeAnvilCell-2&&chargeAnvil.visible,"No sprite center enters the wide anvil");
+        chargeImpactCount++;
+        chargePose(4,1f);
+        Splash.at(chargeAnvilCell-1,0xF8D591,14);
+        CellEmitter.center(chargeAnvilCell-1).burst(Speck.factory(Speck.DUST),6);
+        CellEmitter.center(chargeStop).burst(Speck.factory(Speck.ROCK),5);
+        Camera.main.shake(3.2f,.28f);
+        GameScene.sortMobSprites();
+        System.out.println("PASS charge contacts unbroken anvil visual at fixed line end; hero outside line");
+        changePhase(5,now);
+    }
+
+    private void animateCharge(long now) {
+        float t=(now-phaseAt)/1_000_000_000f;
+        switch(phase){
+            case 0:
+                if(t>.34f){chargePose(1,0);changePhase(1,now);}
+                break;
+            case 1:
+                if(t>.50f&&GameScene.chronoflowCanInteract()) {
+                    require(Dungeon.hero.pos==chargeFirst,"Locked hero's original bait position");
+                    GameScene.handleCell(chargeSide);
+                    changePhase(2,now);
+                }
+                break;
+            case 2:
+                if(GameScene.chronoflowCanInteract()&&Dungeon.hero.pos==chargeSide) {
+                    require(!threatened.contains(Dungeon.hero.pos)&&targetCell==chargeFirst,
+                            "Actual sidestep succeeded; no retargeting");
+                    changePhase(3,now);
+                    System.out.println("PASS hero used a real normal perpendicular movement");
+                }
+                break;
+            case 3:
+                if(t>.18f){clearChargeWarning();chargePose(2,0);changePhase(4,now);}
+                break;
+            case 4:
+                float u=Math.min(1,t/.72f),progress=.08f*u+.92f*(float)Math.pow(u,1.55f);
+                int total=chargeStop-startCell;
+                int crossed=Math.min(total,(int)(total*progress));
+                while(chargeDust<crossed){
+                    int c=startCell+chargeDust++;
+                    CellEmitter.center(c).burst(Speck.factory(Speck.DUST),3);
+                }
+                chargePose(2+(crossed%2),progress);
+                // The speed is a visual preview timing, not actual turn frequency.
+                if(u>=1f)chargeContact(now);
+                break;
+            case 5:
+                // Recoil only a visual body slide; it does not alter any actor position or real armor HP.
+                float back=.06f*Math.min(1f,t/.19f);
+                chargePose(4,1-back);
+                if(t>.26f){chargeRecoil=true;chargePose(5,.94f);changePhase(6,now);}
+                break;
+            case 6:
+                if(t<.50f)chargePose(5,.94f);
+                else if(t<.74f)chargePose(6,.94f+.06f*Math.min(1f,(t-.50f)/.24f));
+                else chargePose(6,1f);
+                if(t>1.02f) {
+                    require(chargeSeen==127&&chargeImpactCount==1&&chargeRecoil&&chargeAnvil.visible,
+                            "All seven charge poses; one contact; recoil and recovery; intact anvil");
+                    require(Dungeon.hero.pos==chargeSide&&Dungeon.hero.HP==heroHP&&Dungeon.hero.paralysed==0,
+                            "Actual hero dodged; no HP or status applied in visual-only preview");
+                    for(int c=0;c<beforeImpact.length;c++)require(Dungeon.level.map[c]==beforeImpact[c],"Rehearsal map unchanged");
+                    System.out.println("PASS charge seven poses, fixed line, perpendicular evasion, intact anvil, no HP or terrain effects");
+                    passed=true;Gdx.app.exit();
+                    return;
+                }
+                break;
+            default:throw new AssertionError("Unknown charge preview phase "+phase);
+        }
+        if(now>=captureAt){
+            screenshot(String.format("charge-%02d.png",captureFrame++));
+            captureAt=now+70_000_000L;
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -603,17 +769,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOutSwings();
+                    layOutCharge();
                     advance(3);
                     break;
                 case 3:
                     if(!GameScene.chronoflowCanInteract()) return;
-                    beginSwing(false,System.nanoTime());
+                    beginCharge(System.nanoTime());
                     stage=4;
                     nextAt=0;
                     break;
                 case 4:
-                    animateSwings(System.nanoTime());
+                    animateCharge(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
