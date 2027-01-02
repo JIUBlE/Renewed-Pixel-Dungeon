@@ -15,6 +15,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
@@ -160,8 +162,22 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         require(Dungeon.depth == 15 && Dungeon.level instanceof CavesBossLevel,
                 "Actual floor-15 caves boss map loaded");
         require(RenewedTestMode.active() && !Dungeon.level.locked, "Disposable INDEV test save, no fight");
-        // A slightly extended field of view makes an art lineup visible on the
-        // real cave floor; no terrain alteration or production save occurs.
+        // Preview-only expansion: clear blocking stones/water in a rehearsal
+        // rectangle around the existing entrance. Real caves textures, lighting,
+        // HUD and sprite renderers are unchanged. Disposable test save only.
+        int width = Dungeon.level.width();
+        int x = 16, y = 25;
+        for (int yy=y-6; yy<=y+6; yy++) {
+            for (int xx=x-9; xx<=x+9; xx++) {
+                int cell = xx + yy*width;
+                int terrain = Dungeon.level.map[cell];
+                if (terrain != Terrain.ENTRANCE && terrain != Terrain.EMPTY
+                        && terrain != Terrain.EMPTY_DECO && terrain != Terrain.EMPTY_SP) {
+                    Level.set(cell, Terrain.EMPTY);
+                }
+            }
+        }
+        GameScene.updateMap();
         Dungeon.hero.viewDistance = 14;
         Dungeon.observe();
         GameScene.updateFog();
@@ -170,27 +186,21 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         SmartTexture low = readTexture("armored-blacksmith-25x26.png");
         require(high.width==200 && high.height==52 && low.width==25 && low.height==26,
                 "Actual PNG atlas dimensions validated");
-        int hX = Dungeon.hero.pos % Dungeon.level.width();
-        int hY = Dungeon.hero.pos / Dungeon.level.width();
-        // The center of the original CaveBossLevel arena is near (16,25).
-        // Use hero-relative rows to guarantee the genuine current field of view.
-        int x = Math.max(13, Math.min(19, hX));
-        int y = Math.max(21, Math.min(30, hY));
         StillSprite original = new StillSprite(Assets.Sprites.TROLL,13,16,0,1f);
         StillSprite dm = new StillSprite(Assets.Sprites.DM300,25,22,0,1f);
         StillSprite old = new StillSprite(low,25,26,0,1f);
         StillSprite upgraded = new StillSprite(high,50,52,0,.5f);
         require(upgraded.width()==old.width() && upgraded.height()==old.height(),
                 "High resolution texture uses precisely the same logical sprite bounds");
-        show(layer, original, x-6,y-2,"original blacksmith");
-        show(layer, dm, x-2,y-2,"DM-300");
-        show(layer, old, x+2,y-2,"25x26 old");
-        show(layer, upgraded, x+6,y-2,"50x52 new at 0.5");
+        show(layer, original, x-6,y-3,"original blacksmith");
+        show(layer, dm, x-2,y-3,"DM-300");
+        show(layer, old, x+2,y-3,"25x26 old");
+        show(layer, upgraded, x+6,y-3,"50x52 new at 0.5");
         String[] labels={"intact","plate broken","coil broken","circulation broken"};
         for(int i=0;i<4;i++) {
             StillSprite sprite = new StillSprite(high,50,52,i,.5f);
             require(sprite.width()==25f && sprite.height()==26f,"same 25x26 logical bounds for "+labels[i]);
-            show(layer,sprite,x-6+i*4,y+2,labels[i]);
+            show(layer,sprite,x-6+i*4,y+3,labels[i]);
         }
         GameScene.sortMobSprites();
         centerX=(x+.5f)*16f;
