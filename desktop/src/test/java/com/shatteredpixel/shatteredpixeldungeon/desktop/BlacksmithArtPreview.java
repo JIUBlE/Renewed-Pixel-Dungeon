@@ -2286,11 +2286,11 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     /** Phase-two original concept comparison, not an actor or phase transition.
      * Keep the same native pixel density as phase one while increasing actual body size.
      * Anvil remains the existing 40x26 logical prop at the real upstairs cell. */
-    private final StillSprite[] p2Candidates=new StillSprite[4];
+    private final StillSprite[] p2Candidates=new StillSprite[6];
     private StillSprite p2Intact,p2Broken;
     private int p2Shot,p2HP,p2Pos,p2Mobs,p2Heaps;
     private int[] p2Map;
-    private static final int[][] P2_SIZE={{46,47},{34,52},{56,47},{54,60}};
+    private static final int[][] P2_SIZE={{46,47},{34,52},{56,47},{54,60},{69,58},{65,73}};
     private static final float P2_SCALE=2f/3f;
     private void preparePhaseTwoComparison() throws Exception {
         layOutReleases();
@@ -2316,6 +2316,21 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
             System.out.println("Phase two "+(char)('A'+k)+": native "+fw+"x"+fh+" logical "+s.width()+"x"+s.height());
         }
         atlas.dispose();
+        Pixmap larger=new Pixmap(Gdx.files.absolute(art.resolve("phase2-large-candidates-160x80.png").toString()));
+        require(larger.getWidth()==160&&larger.getHeight()==80,"Two additional larger native canvases");
+        for(int k=4;k<6;k++){
+            int fw=P2_SIZE[k][0],fh=P2_SIZE[k][1];
+            Pixmap p=new Pixmap(fw,fh,Pixmap.Format.RGBA8888);
+            p.setBlending(Pixmap.Blending.None);
+            int ox=(80-fw)/2,oy=80-fh;
+            for(int y=0;y<fh;y++)for(int x=0;x<fw;x++)
+                p.drawPixel(x,y,larger.getPixel((k-4)*80+ox+x,oy+y));
+            StillSprite s=new StillSprite(new SmartTexture(p),fw,fh,0,P2_SCALE);
+            p2Candidates[k]=s;mobLayer.add(s);s.place(xs[k-4]+30*w);s.visible=false;
+            require(Math.abs(s.width()-fw*P2_SCALE)<.01f&&Math.abs(s.height()-fh*P2_SCALE)<.01f,"Larger sprite preserves native pixel density");
+            System.out.println("Phase two "+(char)('A'+k)+": native "+fw+"x"+fh+" logical "+s.width()+"x"+s.height());
+        }
+        larger.dispose();
         Pixmap old=embeddedPixmap(GLASS_COMBINATIONS);
         SmartTexture oldTexture=new SmartTexture(old);
         p2Intact=new StillSprite(oldTexture,38,39,0,25f/38f,26f/39f);
@@ -2333,24 +2348,36 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     }
     private void photoPhaseTwo(long now) {
         String[] names={"phase2-00-comparison-zoom4.png","phase2-01-comparison-zoom3.png",
-                        "phase2-02-A-anvil.png","phase2-03-B-anvil.png","phase2-04-C-anvil.png","phase2-05-D-anvil.png"};
+                        "phase2-02-A-anvil.png","phase2-03-B-anvil.png","phase2-04-C-anvil.png","phase2-05-D-anvil.png",
+                        "phase2-06-size-comparison.png","phase2-07-E-anvil.png","phase2-08-F-anvil.png"};
         screenshot(names[p2Shot]);
         require(Dungeon.depth==15&&Dungeon.hero.HP==p2HP&&Dungeon.hero.pos==p2Pos
                 &&Dungeon.level.mobs.size()==p2Mobs&&Dungeon.level.heaps.valueList().size()==p2Heaps,
                 "No gameplay modifications during art comparison");
         for(int i=0;i<p2Map.length;i++)require(Dungeon.level.map[i]==p2Map[i],"No map changes during comparison");
         p2Shot++;
-        if(p2Shot==6){
-            System.out.println("PASS real GameScene floor 15: 4 phase-two original pixel sprites, same per-native-pixel scaling, phase-one intact and broken, unchanged original anvil; six screenshots; no actor or damage changes");
+        if(p2Shot==9){
+            System.out.println("PASS real GameScene floor 15: six phase-two candidates (four silhouettes/two enlarged variants), same per-native-pixel scaling, phase-one intact and broken, unchanged original anvil; nine screenshots; no actor or damage changes");
             passed=true;Gdx.app.exit();return;
         }
         if(p2Shot==1){aim(3f);}
+        else if(p2Shot==6){
+            int w=Dungeon.level.width();
+            p2Intact.place(11+25*w);p2Broken.place(21+25*w);p2Broken.visible=true;
+            for(StillSprite s:p2Candidates)s.visible=false;
+            int[] xs={10,14,18,21},ids={2,4,3,5};
+            for(int i=0;i<4;i++){
+                StillSprite s=p2Candidates[ids[i]];s.place(xs[i]+30*w);s.visible=true;
+            }
+            centerX=15.6f*16f;centerY=28.2f*16f;aim(4f);GameScene.sortMobSprites();
+        }
         else {
             int w=Dungeon.level.width(),first=12+25*w,last=20+25*w;
             require(previewDry(first)&&previewDry(last),"Same-row positions for phase comparison");
             p2Intact.place(first);p2Broken.visible=false;
-            for(int k=0;k<4;k++){
-                p2Candidates[k].visible=k==p2Shot-2;
+            int selected=p2Shot<=5?p2Shot-2:p2Shot-3;
+            for(int k=0;k<6;k++){
+                p2Candidates[k].visible=k==selected;
                 if(p2Candidates[k].visible)p2Candidates[k].place(last);
             }
             centerX=16.5f*16f;centerY=25f*16f;aim(4f);GameScene.sortMobSprites();
