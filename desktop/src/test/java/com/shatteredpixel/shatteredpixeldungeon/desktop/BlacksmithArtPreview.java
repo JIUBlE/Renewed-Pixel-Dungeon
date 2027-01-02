@@ -76,6 +76,10 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
     private int heroHP;
     private float centerX, centerY, flightHeight;
     private static final int PREVIEW_ACQUISITION_RANGE=8;
+    private LeapSprite uppercut,heavySlam,activeSwing;
+    private boolean heavy;
+    private int animationFrame,seenPoses,impactCount;
+    private long swingStart,swingCaptureAt;
     private final Set<Integer> used = new HashSet<>();
 
     private BlacksmithArtPreview(Path screenshots, Path art) {
@@ -451,6 +455,116 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         capture(now);
     }
 
+    /** Separate visual test: two standard adjacent hammer attack variants.
+     * No enemy AI, actual HP damage, status, or terrain change. */
+    private void layOutSwings() throws Exception {
+        require(Dungeon.depth==15 && Dungeon.level instanceof CavesBossLevel,
+                "Actual floor 15");
+        require(RenewedTestMode.active() && !Dungeon.level.locked,"Disposable INDEV test save");
+        targetCell=Dungeon.hero.pos;
+        int w=Dungeon.level.width(),x=targetCell%w,y=targetCell/w;
+        // Rehearsal fixture only: clear ordinary cells around the actors, not the actual encounter map.
+        for(int yy=y-3;yy<=y+3;yy++) for(int xx=x-4;xx<=x+4;xx++) {
+            if(xx<1||yy<1||xx>=w-1||yy>=Dungeon.level.height()-1) continue;
+            int c=xx+yy*w,t=Dungeon.level.map[c];
+            if((t==Terrain.WALL||t==Terrain.WALL_DECO||t==Terrain.WATER)
+                && CavesBossLevel.diggableArea.inside(Dungeon.level.cellToPoint(c))
+                && Actor.findChar(c)==null && Dungeon.level.heaps.get(c)==null) Level.set(c,Terrain.EMPTY);
+        }
+        Dungeon.level.cleanWalls(); GameScene.updateMap(); Dungeon.hero.viewDistance=14;
+        Dungeon.observe(); GameScene.updateFog();
+        startCell=targetCell-1;
+        if(!Dungeon.level.insideMap(startCell)||!Dungeon.level.passable[startCell]||
+           Dungeon.level.pit[startCell]||Dungeon.level.water[startCell]||
+           Actor.findChar(startCell)!=null||Dungeon.level.heaps.get(startCell)!=null) startCell=targetCell+1;
+        require(Dungeon.level.insideMap(startCell)&&Dungeon.level.adjacent(startCell,targetCell)
+                &&Dungeon.level.passable[startCell]&&!Dungeon.level.pit[startCell]&&!Dungeon.level.water[startCell]
+                &&Actor.findChar(startCell)==null&&Dungeon.level.heaps.get(startCell)==null,
+                "Adjacent legal hammer rehearsal position");
+        mobLayer=(Group)field(Game.scene(),"mobs");
+        SmartTexture upper=readTexture("phase1-uppercut-strip-190x39.png");
+        SmartTexture slam=readTexture("phase1-heavy-slam-strip-190x39.png");
+        require(upper.width==190&&upper.height==39&&slam.width==190&&slam.height==39,
+                "Two native five-frame 38x39 sprite strips");
+        uppercut=new LeapSprite(upper);heavySlam=new LeapSprite(slam);
+        for(LeapSprite sprite:new LeapSprite[]{uppercut,heavySlam}) {
+            require(Math.abs(sprite.width()-25f)<.001f&&Math.abs(sprite.height()-26f)<.001f,
+                    "Same approved 25x26 logical body size");
+            mobLayer.add(sprite);sprite.flight(startCell,targetCell,0f,0f);sprite.visible=false;
+        }
+        beforeImpact=Dungeon.level.map.clone();heroHP=Dungeon.hero.HP;
+        centerX=(x+.5f)*16f;centerY=(y+.25f)*16f;
+        aim(4f);
+        GameScene.sortMobSprites();
+    }
+
+    private void beginSwing(boolean heavyAttack,long now) {
+        heavy=heavyAttack;
+        uppercut.visible=false;heavySlam.visible=false;
+        activeSwing=heavy?heavySlam:uppercut;
+        swingStart=now;swingCaptureAt=now;captureFrame=0;
+        animationFrame=-1;seenPoses=0;impactCount=0;
+        swingPose(0,0f);
+        System.out.println("SWING "+(heavy?"two-handed forward slam":"fast upward strike")+
+                " from adjacent cell "+startCell+" toward hero "+targetCell);
+    }
+
+    private void swingPose(int f,float lunge) {
+        if(f!=animationFrame) {
+            animationFrame=f;seenPoses|=1<<f;activeSwing.pose(f);
+            System.out.println("POSE "+(heavy?"slam":"uppercut")+" "+f);
+        }
+        // Small, grounded visual weight transfer; never changes an actor position.
+        activeSwing.flight(startCell,targetCell,lunge,0f);
+    }
+
+    private void swingImpact() {
+        require(impactCount==0,"Exactly one contact per normal attack animation");
+        impactCount++;
+        Dungeon.hero.sprite.flash(); // ordinary visual feedback, no hit API or HP change
+        if(heavy) {
+            CellEmitter.center(targetCell).burst(Speck.factory(Speck.ROCK),7);
+            Splash.at(targetCell,0xBDAB86,8);
+            Camera.main.shake(2.3f,.22f);
+        } else {
+            Splash.at(targetCell,0xE6C77D,5);
+            Camera.main.shake(.8f,.12f);
+        }
+        System.out.println("CONTACT "+(heavy?"slam: grounded dust & stronger shake":"uppercut: brief contact & light shake"));
+    }
+
+    private void animateSwings(long now) {
+        float t=(now-swingStart)/1_000_000_000f;
+        // Deliberately different timing profiles, in seconds for visual acceptance only.
+        if(heavy) {
+            if(t<.28f)swingPose(0,0f);
+            else if(t<.65f)swingPose(1,-.035f);
+            else if(t<.80f){swingPose(2,.14f);if(impactCount==0)swingImpact();}
+            else if(t<1.10f)swingPose(3,.08f);
+            else swingPose(4,0f);
+        } else {
+            if(t<.28f)swingPose(0,0f);
+            else if(t<.42f)swingPose(1,-.035f);
+            else if(t<.53f){swingPose(2,.12f);if(impactCount==0)swingImpact();}
+            else if(t<.76f)swingPose(3,.045f);
+            else swingPose(4,0f);
+        }
+        if(now>=swingCaptureAt) {
+            screenshot(String.format("%s-%02d.png",heavy?"slam":"uppercut",captureFrame++));
+            swingCaptureAt=now+50_000_000L;
+        }
+        if(t>(heavy?1.64f:1.28f)) {
+            require(seenPoses==31&&impactCount==1,"All 5 authored poses, one visual impact, return to idle");
+            require(Dungeon.hero.pos==targetCell&&Dungeon.hero.HP==heroHP,
+                    "Preview only: unchanged hero position and HP");
+            require(Dungeon.hero.paralysed==0,"No control effect added to ordinary attacks");
+            for(int i=0;i<beforeImpact.length;i++)require(Dungeon.level.map[i]==beforeImpact[i],"No terrain mutation");
+            System.out.println("PASS "+(heavy?"slam":"uppercut")+": five poses, one impact, hero and map unchanged");
+            if(!heavy)beginSwing(true,now);
+            else {passed=true;Gdx.app.exit();}
+        }
+    }
+
     private void aim(float zoom) {
         Camera.main.zoom(zoom,centerX,centerY);
         Camera.main.snapTo(centerX,centerY);
@@ -488,17 +602,17 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                     break;
                 case 2:
                     if(!(Game.scene() instanceof GameScene) || !GameScene.chronoflowCanInteract()) return;
-                    layOut();
+                    layOutSwings();
                     advance(3);
                     break;
                 case 3:
                     if(!GameScene.chronoflowCanInteract()) return;
-                    beginScenario(false,System.nanoTime());
+                    beginSwing(false,System.nanoTime());
                     stage=4;
                     nextAt=0;
                     break;
                 case 4:
-                    animateScenario(System.nanoTime());
+                    animateSwings(System.nanoTime());
                     break;
                 default: throw new AssertionError("Unexpected preview stage "+stage);
             }
