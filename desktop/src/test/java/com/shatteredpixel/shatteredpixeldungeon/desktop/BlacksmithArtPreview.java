@@ -659,7 +659,7 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
         chargeImpactCount++;
         chargePose(4,1f);
         Splash.at(chargeAnvilCell-1,0xF8D591,14);
-        CellEmitter.center(chargeAnvilCell-1).burst(Speck.factory(Speck.DUST),6);
+        Splash.at(chargeAnvilCell-1,0xA49B90,6); // grey impact grit, not body/poison particles
         CellEmitter.center(chargeStop).burst(Speck.factory(Speck.ROCK),5);
         Camera.main.shake(3.2f,.28f);
         GameScene.sortMobSprites();
@@ -697,7 +697,8 @@ public final class BlacksmithArtPreview extends ShatteredPixelDungeon {
                 int crossed=Math.min(total,(int)(total*progress));
                 while(chargeDust<crossed){
                     int c=startCell+chargeDust++;
-                    CellEmitter.center(c).burst(Speck.factory(Speck.DUST),3);
+                    Splash.at(c,0x8D8376,3); // low contrast ground grit, no gas-like cloud
+                    CellEmitter.center(c).burst(Speck.factory(Speck.ROCK),2);
                 }
                 chargePose(2+(crossed%2),progress);
                 // The speed is a visual preview timing, not actual turn frequency.
